@@ -11,6 +11,7 @@
     "build": "tsx scripts/build.ts",
     "start": "node apps/host/dist/main.js",
     "create:superadmin": "tsx --env-file=.env apps/host/scripts/create-superadmin.ts",
+    "ai:live-check": "tsx --env-file=.env apps/host/scripts/live-ai-check.ts",
     "backup:db": "bash scripts/backup.sh",
     "deploy": "bash scripts/deploy.sh",
     "deploy:remote": "ssh wm@skravki.eu 'cd cortex && pnpm run deploy'",
