@@ -12,7 +12,9 @@ const secret = (name: string) =>
     .min(32, `${name} must be 32+ chars: openssl rand -base64 48`);
 
 const ConfigSchema = z.object({
-  PORT: z.coerce.number().int().positive().default(3101),
+  PORT: z.coerce.number().int().positive().default(3102),
+  // Loopback only: Apache on the same machine is the public entry point.
+  HOST: z.string().min(1, 'HOST: set an interface address such as 127.0.0.1').default('127.0.0.1'),
   CORTEX_BASE_URL: z.string().url(),
   DATA_DIR: z.string().default('./data').transform(fromRoot),
   BETTER_AUTH_SECRET: secret('BETTER_AUTH_SECRET'),
