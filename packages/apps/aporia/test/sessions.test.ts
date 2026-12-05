@@ -299,12 +299,12 @@ describe('dialog in the session detail', () => {
     const { id } = start(db);
     const ins = db.prepare('INSERT INTO dialog_message (session_id, mode, role, body, created_at) VALUES (?, ?, ?, ?, ?)');
     ins.run(id, 'self', 'ai', 'Co widzisz?', T0.toISOString());
-    ins.run(id, 'confront', 'user', '(Zmieniam tryb na: Konfrontacja)', later(1).toISOString());
+    ins.run(id, 'confront', 'user', 'Moja interpretacja.', later(1).toISOString());
     ins.run(id, 'confront', 'ai', 'Jakie założenie?', later(1).toISOString());
     const d = getSessionDetail(db, 'u1', id);
     expect(d.dialog).toEqual([
       { mode: 'self', role: 'ai', body: 'Co widzisz?', createdAt: T0.toISOString() },
-      { mode: 'confront', role: 'user', body: '(Zmieniam tryb na: Konfrontacja)', createdAt: later(1).toISOString() },
+      { mode: 'confront', role: 'user', body: 'Moja interpretacja.', createdAt: later(1).toISOString() },
       { mode: 'confront', role: 'ai', body: 'Jakie założenie?', createdAt: later(1).toISOString() },
     ]);
     expect(d.dialogTurnsUsed).toBe(2);

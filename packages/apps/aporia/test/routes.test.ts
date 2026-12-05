@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { AiError, type AppAi } from '@cortex/platform-ai';
 import { setSettings } from '../src/server/settings';
@@ -172,6 +172,17 @@ describe('user routes', () => {
     await u(request(app).post(dialog(id))).send({ mode: 'self' }).expect(200);
     const res = await u(request(app).post(dialog(id))).send({ mode: 'self', text: 'Jeszcze' }).expect(409);
     expect(res.body.code).toBe('turn-limit');
+  });
+
+  it('returns 409 same-mode for a no-text turn in the active mode, without calling the AI', async () => {
+    const run = vi.fn(async () => ({ kind: 'ok' as const, text: 'Czy to pasuje?' }));
+    const { app } = testApp({ run });
+    const id = await revealedSession(app);
+    const u = (r: request.Test) => r.set('x-test-user', 'u1');
+    await u(request(app).post(dialog(id))).send({ mode: 'self' }).expect(200);
+    const res = await u(request(app).post(dialog(id))).send({ mode: 'self' }).expect(409);
+    expect(res.body).toEqual({ code: 'same-mode', message: 'Ten tryb jest już aktywny. Napisz wiadomość albo wybierz inny tryb.' });
+    expect(run).toHaveBeenCalledTimes(1);
   });
 
   it('rejected round-trips through PATCH and GET', async () => {

@@ -44,10 +44,14 @@ describe('APORIA end to end', () => {
     // Axioms have no move to accept, so they sit out this draw to make the single card an arcana.
     const deckDb = openDb(join(dataDir, 'apps', 'aporia.db'));
     const axioms = (status: string) => deckDb.prepare(`UPDATE card SET status = ? WHERE "group" = 'axiom'`).run(status);
-    axioms('draft');
-    const created = await agent.post('/api/a/aporia/sessions').send({ situation, spreadSlug: 'pojedynczy-wglad', locale: 'pl' }).expect(201);
-    axioms('published');
-    deckDb.close();
+    let created: request.Response;
+    try {
+      axioms('draft');
+      created = await agent.post('/api/a/aporia/sessions').send({ situation, spreadSlug: 'pojedynczy-wglad', locale: 'pl' }).expect(201);
+    } finally {
+      axioms('published');
+      deckDb.close();
+    }
     const id = created.body.id as string;
     await agent.post(`/api/a/aporia/sessions/${id}/dialog`).send({ mode: 'self' }).expect(409);
     await agent.post(`/api/a/aporia/sessions/${id}/cards/0/reveal`).expect(204);

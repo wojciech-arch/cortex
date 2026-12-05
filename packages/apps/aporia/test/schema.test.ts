@@ -5,6 +5,7 @@ import { openDb, runMigrations } from '@cortex/platform-db';
 import { migrations } from '../src/server/migrations';
 import { ATLAS_CARDS, ATLAS_EDITORIAL_NOTE, ATLAS_MANIFEST } from '../src/server/seed/atlas.pl';
 import { getCardView } from '../src/server/deck';
+import { exportJournal, getSessionDetail } from '../src/server/sessions';
 import { freshDb } from './helpers';
 
 describe('meta', () => {
@@ -164,6 +165,20 @@ describe('dialog migration', () => {
     ]);
     expect(db.prepare('SELECT count(*) FROM message').pluck().get()).toBe(3);
     expect(db.prepare('SELECT count(*) FROM dialog_message').pluck().get()).toBe(0);
+  });
+  it('serves the migrated legacy session through the journal export with its per-card messages', () => {
+    const db = legacyDb();
+    runMigrations(db, migrations);
+    const { sessions } = exportJournal(db, 'u1');
+    expect(sessions).toHaveLength(1);
+    const s = sessions[0]!;
+    expect(s).toMatchObject({ id: 's1', status: 'closed', dialog: [], dialogTurnsUsed: 0 });
+    expect(s.cards.map((c) => [c.positionIdx, c.revealedAt, c.messages.map((m) => [m.role, m.body])])).toEqual([
+      [0, '2026-12-01T09:00:00.000Z', [['ai', 'Dawne czytanie?'], ['user', 'Dawna odpowiedź.']]],
+      [1, null, []],
+      [2, '2026-12-01T09:00:00.000Z', [['ai', 'Trzecia karta?']]],
+    ]);
+    expect(getSessionDetail(db, 'u1', 's1')).toEqual(s);
   });
   it('seeds dialog_turns = 8 and keeps the other settings', () => {
     const db = legacyDb();

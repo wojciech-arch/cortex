@@ -133,6 +133,39 @@ describe('buildDialogContext', () => {
       { role: 'user', content: situation }, { role: 'assistant', content: 'Pytanie?' }, { role: 'user', content: 'Odpowiedź.' },
     ]);
   });
+  it('derives a mode-switch marker between stored rows of different modes and for a new request mode', () => {
+    const db = freshDb();
+    const at = T0.toISOString();
+    const history = [
+      { mode: 'self' as const, role: 'ai' as const, body: 'Co widzisz?', createdAt: at },
+      { mode: 'confront' as const, role: 'ai' as const, body: 'Jakie założenie?', createdAt: at },
+    ];
+    expect(buildDialogContext(contextInput(db, { history, mode: 'situation' })).messages).toEqual([
+      { role: 'user', content: situation },
+      { role: 'assistant', content: 'Co widzisz?' },
+      { role: 'user', content: '(Zmieniam tryb na: Konfrontacja)' },
+      { role: 'assistant', content: 'Jakie założenie?' },
+      { role: 'user', content: '(Zmieniam tryb na: Odniesienie do sytuacji)' },
+    ]);
+  });
+  it('folds a marker into the user message that follows it, so roles keep alternating', () => {
+    const db = freshDb();
+    const at = T0.toISOString();
+    const history = [
+      { mode: 'self' as const, role: 'ai' as const, body: 'Co widzisz?', createdAt: at },
+      { mode: 'confront' as const, role: 'user' as const, body: 'Moja interpretacja.', createdAt: at },
+    ];
+    expect(buildDialogContext(contextInput(db, { history, mode: 'confront' })).messages).toEqual([
+      { role: 'user', content: situation },
+      { role: 'assistant', content: 'Co widzisz?' },
+      { role: 'user', content: '(Zmieniam tryb na: Konfrontacja)\n\nMoja interpretacja.' },
+    ]);
+  });
+  it('adds no marker while the mode stays the same', () => {
+    const db = freshDb();
+    const history = [{ mode: 'spread' as const, role: 'ai' as const, body: 'Hipoteza?', createdAt: T0.toISOString() }];
+    expect(JSON.stringify(buildDialogContext(contextInput(db, { history, mode: 'spread' })).messages)).not.toContain('Zmieniam tryb');
+  });
   it('never includes the journal, check-ins or other sessions', () => {
     const db = freshDb();
     const other = createSession(db, { userId: 'u1', locale: 'pl', situation: 'INNA SESJA o czymś zupełnie innym, długi opis.', spreadSlug: 'pojedynczy-wglad' }, T0);
@@ -194,16 +227,34 @@ describe('dialogTurn', () => {
     expect(d.dialog.map((m) => m.role)).toEqual(['ai', 'user', 'ai']);
     expect(d.dialogTurnsUsed).toBe(2);
   });
-  it('gives a mode switch without text its own turn', async () => {
+  it('a mode switch without text stores only the AI row; the model still sees the marker', async () => {
     const { db, id } = single();
     const { ai, calls } = fakeAi();
     await dialogTurn(db, ai, 'u1', id, 'self', null, T0);
-    await dialogTurn(db, ai, 'u1', id, 'confront', null, T0);
+    expect(await dialogTurn(db, ai, 'u1', id, 'confront', null, T0)).toMatchObject({ kind: 'reply', turnsUsed: 2 });
     expect(calls[1]!.messages.at(-1)).toEqual({ role: 'user', content: '(Zmieniam tryb na: Konfrontacja)' });
     expect(calls[1]!.system.split('\n').at(-2)).toBe(MODE_LINES.confront);
-    expect(dialogRows(db, id).slice(1)).toEqual([
-      { mode: 'confront', role: 'user', body: '(Zmieniam tryb na: Konfrontacja)' }, { mode: 'confront', role: 'ai', body: 'Czy to pasuje?' },
+    expect(dialogRows(db, id)).toEqual([
+      { mode: 'self', role: 'ai', body: 'Czy to pasuje?' }, { mode: 'confront', role: 'ai', body: 'Czy to pasuje?' },
     ]);
+    expect(JSON.stringify(dialogRows(db, id))).not.toContain('Zmieniam tryb');
+    await dialogTurn(db, ai, 'u1', id, 'confront', 'Nie zgadzam się.', T0);
+    expect(calls[2]!.messages.slice(1)).toEqual([
+      { role: 'assistant', content: 'Czy to pasuje?' },
+      { role: 'user', content: '(Zmieniam tryb na: Konfrontacja)' },
+      { role: 'assistant', content: 'Czy to pasuje?' },
+      { role: 'user', content: 'Nie zgadzam się.' },
+    ]);
+    expect(dialogRows(db, id).map((r) => r.role)).toEqual(['ai', 'ai', 'user', 'ai']);
+  });
+  it('refuses a same-mode turn without text before any AI call', async () => {
+    const { db, id } = single();
+    const { ai } = fakeAi();
+    await dialogTurn(db, ai, 'u1', id, 'self', null, T0);
+    await expect(dialogTurn(db, ai, 'u1', id, 'self', null, T0))
+      .rejects.toMatchObject({ code: 'same-mode', message: 'Ten tryb jest już aktywny. Napisz wiadomość albo wybierz inny tryb.' });
+    expect(ai.run).toHaveBeenCalledTimes(1);
+    expect(dialogRows(db, id)).toHaveLength(1);
   });
   it('passes the reading task, the persona prompt key and 4000 output tokens', async () => {
     const { db, id } = single();

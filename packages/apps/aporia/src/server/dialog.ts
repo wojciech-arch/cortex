@@ -63,11 +63,29 @@ export function buildDialogContext(input: DialogContextInput): { system: string;
       ? 'This is your last turn in this dialog: close the thread gently and invite the user to write their own insight.'
       : `You have ${input.turnsLeft} turns left in this dialog.`,
   ].filter(Boolean).join('\n');
-  const messages: AiMessage[] = [
-    { role: 'user', content: input.situation },
-    ...input.history.map((m): AiMessage => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.body })),
-  ];
-  return { system, messages };
+  return { system, messages: dialogMessages(input) };
+}
+
+const switchMarker = (mode: DialogMode): AiMessage => ({ role: 'user', content: `(Zmieniam tryb na: ${MODE_LABEL[mode]})` });
+
+// Mode switches are not stored: the marker is derived wherever the mode changes, and adjacent same-role messages
+// are joined so the model always sees alternating turns.
+function dialogMessages(input: DialogContextInput): AiMessage[] {
+  const raw: AiMessage[] = [{ role: 'user', content: input.situation }];
+  let prev: DialogMode | null = null;
+  for (const m of input.history) {
+    if (prev !== null && m.mode !== prev) raw.push(switchMarker(m.mode));
+    raw.push({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.body });
+    prev = m.mode;
+  }
+  if (prev !== null && input.mode !== prev) raw.push(switchMarker(input.mode));
+  const merged: AiMessage[] = [];
+  for (const m of raw) {
+    const last = merged.at(-1);
+    if (last && last.role === m.role) merged[merged.length - 1] = { role: m.role, content: `${last.content}\n\n${m.content}` };
+    else merged.push(m);
+  }
+  return merged;
 }
 
 function toDialogInput(s: SessionDetail, mode: DialogMode, rulesBlock: string): DialogContextInput {
@@ -120,8 +138,7 @@ function storeTurn(db: Db, sessionId: string, mode: DialogMode, userBody: string
   })();
 }
 
-async function runTurn(db: Db, ai: AppAi, userId: string, sessionId: string, loaded: DialogContextInput, text: string | null, now: Date): Promise<DialogResult> {
-  const userBody = text ?? (loaded.history.length > 0 ? `(Zmieniam tryb na: ${MODE_LABEL[loaded.mode]})` : null);
+async function runTurn(db: Db, ai: AppAi, userId: string, sessionId: string, loaded: DialogContextInput, userBody: string | null, now: Date): Promise<DialogResult> {
   const input = userBody === null
     ? loaded
     : { ...loaded, history: [...loaded.history, { mode: loaded.mode, role: 'user' as const, body: userBody, createdAt: now.toISOString() }] };
@@ -134,7 +151,7 @@ async function runTurn(db: Db, ai: AppAi, userId: string, sessionId: string, loa
   return { kind: 'reply', text: result.text, turnsUsed: storeTurn(db, sessionId, loaded.mode, userBody, result.text, now) };
 }
 
-/** `text` null opens the dialog in `mode`, or switches to it when the dialog has already started. */
+/** `text` null opens the dialog in `mode`, or switches to `mode` once it has started; null in the active mode is refused. */
 export async function dialogTurn(db: Db, ai: AppAi, userId: string, sessionId: string, mode: DialogMode, text: string | null, now: Date): Promise<DialogResult> {
   const s = getSessionDetail(db, userId, sessionId);
   if (s.status !== 'open') throw new SessionError('closed', 'This session is closed. Start a new one from the home screen.');
@@ -142,6 +159,7 @@ export async function dialogTurn(db: Db, ai: AppAi, userId: string, sessionId: s
   if (body !== null && (body.length === 0 || body.length > 2000)) throw new SessionError('bad-request', 'Write a message of 1 to 2000 characters.');
   if (s.cards.some((c) => c.revealedAt === null)) throw new SessionError('not-revealed', 'Odkryj wszystkie karty, zanim zaczniesz dialog.');
   if (mode === 'spread' && s.spread.cardCount < 2) throw new SessionError('bad-request', 'Analiza rozkładu wymaga co najmniej dwóch kart.');
+  if (body === null && s.dialog.at(-1)?.mode === mode) throw new SessionError('same-mode', 'Ten tryb jest już aktywny. Napisz wiadomość albo wybierz inny tryb.');
   if (s.dialogTurnsUsed >= s.dialogTurns) throw new SessionError('turn-limit', TURN_LIMIT_MESSAGE);
   if (inFlight.has(sessionId)) throw new SessionError('busy', 'Wait for the current reply before sending another message.');
   return track(sessionId, () => runTurn(db, ai, userId, sessionId, toDialogInput(s, mode, loadRulesBlock(db)), body, now));

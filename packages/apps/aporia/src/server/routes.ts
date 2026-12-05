@@ -13,7 +13,7 @@ import { getSettings } from './settings';
 
 const SESSION_STATUS: Record<SessionError['code'], number> = {
   'not-found': 404, 'daily-limit': 429, 'situation-length': 400, 'bad-position': 400, 'bad-request': 400, invalid: 400,
-  closed: 409, 'turn-limit': 409, busy: 409, 'not-revealed': 409,
+  closed: 409, 'turn-limit': 409, busy: 409, 'not-revealed': 409, 'same-mode': 409,
 };
 
 const Locale$ = z.enum(LOCALES);
