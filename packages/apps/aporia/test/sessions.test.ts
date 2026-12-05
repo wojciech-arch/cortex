@@ -36,6 +36,21 @@ describe('createSession', () => {
     expect(() => start(db, 'u2')).not.toThrow();
     expect(() => start(db, 'u1', new Date('2026-12-06T00:00:01Z'))).not.toThrow();
   });
+  it('still hits the daily limit after deleting sessions and starting again', () => {
+    const db = freshDb();
+    for (let i = 0; i < 5; i++) deleteSession(db, 'u1', start(db).id);
+    expect(() => start(db)).toThrow(expect.objectContaining({ code: 'daily-limit' }));
+  });
+  it('deleteUserData clears only that user\'s session starts', () => {
+    const db = freshDb();
+    for (let i = 0; i < 5; i++) start(db);
+    start(db, 'u2');
+    deleteUserData(db, 'u1');
+    const starts = (u: string) => db.prepare('SELECT count(*) FROM session_start WHERE user_id = ?').pluck().get(u);
+    expect(starts('u1')).toBe(0);
+    expect(starts('u2')).toBe(1);
+    expect(() => start(db)).not.toThrow();
+  });
 });
 
 describe('ownership', () => {
@@ -107,7 +122,7 @@ describe('export and delete', () => {
     const { id } = start(db, 'u1');
     appendMessage(db, id, 0, 'ai', 'czytanie', T0);
     deleteUserData(db, 'u1');
-    for (const t of ['session', 'session_card', 'message']) {
+    for (const t of ['session', 'session_card', 'message', 'session_start']) {
       expect(db.prepare(`SELECT count(*) FROM ${t}`).pluck().get()).toBe(0);
     }
   });

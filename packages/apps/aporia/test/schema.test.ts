@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { META } from '../src/meta';
 import { getSettings, setSettings } from '../src/server/settings';
+import { openDb, runMigrations } from '@cortex/platform-db';
+import { migrations } from '../src/server/migrations';
 import { freshDb } from './helpers';
 
 describe('meta', () => {
@@ -43,5 +45,16 @@ describe('settings', () => {
     expect(setSettings(db, { turnsPerCard: 8 }).turnsPerCard).toBe(8);
     expect(() => setSettings(db, { turnsPerCard: 11 })).toThrow(/1 and 10/);
     expect(() => setSettings(db, { sessionsPerDay: 0 })).toThrow(/Sessions per day/);
+  });
+});
+
+describe('session_start migration', () => {
+  it('backfills one start per existing session', () => {
+    const db = openDb(':memory:');
+    runMigrations(db, migrations.filter((m) => m.id < '0003'));
+    db.prepare(`INSERT INTO session (id, user_id, locale, situation, spread_id, status, created_at)
+      VALUES ('s1', 'u1', 'pl', 'x', (SELECT id FROM spread LIMIT 1), 'open', '2026-12-05T09:00:00.000Z')`).run();
+    runMigrations(db, migrations);
+    expect(db.prepare('SELECT user_id, started_at FROM session_start').all()).toEqual([{ user_id: 'u1', started_at: '2026-12-05T09:00:00.000Z' }]);
   });
 });

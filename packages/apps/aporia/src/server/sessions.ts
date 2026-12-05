@@ -36,7 +36,7 @@ function ownSession(db: Db, userId: string, sessionId: string): SessionRow {
 }
 
 export function sessionsCreatedToday(db: Db, userId: string, now: Date): number {
-  return db.prepare('SELECT count(*) FROM session WHERE user_id = ? AND created_at >= ?').pluck().get(userId, dayStartIso(now)) as number;
+  return db.prepare('SELECT count(*) FROM session_start WHERE user_id = ? AND started_at >= ?').pluck().get(userId, dayStartIso(now)) as number;
 }
 
 export function createSession(db: Db, input: { userId: string; locale: Locale; situation: string; spreadSlug: string }, now: Date): { id: string } {
@@ -55,6 +55,7 @@ export function createSession(db: Db, input: { userId: string; locale: Locale; s
   db.transaction(() => {
     db.prepare(`INSERT INTO session (id, user_id, locale, situation, spread_id, status, created_at) VALUES (?, ?, ?, ?, ?, 'open', ?)`)
       .run(id, input.userId, input.locale, situation, spread.id, now.toISOString());
+    db.prepare('INSERT INTO session_start (user_id, started_at) VALUES (?, ?)').run(input.userId, now.toISOString());
     const ins = db.prepare('INSERT INTO session_card (session_id, position_idx, card_id) VALUES (?, ?, ?)');
     cards.forEach((cardId, idx) => ins.run(id, idx, cardId));
   })();
@@ -191,5 +192,8 @@ export function exportJournal(db: Db, userId: string): JournalExport {
 }
 
 export function deleteUserData(db: Db, userId: string): void {
-  db.prepare('DELETE FROM session WHERE user_id = ?').run(userId);
+  db.transaction(() => {
+    db.prepare('DELETE FROM session WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM session_start WHERE user_id = ?').run(userId);
+  })();
 }
