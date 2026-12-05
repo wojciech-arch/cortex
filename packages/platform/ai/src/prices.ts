@@ -5,10 +5,12 @@ export interface Price {
   outputPerMTok: number;
 }
 
-// Deliberately empty: list prices are not verified in this plan. Unknown models are charged at
-// FALLBACK (15/75 USD per million tokens), which overestimates, so budgets trip early, never late.
-// Add verified prices here (USD per million tokens, keyed by modelId) to make spend exact.
-export const MODEL_PRICES: Readonly<Record<string, Price>> = {};
+// Anthropic first-party list prices (USD per million tokens); Bedrock ids and other models fall back to FALLBACK.
+export const MODEL_PRICES: Readonly<Record<string, Price>> = {
+  'claude-opus-5-5': { inputPerMTok: 4, outputPerMTok: 20 },
+  'claude-sonnet-5-5': { inputPerMTok: 2, outputPerMTok: 10 },
+  'claude-haiku-5-5': { inputPerMTok: 0.1, outputPerMTok: 0.5 },
+};
 
 const FALLBACK: Price = { inputPerMTok: 15, outputPerMTok: 75 };
 const log = createLogger('ai:prices');

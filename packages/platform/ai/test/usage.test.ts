@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { openDb, runMigrations } from '@cortex/platform-db';
-import { aiMigrations, estimateCostUsd, getMonthlyBudgetUsd, monthSpendUsd, recordUsage, setMonthlyBudgetUsd, usageSummary } from '../src';
+import { MODEL_PRICES, aiMigrations, estimateCostUsd, getMonthlyBudgetUsd, monthSpendUsd, recordUsage, setMonthlyBudgetUsd, usageSummary } from '../src';
 
 const fresh = () => { const db = openDb(':memory:'); runMigrations(db, aiMigrations); return db; };
 const row = (at: string, cost: number, task = 'reading') => ({
@@ -12,7 +12,15 @@ describe('estimateCostUsd', () => {
   it('uses the table when the model is known', () => {
     expect(estimateCostUsd('m', 1_000_000, 1_000_000, { m: { inputPerMTok: 1, outputPerMTok: 2 } })).toBe(3);
   });
-  it('falls back to a conservative price for unknown models', () => {
+  it('prices the default Anthropic models at first-party list prices (USD per million tokens)', () => {
+    expect(MODEL_PRICES['claude-opus-5-5']).toEqual({ inputPerMTok: 4, outputPerMTok: 20 });
+    expect(MODEL_PRICES['claude-sonnet-5-5']).toEqual({ inputPerMTok: 2, outputPerMTok: 10 });
+    expect(MODEL_PRICES['claude-haiku-5-5']).toEqual({ inputPerMTok: 0.1, outputPerMTok: 0.5 });
+    expect(estimateCostUsd('claude-opus-5-5', 1_000_000, 1_000_000)).toBe(24);
+    expect(estimateCostUsd('claude-haiku-5-5', 2_000_000, 2_000_000)).toBeCloseTo(1.2, 10);
+  });
+  it('falls back to a conservative price for unknown models, including Bedrock ids', () => {
+    expect(estimateCostUsd('eu.anthropic.claude-opus-4-8', 1_000_000, 0)).toBe(15);
     expect(estimateCostUsd('unknown', 1_000_000, 0, {})).toBe(15);
   });
 });

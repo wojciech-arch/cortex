@@ -23,7 +23,7 @@ pnpm dev:web
 
 ## AI prices
 
-`MODEL_PRICES` in `packages/platform/ai/src/prices.ts` ships empty, so every model is charged at the conservative fallback of 15/75 USD per million tokens (input/output) and logs one warning per unpriced model. Add verified list prices there to make spend exact.
+`MODEL_PRICES` in `packages/platform/ai/src/prices.ts` holds Anthropic first-party list prices in USD per million tokens (input/output): `claude-opus-5-5` 4/20, `claude-sonnet-5-5` 2/10, `claude-haiku-5-5` 0.10/0.50. Thinking tokens are billed as output. Any other model id, including Bedrock ids, is charged at the conservative fallback of 15/75 and logs one warning per unpriced model; add its list price to the table to make spend exact. Check the prices against Anthropic's pricing page before a deploy.
 
 ## Deploy
 
