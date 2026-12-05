@@ -18,6 +18,14 @@ const appRoleSchema = z
   .regex(/^[a-z][a-z0-9-]{1,30}$/, 'Role must be 2-31 characters: lowercase letters, digits or "-", starting with a letter (e.g. "editor").')
   .refine((role) => role !== 'owner', 'Role "owner" is reserved for the superadmin; pick one of the app\'s roles such as "admin" or "member".');
 
+export class AlreadyMemberError extends Error {
+  override readonly name = 'AlreadyMemberError';
+}
+
+export class NoCredentialAccountError extends Error {
+  override readonly name = 'NoCredentialAccountError';
+}
+
 function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw new Error(parsed.error.issues.map((issue) => issue.message).join(' '));
@@ -72,7 +80,7 @@ export async function addExistingUserToApp(
   if (!organizationId) throw new Error(`No organization for app "${input.appSlug}". Restart the host after creating the superadmin.`);
   const userId = db.prepare('SELECT id FROM user WHERE lower(email) = lower(?)').pluck().get(input.email);
   if (typeof userId !== 'string') throw new Error(`No user with email ${input.email}. Create the account instead.`);
-  if (getAppRole(db, input.appSlug, userId) !== null) throw new Error(`${input.email} is already a member of ${input.appSlug}. Change their role from the member list instead.`);
+  if (getAppRole(db, input.appSlug, userId) !== null) throw new AlreadyMemberError(`${input.email} is already a member of ${input.appSlug}. Change their role from the member list instead.`);
   db.prepare('INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?, ?, ?, ?, ?)')
     .run(randomUUID(), organizationId, userId, role, new Date().toISOString());
   return { userId, created: false };
@@ -83,7 +91,7 @@ export async function setUserPassword(auth: CortexAuth, userId: string, password
   const ctx = await auth.$context;
   const accounts = await ctx.internalAdapter.findAccounts(userId);
   if (!accounts.some((account) => account.providerId === 'credential')) {
-    throw new Error('This user has no password sign-in (anonymous journal user). Nothing to reset.');
+    throw new NoCredentialAccountError('This user has no password sign-in (anonymous journal user). Nothing to reset.');
   }
   await ctx.internalAdapter.updatePassword(userId, await ctx.password.hash(valid));
   await ctx.internalAdapter.deleteUserSessions(userId);

@@ -6,7 +6,7 @@ import {
   listPromptVersions, monthSpendUsd, resolveModel, setModelOverride, setMonthlyBudgetUsd, usageSummary, type AiErrorCode,
 } from '@cortex/platform-ai';
 import {
-  addExistingUserToApp, createMemberAccount, createShareLink, getAppRole, getOrganizationId, listShareLinks, revokeShareLink, roleSatisfies, setUserPassword,
+  AlreadyMemberError, NoCredentialAccountError, addExistingUserToApp, createMemberAccount, createShareLink, getAppRole, getOrganizationId, listShareLinks, revokeShareLink, roleSatisfies, setUserPassword,
 } from '@cortex/platform-auth';
 import type { AppServerResult } from '@cortex/platform-server';
 import type { HostDeps } from '../create-host';
@@ -88,6 +88,11 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
   const isTask = (meta: AppMeta, task: string) => task === SAFETY_TASK || Object.hasOwn(meta.aiTasks, task);
   const isPromptKey = (result: AppServerResult, key: string) => Object.hasOwn(result.prompts ?? {}, key);
 
+  const isOnlyMemberOf = (slug: string, userId: string): boolean => {
+    const rows = db.prepare('SELECT organizationId, role FROM member WHERE userId = ?').all(userId) as { organizationId: string; role: string }[];
+    return rows.length === 1 && rows[0]?.organizationId === organizationOf(slug) && rows[0].role === 'member';
+  };
+
   const appAdmin: RequestHandler = (req, res, next) => {
     const u = sessionUser(res.locals);
     const slug = param(req, 'slug');
@@ -155,10 +160,13 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
     if (!isSuperadmin(actor(res)) && targetRole !== 'member') {
       return fail(res, 403, 'forbidden', 'Only the superadmin resets another admin\'s password. Ask the superadmin.');
     }
+    if (!isSuperadmin(actor(res)) && !isOnlyMemberOf(meta.slug, params.data.userId)) {
+      return fail(res, 403, 'forbidden', 'This person also has access to other apps; ask the superadmin to reset the password.');
+    }
     try {
       await setUserPassword(deps.auth, params.data.userId, body.data.password);
     } catch (err) {
-      if (err instanceof Error && /no password sign-in/.test(err.message)) return bad(res, err.message);
+      if (err instanceof NoCredentialAccountError) return bad(res, err.message);
       throw err;
     }
     res.status(204).end();
@@ -179,7 +187,7 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
         const { userId } = await addExistingUserToApp(db, { email: body.data.email, appSlug: meta.slug, role: body.data.role });
         return void res.json({ userId, attached: true });
       } catch (err) {
-        if (err instanceof Error && /already a member/.test(err.message)) return fail(res, 409, 'already-member', err.message);
+        if (err instanceof AlreadyMemberError) return fail(res, 409, 'already-member', err.message);
         throw err;
       }
     }

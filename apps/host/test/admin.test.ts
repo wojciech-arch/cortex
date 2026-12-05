@@ -288,6 +288,21 @@ describe('password reset route', () => {
     await s.put(`/api/admin/apps/good/members/${ownerId}/password`).send({ password: NEW_PASSWORD }).expect(403);
     await s.put(`/api/admin/apps/good/members/${otherAdminId}/password`).send({ password: NEW_PASSWORD }).expect(204);
   });
+  it('app admin cannot reset a person who also has access to another app', async () => {
+    const s = await superadminAgent();
+    await addAccount(s, 'boss@example.com', 'admin');
+    const otherAdmin = await s.post('/api/admin/apps/other/accounts').send({ email: 'oadmin@example.com', name: 'OA', password: 'another long pass', role: 'admin' }).expect(201);
+    const both = await s.post('/api/admin/apps/other/accounts').send({ email: 'both@example.com', name: 'B', password: 'another long pass', role: 'member' }).expect(201);
+    const boss = await signIn(app, 'boss@example.com', 'another long pass');
+    const attached = await boss.post('/api/admin/apps/good/accounts').send({ email: 'oadmin@example.com', name: 'x', role: 'member' }).expect(200);
+    const attachedBoth = await boss.post('/api/admin/apps/good/accounts').send({ email: 'both@example.com', name: 'x', role: 'member' }).expect(200);
+    for (const id of [attached.body.userId, attachedBoth.body.userId]) {
+      const res = await boss.put(`/api/admin/apps/good/members/${id}/password`).send({ password: NEW_PASSWORD }).expect(403);
+      expect(res.body).toEqual({ code: 'forbidden', message: 'This person also has access to other apps; ask the superadmin to reset the password.' });
+    }
+    expect([otherAdmin.body.userId, both.body.userId]).toEqual([attached.body.userId, attachedBoth.body.userId]);
+    await s.put(`/api/admin/apps/good/members/${attached.body.userId}/password`).send({ password: NEW_PASSWORD }).expect(204);
+  });
   it('answers 400 for an anonymous user and for a short password, and 404 for a non-member', async () => {
     const { agent } = await anonymousAgent();
     const anonId = (await agent.get('/api/me')).body.user.id as string;
