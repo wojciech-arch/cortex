@@ -37,4 +37,23 @@ describe('runMigrations', () => {
     const db = openDb(':memory:');
     expect(runMigrations(db, [m('ai-0001', 'SELECT 1')])).toEqual(['ai-0001']);
   });
+  it('skips a migration another connection applied after the applied set was read', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'cortex-db-')), 'race.db');
+    const a = openDb(file);
+    const b = openDb(file);
+    let upCalls = 0;
+    const mig: Migration = { id: '0001', description: 'once', up: (d) => { upCalls++; d.exec('CREATE TABLE r (id INTEGER)'); } };
+    let raced = false;
+    const list = Object.assign([mig], {
+      [Symbol.iterator]: function* (this: Migration[]) {
+        if (!raced) {
+          raced = true;
+          expect(runMigrations(b, [mig])).toEqual(['0001']);
+        }
+        yield* Array.prototype[Symbol.iterator].call(this) as Iterable<Migration>;
+      },
+    });
+    expect(runMigrations(a, list)).toEqual([]);
+    expect(upCalls).toBe(1);
+  });
 });

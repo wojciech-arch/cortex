@@ -34,17 +34,21 @@ export function runMigrations(db: Db, migrations: readonly Migration[]): string[
   db.exec('CREATE TABLE IF NOT EXISTS migrations (id TEXT PRIMARY KEY, description TEXT NOT NULL, applied_at TEXT NOT NULL)');
   const done = new Set(db.prepare('SELECT id FROM migrations').pluck().all() as string[]);
   const applied: string[] = [];
-  for (const mig of [...migrations].sort((a, b) => a.id.localeCompare(b.id))) {
+  for (const mig of [...migrations].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
     if (done.has(mig.id)) continue;
+    let ran = false;
     try {
       db.transaction(() => {
+        if (db.prepare('SELECT 1 FROM migrations WHERE id = ?').get(mig.id)) return;
         mig.up(db);
         db.prepare('INSERT INTO migrations (id, description, applied_at) VALUES (?, ?, ?)').run(mig.id, mig.description, new Date().toISOString());
-      })();
+        ran = true;
+      }).immediate();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      throw new Error(`Migration ${mig.id} (${mig.description}) failed: ${msg}. Nothing from it was applied.`);
+      throw new Error(`Migration ${mig.id} (${mig.description}) failed: ${msg}. Earlier migrations remain applied; fix this one and re-run.`, { cause: err });
     }
+    if (!ran) continue;
     applied.push(mig.id);
   }
   return applied;
