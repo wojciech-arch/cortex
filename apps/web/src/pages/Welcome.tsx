@@ -111,6 +111,7 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
           <p className="rounded bg-stone-100 p-4 font-mono text-xl tracking-wide" aria-live="polite">{phrase.split('-').join(' · ')}</p>
           <p className="text-sm text-stone-700">{t('phrase.lostWarning')}</p>
           <label className="block">{t('phrase.confirmLabel')}<input name="last" required autoComplete="off" className="mt-1 w-full rounded border p-2" /></label>
+          <p className="text-base">{t('phrase.aiNotice')}</p>
           <Button type="submit">{t('phrase.confirm')}</Button>
         </form>
       ) : null}

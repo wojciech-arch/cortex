@@ -12,6 +12,7 @@ export const commonEn: CommonResources = {
   phrase: {
     welcomeTitle: 'Your journal', yourPhrase: 'Here is your phrase. It is the only key to your journal.',
     lostWarning: 'We do not store it. If you lose it, the journal cannot be recovered.',
+    aiNotice: 'Your dialog messages go to the AI provider; your journal does not.',
     confirmLabel: 'Type the last word of the phrase to confirm you have written it down', confirm: 'I have saved the phrase',
     restoreTitle: 'I already have a journal', restoreLabel: 'Your phrase (5 words)', restore: 'Open journal',
     unknown: 'No journal matches this phrase. Check the words and their order.',

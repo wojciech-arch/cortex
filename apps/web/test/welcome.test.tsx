@@ -56,6 +56,15 @@ describe('Welcome', () => {
     await waitFor(() => expect(remove.mock.calls.some(([type, fn]) => type === 'beforeunload' && fn === guard)).toBe(true));
   });
 
+  it('says right above the confirm button that dialog messages go to the AI provider and the journal does not', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => phraseResponse()));
+    renderWelcome();
+    const button = await screen.findByRole('button', { name: /Zapisałem/ });
+    const line = button.previousElementSibling;
+    expect(line?.textContent).toBe('Twoje wiadomości w dialogu trafiają do dostawcy AI; dziennik nie.');
+    expect(line?.className.split(' ')).toContain('text-base');
+  });
+
   it('accepts the last word typed without diacritics', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify({ phrase: 'alfa-beta-gamma-delta-źdźbło', app: 'demo' }), { status: 200 })));
     renderWelcome();

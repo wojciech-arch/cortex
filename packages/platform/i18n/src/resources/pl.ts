@@ -10,6 +10,7 @@ export const commonPl = {
   phrase: {
     welcomeTitle: 'Twój dziennik', yourPhrase: 'Oto Twoja fraza. To jedyny klucz do Twojego dziennika.',
     lostWarning: 'Nie przechowujemy jej. Jeśli ją zgubisz, dziennika nie da się odzyskać.',
+    aiNotice: 'Twoje wiadomości w dialogu trafiają do dostawcy AI; dziennik nie.',
     confirmLabel: 'Wpisz ostatnie słowo frazy, aby potwierdzić, że ją zapisałeś(-aś)', confirm: 'Zapisałem(-am) frazę',
     restoreTitle: 'Mam już dziennik', restoreLabel: 'Twoja fraza (5 słów)', restore: 'Otwórz dziennik',
     unknown: 'Żaden dziennik nie pasuje do tej frazy. Sprawdź słowa i ich kolejność.',
