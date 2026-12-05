@@ -16,6 +16,7 @@ type Loader = () => Promise<{ default: AppWeb }>;
 const navLink = 'rounded px-3 py-1 text-sm aria-[current=page]:bg-stone-900 aria-[current=page]:text-white';
 
 function AdminLayout({ slug, extra }: { slug: string; extra: AppWeb['adminRoutes'] }) {
+  const base = `/${slug}/admin`;
   const t = useCommonT();
   const { i18n } = useTranslation();
   const { pathname } = useLocation();
@@ -23,11 +24,11 @@ function AdminLayout({ slug, extra }: { slug: string; extra: AppWeb['adminRoutes
   return (
     <Page title={`${slug} · ${t('nav.admin')}`}>
       <nav className="mb-6 flex flex-wrap gap-2" aria-label={t('nav.admin')}>
-        <NavLink end to="" className={navLink}>{t('admin.members')}</NavLink>
-        <NavLink to="links" className={navLink}>{t('admin.links')}</NavLink>
-        <NavLink to="ai" className={navLink}>{t('admin.ai')}</NavLink>
-        <NavLink to="prompts" className={navLink}>{t('admin.prompts')}</NavLink>
-        {extra.map((r) => <NavLink key={r.path} to={r.path} className={navLink}>{r.label[locale]}</NavLink>)}
+        <NavLink end to={base} className={navLink}>{t('admin.members')}</NavLink>
+        <NavLink to={`${base}/links`} className={navLink}>{t('admin.links')}</NavLink>
+        <NavLink to={`${base}/ai`} className={navLink}>{t('admin.ai')}</NavLink>
+        <NavLink to={`${base}/prompts`} className={navLink}>{t('admin.prompts')}</NavLink>
+        {extra.map((r) => <NavLink key={r.path} to={`${base}/${r.path}`} className={navLink}>{r.label[locale]}</NavLink>)}
       </nav>
       <ErrorBoundary resetKey={pathname} fallback={() => <p role="alert">{t('errors.appFailed')}</p>}>
         <Routes>
@@ -62,9 +63,11 @@ export function AdminShell({ apps }: { apps: Readonly<Record<string, Loader>> })
 
   if (!loader) return <Page><p>{t('errors.notFound', { slug })}</p></Page>;
   if (access.isPending) return null;
-  if (access.error instanceof ApiError && access.error.status === 401) return <Navigate to="/login" replace />;
-  if (access.error instanceof ApiError && access.error.status === 403) return <Page><p role="alert">{t('errors.noAdminAccess')}</p></Page>;
-  if (access.error) {
+  const denied = access.error instanceof ApiError ? access.error.status : null;
+  if (denied === 401) return <Navigate to="/login" replace />;
+  if (denied === 403) return <Page><p role="alert">{t('errors.noAdminAccess')}</p></Page>;
+  // A transient refetch failure must not unmount panels and drop unsaved drafts.
+  if (access.error && !access.data) {
     return (
       <Page>
         <p role="alert" className="mb-4">{errorText(t, access.error)}</p>

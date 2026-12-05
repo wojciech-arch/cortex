@@ -48,6 +48,7 @@ export const commonPl = {
     budget: 'Budżet miesięczny (USD)', spent: 'Wydano w tym miesiącu', model: 'Model', provider: 'Dostawca', override: 'Nadpisz',
     reset: 'Przywróć domyślny', versions: 'Wersje', active: 'aktywna', activate: 'Aktywuj', newVersion: 'Nowa wersja',
     testScenarios: 'Testuj na scenariuszach', role: 'Rola', addAccount: 'Dodaj konto',
+    loading: 'ładowanie', saved: 'Zapisano', confirmRemove: 'Potwierdź usunięcie',
     copy: 'Kopiuj', copied: 'Skopiowano', copyFailed: 'Nie udało się skopiować — zaznacz link i skopiuj go ręcznie.',
     email: 'E-mail', name: 'Imię', password: 'Hasło (min. 12 znaków)',
   },

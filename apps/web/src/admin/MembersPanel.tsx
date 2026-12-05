@@ -1,9 +1,9 @@
-import { type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, Button } from '@cortex/platform-ui';
 import { useCommonT } from '@cortex/platform-i18n';
 import { useMe } from '../useMe';
-import { ErrorLine } from './ErrorLine';
+import { ErrorLine, useActionError } from './ErrorLine';
 
 interface Member { userId: string; name: string; isAnonymous: boolean; role: string }
 export interface MembersResponse { members: Member[]; anonymousCount: number }
@@ -19,8 +19,11 @@ export function MembersPanel({ slug }: { slug: string }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: membersKey(slug), queryFn: () => fetchMembers(slug) });
   const refresh = () => qc.invalidateQueries({ queryKey: membersKey(slug) });
-  const setRole = useMutation({ mutationFn: (v: { userId: string; role: string }) => apiFetch(`/api/admin/apps/${slug}/members/${v.userId}`, { method: 'PATCH', json: { role: v.role } }), onSuccess: refresh });
-  const remove = useMutation({ mutationFn: (userId: string) => apiFetch(`/api/admin/apps/${slug}/members/${userId}`, { method: 'DELETE' }), onSuccess: refresh });
+  const errors = useActionError();
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const setRole = useMutation({ ...errors.options, mutationFn: (v: { userId: string; role: string }) => apiFetch(`/api/admin/apps/${slug}/members/${v.userId}`, { method: 'PATCH', json: { role: v.role } }), onSuccess: refresh });
+  const remove = useMutation({ ...errors.options, mutationFn: (userId: string) => apiFetch(`/api/admin/apps/${slug}/members/${userId}`, { method: 'DELETE' }), onSuccess: () => { setConfirming(null); return refresh(); } });
+  const busy = setRole.isPending || remove.isPending;
   const add = useMutation({
     mutationFn: (body: Record<string, string>) => apiFetch(`/api/admin/apps/${slug}/accounts`, { method: 'POST', json: body }),
     onSuccess: refresh,
@@ -39,17 +42,22 @@ export function MembersPanel({ slug }: { slug: string }) {
   return (
     <section className="space-y-6">
       <p>{t('admin.anonymousCount', { count: q.data?.anonymousCount ?? 0 })}</p>
-      <ErrorLine error={setRole.error ?? remove.error} />
+      <ErrorLine error={errors.error} />
       <table className="w-full text-sm"><tbody>
         {(q.data?.members ?? []).map((m) => (
           <tr key={m.userId} className="border-t">
             <td className="py-2">{m.name}</td>
             <td>{m.role === 'owner' ? 'owner' : (
-              <select aria-label={`${t('admin.role')}: ${m.name}`} value={m.role} onChange={(e) => setRole.mutate({ userId: m.userId, role: e.target.value })} className="rounded border p-1">
+              <select aria-label={`${t('admin.role')}: ${m.name}`} value={m.role} disabled={busy} onChange={(e) => setRole.mutate({ userId: m.userId, role: e.target.value })} className="rounded border p-1">
                 {[...new Set([...ASSIGNABLE_ROLES, m.role])].map((r) => <option key={r} value={r}>{r}</option>)}
               </select>)}
             </td>
-            <td className="text-right">{m.role === 'owner' ? null : <Button variant="danger" onClick={() => remove.mutate(m.userId)}>{t('admin.delete')}</Button>}</td>
+            <td className="text-right">{m.role === 'owner' ? null : confirming === m.userId ? (
+              <span className="inline-flex gap-2">
+                <Button variant="danger" disabled={busy} onClick={() => remove.mutate(m.userId)}>{t('admin.confirmRemove')}</Button>
+                <Button variant="secondary" disabled={busy} onClick={() => setConfirming(null)}>{t('admin.cancel')}</Button>
+              </span>
+            ) : <Button variant="danger" disabled={busy} onClick={() => setConfirming(m.userId)}>{t('admin.delete')}</Button>}</td>
           </tr>
         ))}
       </tbody></table>

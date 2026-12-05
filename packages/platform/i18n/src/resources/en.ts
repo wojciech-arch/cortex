@@ -50,6 +50,7 @@ export const commonEn: CommonResources = {
     budget: 'Monthly budget (USD)', spent: 'Spent this month', model: 'Model', provider: 'Provider', override: 'Override',
     reset: 'Reset to default', versions: 'Versions', active: 'active', activate: 'Activate', newVersion: 'New version',
     testScenarios: 'Test on scenarios', role: 'Role', addAccount: 'Add account',
+    loading: 'loading', saved: 'Saved', confirmRemove: 'Confirm removal',
     copy: 'Copy', copied: 'Copied', copyFailed: 'Could not copy — select the link and copy it manually.',
     email: 'Email', name: 'Name', password: 'Password (min. 12 characters)',
   },

@@ -37,4 +37,36 @@ describe('LinksPanel', () => {
     expect(alert.textContent).not.toContain('SERVER-DETAIL');
     expect(alert.textContent).toContain('Sprawdź');
   });
+
+  it('sets the expiry to the end of the chosen local day and blocks past dates', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json({ links: [] }))
+      .mockResolvedValueOnce(json({ id: 'l1', url: 'https://x/u' }, 201))
+      .mockImplementation(async () => json({ links: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<QueryClientProvider client={client()}><LinksPanel slug="aporia" /></QueryClientProvider>);
+    const date = await screen.findByLabelText('Wygasa');
+    expect(date.getAttribute('min')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    fireEvent.change(await screen.findByLabelText('Etykieta'), { target: { value: 'beta' } });
+    fireEvent.change(date, { target: { value: '2030-06-15' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Utwórz link' }));
+    await screen.findByText('https://x/u');
+    const sent = JSON.parse(fetchMock.mock.calls[1]![1].body as string) as { expiresAt: string };
+    expect(new Date(sent.expiresAt).getTime()).toBe(new Date(2030, 5, 15, 23, 59, 59, 999).getTime());
+  });
+
+  it('clears a stale create error when the next create succeeds', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(json({ links: [] }))
+      .mockResolvedValueOnce(json({ code: 'bad-request', message: 'x' }, 400))
+      .mockResolvedValueOnce(json({ id: 'l1', url: 'https://x/ok' }, 201))
+      .mockImplementation(async () => json({ links: [] })));
+    render(<QueryClientProvider client={client()}><LinksPanel slug="aporia" /></QueryClientProvider>);
+    fireEvent.change(await screen.findByLabelText('Etykieta'), { target: { value: 'a' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Utwórz link' }));
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Utwórz link' }));
+    await screen.findByText('https://x/ok');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
