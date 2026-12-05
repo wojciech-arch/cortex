@@ -402,7 +402,7 @@ describe('Home', () => {
     expect(await screen.findByText(aporiaPl.home.needInvitation)).toBeTruthy();
     expect(screen.queryByText(/RAW FORBIDDEN/)).toBeNull();
     expect(screen.queryByRole('link', { name: aporiaPl.home.start })).toBeNull();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.filter((c) => String(c[0]).includes('/home'))).toHaveLength(1);
   });
 });
 

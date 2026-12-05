@@ -75,6 +75,13 @@ describe('Home', () => {
     expect(fetchMock.mock.calls.map((c) => String(c[0]))).toContain('/api/a/aporia/manifest');
   });
 
+  it('shows a signed-in non-member the invitation notice and the public manifest', async () => {
+    serve(() => json({ code: 'forbidden', message: 'x' }, 403));
+    mount(<Home />);
+    expect(await screen.findByText(aporiaPl.home.needInvitation)).toBeTruthy();
+    await expectManifest();
+  });
+
   it('fits a 375 px phone: 44 px links and 16 px manifest text', async () => {
     serve(() => json(homeData()));
     mount(<Home />);

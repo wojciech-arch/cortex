@@ -56,6 +56,20 @@ describe('user routes', () => {
     expect(res.body).toEqual({ manifest: ATLAS_MANIFEST.map((m) => ({ title: m.title, body: m.body })) });
   });
 
+  it('serves the public manifest uncached, so an admin edit shows at once', async () => {
+    const { app } = testApp(ok);
+    const res = await request(app).get('/manifest').expect(200);
+    expect(res.headers['cache-control']).toBe('no-cache');
+  });
+
+  it('serves an edited manifest row publicly as exactly { title, body }, without the author', async () => {
+    const { app, db } = testApp(ok);
+    updateRule(db, 'manifest-1', { title: 'Nowy tytuł', body: 'Nowa treść manifestu.' }, 'admin-1', new Date('2026-12-05T09:00:00Z'), 'Ala Admin');
+    const res = await request(app).get('/manifest').expect(200);
+    expect(res.body.manifest[0]).toStrictEqual({ title: 'Nowy tytuł', body: 'Nowa treść manifestu.' });
+    expect(JSON.stringify(res.body)).not.toMatch(/admin-1|Ala Admin|updated/);
+  });
+
   it('home rejects an unsupported locale', async () => {
     const { app } = testApp(ok);
     const res = await request(app).get('/home?locale=xx').set('x-test-user', 'u1').expect(400);

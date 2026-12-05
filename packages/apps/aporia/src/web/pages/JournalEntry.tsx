@@ -62,7 +62,7 @@ export function JournalEntry() {
         <Button variant="danger" onClick={() => setConfirming(true)} className="min-h-11 text-base">{t('journal.deleteSession')}</Button>
       ) : (
         <div role="group" aria-label={t('journal.deleteSession')} className="space-y-2">
-          <p>{t('journal.deleteSessionConfirm')}</p>
+          <p className="text-base">{t('journal.deleteSessionConfirm')}</p>
           <div className="flex gap-2">
             <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate()} className="min-h-11 text-base">{t('journal.deleteSessionYes')}</Button>
             <Button variant="secondary" disabled={del.isPending} onClick={() => { setConfirming(false); del.reset(); }} className="min-h-11 text-base">{t('journal.cancel')}</Button>

@@ -54,7 +54,10 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
   const { db } = ctx;
   const r = Router();
   // Public on purpose: the signed-out landing and the first-visit notice show the manifest before anyone joins.
-  r.get('/manifest', (_req, res) => { res.json({ manifest: listManifest(db) }); });
+  r.get('/manifest', (_req, res) => {
+    res.setHeader('cache-control', 'no-cache');
+    res.json({ manifest: listManifest(db) });
+  });
   r.use(ctx.requireRole('member'));
   const uid = (res: Response) => ctx.currentUser(res).id;
 

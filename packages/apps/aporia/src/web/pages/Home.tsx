@@ -35,6 +35,7 @@ export function Home() {
       <Page title="APORIA">
         {intro}
         <p className="text-base">{t('home.needInvitation')}</p>
+        <PublicManifest />
       </Page>
     );
   }

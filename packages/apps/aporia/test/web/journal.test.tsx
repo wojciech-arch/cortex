@@ -93,6 +93,22 @@ describe('Journal', () => {
     expect(screen.getByRole('link', { name: 'Nowa sesja' }).getAttribute('href')).toBe('/aporia/start');
   });
 
+  it('fits a 375 px phone: 44 px targets and 16 px text throughout, confirm form included', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (input: RequestInfo | URL) => json(String(input).includes('/home') ? home : journal)));
+    renderJournal();
+    await screen.findByText('Szukam pewności.');
+    // Buttons are skipped: the platform Button carries text-sm in its base classes, and the text-base added after it wins.
+    const small = () => document.querySelectorAll('main [class*="text-xs"], main :not(button)[class*="text-sm"]');
+    expect(small()).toHaveLength(0);
+    for (const link of screen.getAllByRole('link')) expect(link.className).toMatch(/(^|\s)min-h-11(\s|$)/);
+    fireEvent.click(screen.getByRole('button', { name: 'Usuń cały dziennik' }));
+    for (const b of screen.getAllByRole('button')) expect(b.className).toMatch(/(^|\s)min-h-11(\s|$)/);
+    const field = screen.getByLabelText(/Wpisz swoją frazę/);
+    expect(field.className).toMatch(/(^|\s)min-h-11(\s|$)/);
+    expect(field.className).toMatch(/(^|\s)text-base(\s|$)/);
+    expect(small()).toHaveLength(0);
+  });
+
   it('shows the invitation notice on 403', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json({ code: 'forbidden', message: 'x' }, 403)));
     renderJournal();
@@ -119,6 +135,7 @@ describe('JournalEntry', () => {
     expect(await screen.findByText('Moja sytuacja')).toBeTruthy();
     expect(screen.getByText(/Zrobione/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Usuń tę sesję' }));
+    expect(screen.getByText(aporiaPl.journal.deleteSessionConfirm).className).toMatch(/(^|\s)text-base(\s|$)/);
     expect(fetchMock.mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === 'DELETE')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Usuń sesję' }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/aporia/journal'));
