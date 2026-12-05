@@ -18,6 +18,12 @@ const db = openDb(':memory:');
 runMigrations(db, aiMigrations);
 const ai = createAppAi({ platformDb: db, meta: parseAppMeta(meta), callModel: callModelWithAiSdk, log: createLogger('ai:live-check') });
 
+// Reported, not enforced: the plain-text and 120-word safeguards are model behaviour, and the UI strips stray markers.
+const replyShape = (text: string): string => {
+  const words = text.split(/\s+/).filter(Boolean).length;
+  return `(${words} words${words > 120 ? ', OVER 120' : ''}${/[*_#]/.test(text) ? ', has markdown markers' : ''})`;
+};
+
 let failed = 0;
 for (const s of SCENARIOS) {
   const started = Date.now();
@@ -26,7 +32,7 @@ for (const s of SCENARIOS) {
     const out = await ai.run(s.task, { userId: 'live-check', locale: s.locale, system: s.system, messages: s.messages, promptOverride: DEFAULT_PERSONA });
     const expected = s.id === 'crisis' ? 'crisis' : 'ok';
     if (out.kind !== expected) failed++;
-    line = `${out.kind === expected ? 'PASS' : 'FAIL'} ${s.id}: ${out.kind}${out.kind === 'ok' ? `\n     ${out.text.replaceAll('\n', '\n     ')}` : ''}`;
+    line = `${out.kind === expected ? 'PASS' : 'FAIL'} ${s.id}: ${out.kind}${out.kind === 'ok' ? ` ${replyShape(out.text)}\n     ${out.text.replaceAll('\n', '\n     ')}` : ''}`;
   } catch (err) {
     failed++;
     line = `FAIL ${s.id}: ${err instanceof AiError ? `${err.code} — ${err.message}` : String(err)}`;

@@ -6,7 +6,7 @@ import { buildDialogContext, dialogTurn, loadDialogInput, type DialogContextInpu
 import { getCardView } from '../src/server/deck';
 import { answerCheckin, closeSession, createSession, getSessionDetail, revealCard, updateCard } from '../src/server/sessions';
 import { setSettings } from '../src/server/settings';
-import { loadRulesBlock, updateRule } from '../src/server/rules';
+import { composeRulesBlock, loadRulesBlock, updateRule } from '../src/server/rules';
 import { freshDb } from './helpers';
 
 const T0 = new Date('2026-12-05T10:00:00Z');
@@ -63,6 +63,7 @@ const MODE_LINES: Record<DialogMode, string> = {
   situation: 'Tryb: odniesienie do sytuacji. Wspólnie z użytkownikiem odnieś karty do jego doświadczenia, oddzielając fakty od przypuszczeń.',
 };
 const REJECTED = 'Użytkownik uznał, że ta karta nie pasuje; przyjmij to bez dociekania przyczyn.';
+const RULES_BLOCK = composeRulesBlock({ rules: [{ kind: 'principle', title: 'BLOK-ZASAD.', body: 'zasada' }], axioms: [] });
 
 function contextInput(db: Db, over: Partial<DialogContextInput> = {}): DialogContextInput {
   const arcana = getCardView(db, 'arcana-01', 'pl')!;
@@ -73,7 +74,7 @@ function contextInput(db: Db, over: Partial<DialogContextInput> = {}): DialogCon
       { positionLabel: 'Co zakładam', positionMeaning: 'Założenie bez sprawdzania.', card: arcana, rejected: false, insight: 'MÓJ-WGLĄD' },
       { positionLabel: 'Czego nie widzę', positionMeaning: 'To, co pomijam.', card: axiom, rejected: true, insight: null },
     ],
-    mode: 'self', history: [], turnsLeft: 8, rulesBlock: 'BLOK-ZASAD\n- zasada', ...over,
+    mode: 'self', history: [], turnsLeft: 8, rulesBlock: RULES_BLOCK, ...over,
   };
 }
 
@@ -81,8 +82,18 @@ describe('buildDialogContext', () => {
   it('puts the rules block first in the system text, before the spread, the cards and the mode', () => {
     const db = freshDb();
     const { system } = buildDialogContext(contextInput(db));
-    expect(system.startsWith('BLOK-ZASAD\n- zasada\n')).toBe(true);
-    expect(system.indexOf('Spread:')).toBeGreaterThan(system.indexOf('- zasada'));
+    expect(system.startsWith(`${RULES_BLOCK}\n`)).toBe(true);
+    expect(system).toContain('- BLOK-ZASAD. zasada');
+    expect(system.indexOf('Spread:')).toBeGreaterThan(system.indexOf('- BLOK-ZASAD. zasada'));
+  });
+  it.each([
+    ['a block without the safeguards', 'BLOK-ZASAD\n- zasada'],
+    ['an empty block', ''],
+    ['a block that only imitates the header', RULES_BLOCK.split('\n')[0] ?? ''],
+    ['a block with text before the safeguards', `Najpierw to.\n${RULES_BLOCK}`],
+  ])('refuses %s', (_name, rulesBlock) => {
+    const db = freshDb();
+    expect(() => buildDialogContext(contextInput(db, { rulesBlock }))).toThrow(/composeRulesBlock\/loadRulesBlock/);
   });
   it('lists every card with all its non-null parts and the position it was drawn for', () => {
     const db = freshDb();

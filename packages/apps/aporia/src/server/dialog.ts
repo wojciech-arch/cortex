@@ -3,7 +3,7 @@ import type { Db } from '@cortex/platform-db';
 import type { AiMessage, AppAi } from '@cortex/platform-ai';
 import type { CardView } from './deck';
 import { closeSession, getSessionDetail, SessionError, type SessionDetail } from './sessions';
-import { loadRulesBlock } from './rules';
+import { SAFEGUARDS_BLOCK, loadRulesBlock } from './rules';
 import { getSettings } from './settings';
 
 export const DIALOG_MODES = ['self', 'spread', 'confront', 'situation'] as const;
@@ -54,6 +54,9 @@ function cardLines(entry: DialogContextInput['cards'][number], idx: number): str
 }
 
 export function buildDialogContext(input: DialogContextInput): { system: string; messages: AiMessage[] } {
+  if (!input.rulesBlock.startsWith(SAFEGUARDS_BLOCK)) {
+    throw new Error('rulesBlock does not open with the safeguards. Build it with composeRulesBlock/loadRulesBlock so the safeguards open the system text.');
+  }
   const system = [
     input.rulesBlock,
     `Spread: ${input.spread.name} (${input.spread.cardCount} ${input.spread.cardCount === 1 ? 'card' : 'cards'}).`,

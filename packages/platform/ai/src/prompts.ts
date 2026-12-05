@@ -11,12 +11,32 @@ export interface PromptVersion {
 interface Row { version: number; body: string; created_by: string; created_at: string; active: number }
 const toVersion = (r: Row): PromptVersion => ({ version: r.version, body: r.body, createdBy: r.created_by, createdAt: r.created_at, active: r.active === 1 });
 
+const SYSTEM_AUTHOR = 'system';
+
+/**
+ * Seeds each default as active v1. A later default replaces the active version only while that version is a
+ * system default: once an admin activates their own version, a code change never overrides it.
+ */
 export function ensureDefaultPrompts(db: Db, app: string, defaults: Readonly<Record<string, string>>): void {
   const exists = db.prepare('SELECT 1 FROM prompt_version WHERE app = ? AND key = ? LIMIT 1').pluck();
-  const insert = db.prepare('INSERT INTO prompt_version (app, key, version, body, created_by, created_at, active) VALUES (?, ?, 1, ?, ?, ?, 1)');
-  for (const [key, body] of Object.entries(defaults)) {
-    if (!exists.get(app, key)) insert.run(app, key, body, 'system', new Date().toISOString());
-  }
+  const active = db.prepare('SELECT version, body, created_by FROM prompt_version WHERE app = ? AND key = ? AND active = 1');
+  const nextVersion = db.prepare('SELECT COALESCE(MAX(version), 0) + 1 FROM prompt_version WHERE app = ? AND key = ?').pluck();
+  const deactivate = db.prepare('UPDATE prompt_version SET active = 0 WHERE app = ? AND key = ?');
+  const insertActive = db.prepare('INSERT INTO prompt_version (app, key, version, body, created_by, created_at, active) VALUES (?, ?, ?, ?, ?, ?, 1)');
+  db.transaction(() => {
+    for (const [key, body] of Object.entries(defaults)) {
+      const now = new Date().toISOString();
+      if (!exists.get(app, key)) {
+        insertActive.run(app, key, 1, body, SYSTEM_AUTHOR, now);
+        continue;
+      }
+      const current = active.get(app, key) as Pick<Row, 'version' | 'body' | 'created_by'> | undefined;
+      if (!current || current.created_by !== SYSTEM_AUTHOR || current.body === body) continue;
+      const version = nextVersion.get(app, key);
+      deactivate.run(app, key);
+      insertActive.run(app, key, typeof version === 'number' ? version : current.version + 1, body, SYSTEM_AUTHOR, now);
+    }
+  })();
 }
 
 export function getActivePrompt(db: Db, app: string, key: string): string | null {

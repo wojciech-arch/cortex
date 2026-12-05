@@ -61,9 +61,12 @@ function section(header: string, lines: string[]): string {
   return lines.length === 0 ? '' : [header, ...lines.map((l) => `- ${l}`)].join('\n');
 }
 
+/** The exact opening of every rules block; `buildDialogContext` refuses a block that does not start with it. */
+export const SAFEGUARDS_BLOCK = section(SAFEGUARDS_HEADER, [...SAFEGUARDS]);
+
 export function composeRulesBlock({ rules, axioms }: { rules: readonly RuleText[]; axioms: readonly EdgeQuestion[] }): string {
   return [
-    section(SAFEGUARDS_HEADER, [...SAFEGUARDS]),
+    SAFEGUARDS_BLOCK,
     section('Zasady działania:', rules.filter((r) => r.kind === 'principle').map((r) => `${oneLine(r.title)} ${oneLine(r.body)}`)),
     section('Manifest:', rules.filter((r) => r.kind === 'manifest').map((r) => `${oneLine(r.title)}: ${oneLine(r.body)}`)),
     section('Pytania brzegowe, których możesz użyć:', axioms.map((a) => `${oneLine(a.keyword)}: ${oneLine(a.question)}`)),

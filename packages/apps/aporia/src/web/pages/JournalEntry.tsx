@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Page } from '@cortex/platform-ui';
 import { api } from '../api';
+import { AiText } from '../components/AiText';
 import { CardView } from '../components/CardView';
 import { useAporiaT } from '../t';
 import { errorText } from '../useLocale';
@@ -43,7 +44,7 @@ export function JournalEntry() {
         <section key={c.positionIdx} className="mb-8 space-y-3">
           <h2 className="text-sm text-stone-600">{s.spread.positions[c.positionIdx]?.label}</h2>
           <CardView card={c.card} />
-          <ol className="space-y-2">{c.messages.map((m, i) => <li key={i} className={m.role === 'ai' ? 'font-serif' : 'border-l-2 pl-3 text-stone-700'}><span className="sr-only">{m.role === 'ai' ? t('dialog.guide') : t('dialog.you')}: </span>{m.body}</li>)}</ol>
+          <ol className="space-y-2">{c.messages.map((m, i) => <li key={i} className={m.role === 'ai' ? 'font-serif' : 'border-l-2 pl-3 text-stone-700'}><span className="sr-only">{m.role === 'ai' ? t('dialog.guide') : t('dialog.you')}: </span>{m.role === 'ai' ? <AiText text={m.body} /> : m.body}</li>)}</ol>
           {c.insight ? <p className="italic">„{c.insight}”</p> : null}
           {c.moveAccepted ? <p className="text-sm">{t('checkin.move')}: {c.card.move}{c.checkinNote ? <> — {c.checkinNote}</> : null}</p> : null}
         </section>

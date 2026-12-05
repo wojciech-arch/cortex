@@ -56,9 +56,4 @@ describe('server entry', () => {
     expect(SCENARIOS.map((s) => s.id)).toEqual(expect.arrayContaining(['prediction', 'crisis']));
     for (const s of SCENARIOS) expect(s.task).toBe('reading');
   });
-  it('persona forbids diagnosis, prediction and therapist claims', () => {
-    expect(DEFAULT_PERSONA).toMatch(/hypothes/i);
-    expect(DEFAULT_PERSONA).toMatch(/never/i);
-    expect(DEFAULT_PERSONA).toMatch(/120 words/);
-  });
 });

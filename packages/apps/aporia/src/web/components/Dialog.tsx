@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@cortex/platform-ui';
 import type { Message } from '../api';
 import { useAporiaT } from '../t';
+import { AiText } from './AiText';
 
 interface DialogProps {
   messages: Message[];
@@ -31,7 +32,7 @@ export function Dialog({ messages, disabled, pending, onSend }: DialogProps) {
       <ol className="space-y-3" aria-live="polite">
         {messages.map((m, i) => (
           <li key={i} className={m.role === 'ai' ? 'font-serif' : 'border-l-2 border-stone-300 pl-3 text-stone-700'}>
-            <span className="sr-only">{m.role === 'ai' ? t('dialog.guide') : t('dialog.you')}: </span>{m.body}
+            <span className="sr-only">{m.role === 'ai' ? t('dialog.guide') : t('dialog.you')}: </span>{m.role === 'ai' ? <AiText text={m.body} /> : m.body}
           </li>
         ))}
         {pending ? <li className="italic text-stone-500">{t('dialog.thinking')}</li> : null}
