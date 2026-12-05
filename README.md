@@ -25,6 +25,8 @@ pnpm dev:web
 
 `MODEL_PRICES` in `packages/platform/ai/src/prices.ts` holds Anthropic first-party list prices in USD per million tokens (input/output): `claude-opus-5-5` 4/20, `claude-sonnet-5-5` 2/10, `claude-haiku-5-5` 0.10/0.50. Thinking tokens are billed as output. Any other model id, including Bedrock ids, is charged at the conservative fallback of 15/75 and logs one warning per unpriced model; add its list price to the table to make spend exact. Check the prices against Anthropic's pricing page before a deploy.
 
+Each user may make `AI_USER_DAILY_CALLS` AI calls per app per UTC day (default 80; each APORIA turn is two calls: the safety check and the reply). A value that is not a positive whole number makes the app fail to load. Model calls time out after 90 seconds.
+
 ## Deploy
 
 ```bash
