@@ -3,7 +3,7 @@ import type { AporiaResources } from './locales/pl';
 
 export type ErrorKey = `errors.${keyof AporiaResources['errors']}`;
 
-const KEY_BY_CODE: Record<string, ErrorKey> = {
+export const KEY_BY_CODE: Record<string, ErrorKey> = {
   network: 'errors.network',
   'not-found': 'errors.notFound',
   'daily-limit': 'errors.dailyLimit',
@@ -25,5 +25,6 @@ const KEY_BY_CODE: Record<string, ErrorKey> = {
 };
 
 export function errorKey(err: unknown): ErrorKey {
-  return (err instanceof ApiError && KEY_BY_CODE[err.code]) || 'errors.generic';
+  if (err instanceof ApiError && Object.hasOwn(KEY_BY_CODE, err.code)) return KEY_BY_CODE[err.code] ?? 'errors.generic';
+  return 'errors.generic';
 }

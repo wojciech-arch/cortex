@@ -1,9 +1,12 @@
+import { useEffect, useRef } from 'react';
 import type { CardView as Card } from '../api';
 import { useAporiaT } from '../t';
 import { CardView } from './CardView';
 
 export function RevealCard({ card, revealed, onReveal }: { card: Card; revealed: boolean; onReveal: () => void }) {
   const t = useAporiaT();
+  const shown = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (revealed) shown.current?.focus(); }, [revealed]);
   if (!revealed) {
     return (
       <button type="button" onClick={onReveal}
@@ -12,5 +15,5 @@ export function RevealCard({ card, revealed, onReveal }: { card: Card; revealed:
       </button>
     );
   }
-  return <div className="animate-[aporia-flip_0.6s_ease-out] motion-reduce:animate-none" aria-live="polite"><CardView card={card} /></div>;
+  return <div ref={shown} tabIndex={-1} className="animate-[aporia-flip_0.6s_ease-out] outline-none motion-reduce:animate-none"><CardView card={card} /></div>;
 }

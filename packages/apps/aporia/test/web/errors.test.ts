@@ -1,19 +1,39 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@cortex/platform-ui';
 import { aporiaPl } from '../../src/web/locales/pl';
-import { errorKey } from '../../src/web/errors';
+import { aporiaEn } from '../../src/web/locales/en';
+import { KEY_BY_CODE, errorKey } from '../../src/web/errors';
+import { api } from '../../src/web/api';
+
+const text = (res: typeof aporiaPl, key: string): unknown => res.errors[key.slice('errors.'.length) as keyof typeof res.errors];
 
 describe('errorKey', () => {
-  it('maps server codes to locale keys that exist', () => {
-    for (const code of ['daily-limit', 'ai-budget', 'signed-out', 'precondition', 'network']) {
-      const key = errorKey(new ApiError(400, code, 'raw'));
-      expect(aporiaPl.errors[key.slice('errors.'.length) as keyof typeof aporiaPl.errors]).toBeTruthy();
+  it('every mapped code resolves to non-empty text in pl and en', () => {
+    for (const [code, key] of Object.entries(KEY_BY_CODE)) {
+      expect(errorKey(new ApiError(400, code, 'raw'))).toBe(key);
+      for (const res of [aporiaPl, aporiaEn]) expect(text(res, key), code).toBeTruthy();
     }
-    expect(errorKey(new ApiError(429, 'daily-limit', 'raw'))).toBe('errors.dailyLimit');
   });
 
-  it('falls back to the generic key for unknown codes and non-API errors', () => {
-    expect(errorKey(new ApiError(502, 'http-502', 'raw'))).toBe('errors.generic');
+  it('falls back to generic for unknown codes, prototype names and non-API errors', () => {
+    for (const code of ['http-502', 'invalid-response', 'constructor', 'toString', '__proto__', 'nope']) {
+      expect(errorKey(new ApiError(500, code, 'raw')), code).toBe('errors.generic');
+    }
     expect(errorKey(new Error('x'))).toBe('errors.generic');
+  });
+});
+
+describe('api path encoding', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('encodes string ids in the request URL', async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await api.deleteSession('a/b?c');
+    await api.setCardStatus('x/../y', 'draft');
+    expect(fetchMock.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+      '/api/a/aporia/sessions/a%2Fb%3Fc',
+      '/api/a/aporia/admin/cards/x%2F..%2Fy/status',
+    ]);
   });
 });

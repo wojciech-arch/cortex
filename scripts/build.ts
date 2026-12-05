@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { cpSync, rmSync, readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderRegistries, type AppPkg } from './registry';
 
@@ -34,6 +34,7 @@ for (const app of candidates) {
 const { host, web } = renderRegistries(passed);
 writeFileSync(join(root, 'apps/host/src/registry.generated.ts'), host);
 writeFileSync(join(root, 'apps/web/src/registry.generated.ts'), web);
+rmSync(join(root, 'apps/web/public/apps'), { recursive: true, force: true });
 for (const app of passed) {
   const src = join(appsDir, app.slug, 'public');
   if (existsSync(src)) cpSync(src, join(root, 'apps/web/public/apps', app.slug), { recursive: true });
