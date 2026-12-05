@@ -19,7 +19,7 @@ Dziękujemy za testowanie. Poniżej opisujemy, co zmieniło się od poprzedniej 
 
 - Po opisaniu sytuacji (od 20 do 2000 znaków; jeśli tekst jest za krótki, pod przyciskiem zobaczysz, ile brakuje) i wybraniu rozkładu karty leżą zakryte.
 - Odkrywasz je sama lub sam, jedną po drugiej. Odkrycie karty nie uruchamia AI: najpierw jest czas na własne odczytanie.
-- Przy każdej karcie możesz zapisać swój wgląd jednym zdaniem i przyjąć Ruch jako eksperyment.
+- Przy każdej karcie możesz zapisać swój wgląd jednym zdaniem i przyjąć Ruch jako eksperyment. Wgląd zostaje w Twoim dzienniku: przewodnik go nie widzi.
 
 ## „Nie pasuje”
 
@@ -32,7 +32,7 @@ Dziękujemy za testowanie. Poniżej opisujemy, co zmieniło się od poprzedniej 
 - Przewodnik nie wróży, nie stawia diagnoz i nie mówi, co karta „znaczy”. Pomaga przyjrzeć się pytaniom, które otwiera rozkład. Odpowiada krótko, zwykłym tekstem, i zadaje jedno pytanie naraz.
 - Do wyboru są cztery tryby. Można je zmieniać w trakcie rozmowy:
   - **Samodzielna refleksja**: pytania pomagające samodzielnie odczytać karty.
-  - **Analiza rozkładu**: możliwe związki i napięcia pomiędzy kartami. Pojawia się tylko przy rozkładach z co najmniej dwiema kartami.
+  - **Analiza rozkładu**: możliwe związki i napięcia pomiędzy kartami. Pojawia się tylko przy rozkładach z co najmniej dwiema kartami. Na start opublikowany jest tylko rozkład jednokartowy, więc ten tryb zobaczysz dopiero wtedy, gdy zostanie opublikowany rozkład z kilkoma kartami.
   - **Konfrontacja**: krytyczne spojrzenie na Twoją własną interpretację.
   - **Odniesienie do sytuacji**: wspólna analiza kart w kontekście Twojego doświadczenia.
 - Jedna sesja ma ograniczoną liczbę odpowiedzi przewodnika. Licznik widać pod panelem.
