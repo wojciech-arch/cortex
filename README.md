@@ -21,6 +21,21 @@ pnpm dev:web
 3. Add `"@cortex/app-<slug>": "workspace:*"` to `dependencies` in both `apps/host/package.json` and `apps/web/package.json` so the generated registries resolve.
 4. Run `pnpm build`. Each app is type-checked and tested; apps that fail are excluded from the registries (and reported) instead of breaking the platform build.
 
+## Accounts and members
+
+Admin → Members (`/<slug>/admin`) manages who can use an app:
+
+- **Adding people.** The superadmin adds accounts as `admin` or `member`. An app admin adds `member` accounts to their own app only; granting or removing the `admin` role stays with the superadmin (the API answers 403, and app admins see roles as text). An email that already has an account is attached to the app with its existing password instead of creating a second user; adding someone who is already a member answers 409.
+- **Password reset.** "Set new password" on a member row asks for the password twice (12+ characters) and signs that person out everywhere. The superadmin can reset any credential account in the app except a superadmin's. An app admin can reset a `member` of their own app only when that person has no other role and no access to any other app; otherwise the panel says to ask the superadmin. A superadmin password is reset only on the server with `pnpm reset:password` (see below).
+- The owner row (the superadmin) cannot be changed or removed.
+
+## APORIA
+
+- **Admin → Zasady.** The 7 agent principles and the 3 manifest entries are rows in the app's `rule` table; app admins edit their title and body, and the next AI turn and the landing page use the edited text. A later migration never overwrites an edited row. The 6 safeguards are fixed in code (`SAFEGUARDS` in `packages/apps/aporia/src/server/rules.ts`), shown read-only in the tab, and always open the AI system text, ahead of the editable rules. Change them only with a code change and its tests.
+- **Public manifest.** `GET /api/a/aporia/manifest` needs no sign-in, because the signed-out landing page shows the manifest. It is read-only and returns only each entry's `title` and `body` (`Cache-Control: no-cache`, so an edit shows on the next load).
+- **Language.** Card content is Polish only. Other UI languages show the Polish deck with a notice, and the AI dialog always replies in Polish.
+- **Typeface.** Only Lato 400 ships (`@fontsource/lato`, OFL-1.1). The package has no Medium (500) weight, so names and the signature render at Regular.
+
 ## AI providers
 
 `AI_PROVIDER` picks the provider (`openai` by default; also `anthropic`, `bedrock`, `gemini`), with the matching key in `.env`. Default models per tier are in `packages/platform/ai/src/provider.ts`; override them with `<PREFIX>_MODEL_<TIER>` in `.env` or per app and task in Admin → AI. Run `pnpm ai:live-check` (about $0.30) after changing a provider or model: it runs the APORIA admin scenarios against the real models.
@@ -38,6 +53,8 @@ pnpm deploy:remote
 ```
 
 This SSHes to the server and runs `pnpm run deploy` there: backup, `git pull --ff-only`, install, build, `pm2 startOrReload`, health check. The deploy fails if any app reports a status other than `ok`; the new code is live by then, so check `pm2 logs cortex`. (`pnpm deploy` alone is a pnpm built-in, hence `pnpm run deploy`.) Backups: `pnpm backup:db`. Logs: `pnpm logs:remote`.
+
+**Persona prompt on deploy.** On every boot the host compares each app's default prompt (APORIA's persona) with the active version. While the active version is a system version (created by `system`), a changed default becomes a new active system version, so a deploy upgrades the persona by itself. Once an admin activates a version they created in Admin → Prompty, deploys never replace it. To keep an older text, save it as a new version and activate that: reactivating an old *system* version is switched back to the current default on the next boot. After a deploy, check that Admin → Prompty shows the expected version as active.
 
 ## Server one-time setup
 

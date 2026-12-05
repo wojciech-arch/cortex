@@ -1,5 +1,7 @@
 # APORIA design (first Cortex app)
 
+Alpha behaviour is defined by 2026-12-05-aporia-alpha.md; where they differ, the alpha spec wins.
+
 Status: approved in conversation 2026-12-05. Spec under review.
 Depends on: `2026-12-05-platform-design.md`.
 
@@ -83,7 +85,7 @@ The 9 cards drafted in the concept conversation, Polish only, status `published`
 | koszt | earth | INWESTYCJA |
 
 Full texts (potencjał, cień, pytanie konfrontacyjne, ruch) are copied verbatim from the
-conversation into `packages/apps/aporia/server/seed/cards.pl.ts`. English texts are added by
+conversation into `packages/apps/aporia/src/server/seed/cards.pl.ts`. English texts are added by
 the author in admin. 18 Major Arcana remain to be written before testers are invited; the
 admin shows "Major Arcana: 4 / 22 published".
 
