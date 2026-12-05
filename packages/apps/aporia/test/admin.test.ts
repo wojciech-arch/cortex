@@ -3,12 +3,14 @@ import request from 'supertest';
 import { adminApp } from './route-helpers';
 import { getAdminCard, listAdminSpreads, majorProgress, saveCard, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from '../src/server/admin';
 import { drawableCardIds, getCardView } from '../src/server/deck';
+import { getSettings } from '../src/server/settings';
 import { createSession, closeSession } from '../src/server/sessions';
 import { freshDb } from './helpers';
 
 const T0 = new Date('2026-12-05T10:00:00Z');
 const text = { name: 'Maska', subtitle: 'Tożsamość', potential: 'p', shadow: 's', question: 'q?', move: 'm' };
-const admin = { 'x-test-user': 'a1' };
+const admin = { 'x-test-user': 'a1', 'x-test-role': 'admin' };
+const member = { 'x-test-user': 'm1', 'x-test-role': 'member' };
 
 describe('cards admin', () => {
   it('counts published Major Arcana toward 22', () => {
@@ -36,6 +38,12 @@ describe('cards admin', () => {
   it('cannot publish a card without any complete text', () => {
     const db = freshDb();
     saveCard(db, { id: 'pusta', group: 'air', number: null, texts: {} }, T0);
+    expect(() => setCardStatus(db, 'pusta', 'published')).toThrow(/text/);
+  });
+  it('refuses to publish when stored text has an empty field', () => {
+    const db = freshDb();
+    saveCard(db, { id: 'pusta', group: 'air', number: null, texts: {} }, T0);
+    db.prepare(`INSERT INTO card_text (card_id, locale, name, subtitle, potential, shadow, question, move) VALUES ('pusta', 'pl', 'N', 's', 'p', 'sh', 'q', '  ')`).run();
     expect(() => setCardStatus(db, 'pusta', 'published')).toThrow(/text/);
   });
   it('cannot strip all text from a published card', () => {
@@ -105,7 +113,7 @@ describe('admin routes', () => {
     expect(res.body).toEqual({ sessionsPerDay: 5, turnsPerCard: 6, checkinDays: 7 });
   });
   it('maps admin input problems to 400/404/409, never 500', async () => {
-    const { app, logs } = adminApp();
+    const { app, db, logs } = adminApp();
     await request(app).get('/admin/cards/nie-ma').set(admin).expect(404);
     await request(app).get('/admin/cards/Bad%20Id').set(admin).expect(400);
     const bad = await request(app).put('/admin/cards/nowa').set(admin).send({ group: 'major', number: null, texts: { pl: { ...text, move: '' } } }).expect(400);
@@ -113,6 +121,8 @@ describe('admin routes', () => {
     await request(app).put('/admin/cards/nowa').set(admin).send({ group: 'nope', number: null, texts: {} }).expect(400);
     await request(app).post('/admin/cards/nie-ma/status').set(admin).send({ status: 'published' }).expect(404);
     await request(app).put('/admin/cards/pusta').set(admin).send({ group: 'air', number: null, texts: {} }).expect(200);
+    await request(app).post('/admin/cards/pusta/status').set(admin).send({ status: 'published' }).expect(409);
+    db.prepare(`INSERT INTO card_text (card_id, locale, name, subtitle, potential, shadow, question, move) VALUES ('pusta', 'pl', 'N', 's', 'p', 'sh', 'q', '')`).run();
     await request(app).post('/admin/cards/pusta/status').set(admin).send({ status: 'published' }).expect(409);
     await request(app).post('/admin/cards/pusta/status').set(admin).send({ status: 'weird' }).expect(400);
     await request(app).put('/admin/spreads/9999/texts/pl').set(admin).send({ name: 'x', purpose: 'p', positions: [{ label: 'a', meaning: 'b' }] }).expect(404);
@@ -131,6 +141,17 @@ describe('admin routes', () => {
     expect(sp.body.spreads.length).toBeGreaterThan(0);
     const st = await request(app).get('/admin/stats').set(admin).expect(200);
     expect(Object.keys(st.body).sort()).toEqual(['checkinsAnswered', 'checkinsDue', 'completionRate', 'sessionsByDay']);
+  });
+  it('forbids members on every admin route', async () => {
+    const { app } = adminApp();
+    await request(app).get('/admin/cards').set(member).expect(403);
+    await request(app).get('/admin/stats').set(member).expect(403);
+    await request(app).post('/admin/cards/architekt/status').set(member).send({ status: 'draft' }).expect(403);
+  });
+  it('does not change settings for a member', async () => {
+    const { app, db } = adminApp();
+    await request(app).put('/admin/settings').set(member).send({ sessionsPerDay: 9 }).expect(403);
+    expect(getSettings(db).sessionsPerDay).toBe(5);
   });
   it('requires a signed-in user', async () => {
     const { app } = adminApp();

@@ -11,10 +11,12 @@ export interface LogEntry { level: 'info' | 'warn' | 'error'; msg: string; field
 export function testApp(ai: AppAi, now = () => new Date('2026-12-05T10:00:00Z')) {
   const db = freshDb();
   const logs: LogEntry[] = [];
-  const requireRole = (): RequestHandler => (req, res, next) => {
+  const requireRole = (required: string): RequestHandler => (req, res, next) => {
     const id = req.header('x-test-user');
     if (!id) { res.status(401).json({ code: 'signed-out', message: 'Sign in first.' }); return; }
-    res.locals['cortexUser'] = { id, name: id, isSuperadmin: false, isAnonymous: true, appRole: 'member' } satisfies CortexUser;
+    const appRole = req.header('x-test-role') ?? 'member';
+    if (required === 'admin' && appRole !== 'admin') { res.status(403).json({ code: 'forbidden', message: 'This area is for admins only.' }); return; }
+    res.locals['cortexUser'] = { id, name: id, isSuperadmin: false, isAnonymous: true, appRole } satisfies CortexUser;
     next();
   };
   const ctx: AppServerContext = {

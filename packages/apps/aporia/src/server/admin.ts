@@ -68,7 +68,7 @@ export function saveCard(db: Db, input: { id: string; group: CardGroup; number: 
 export function setCardStatus(db: Db, id: string, status: 'draft' | 'published'): void {
   const card = getAdminCard(db, id);
   if (!card) throw new AdminError('not-found', `No card "${id}". Check the id or create the card first.`);
-  if (status === 'published' && Object.keys(card.texts).length === 0) throw new AdminError('precondition', 'Add the card text in at least one language before publishing.');
+  if (status === 'published' && !Object.values(card.texts).some((t) => FIELDS.every((f) => t[f].trim().length > 0))) throw new AdminError('precondition', 'Add the complete card text (all six fields) in at least one language before publishing.');
   db.prepare('UPDATE card SET status = ? WHERE id = ?').run(status, id);
 }
 
