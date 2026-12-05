@@ -137,6 +137,32 @@ describe('host', () => {
   });
 });
 
+describe('session lifetime', () => {
+  const DAY = 86_400_000;
+  const sessionExpiry = (db: Db): number => {
+    const v = db.prepare('SELECT expiresAt FROM session ORDER BY createdAt DESC LIMIT 1').pluck().get();
+    return typeof v === 'number' ? v : new Date(String(v)).getTime();
+  };
+  it('signs a phrase user in for 60 days', async () => {
+    const h = await boot(healthyRegistry);
+    await anonymousAgent(h);
+    expect(sessionExpiry(h.db) - Date.now()).toBeGreaterThan(59 * DAY);
+  });
+  it('a session older than a day is extended and its cookie re-sent by any API request', async () => {
+    const h = await boot(healthyRegistry);
+    const { agent } = await anonymousAgent(h);
+    const fresh = await agent.get('/api/me').expect(200);
+    expect(fresh.headers['set-cookie']).toBeUndefined();
+    const aged = new Date(Date.now() + 58 * DAY);
+    const raw = h.db.prepare('SELECT expiresAt FROM session ORDER BY createdAt DESC LIMIT 1').pluck().get();
+    h.db.prepare('UPDATE session SET expiresAt = ?').run(typeof raw === 'number' ? aged.getTime() : aged.toISOString());
+    const res = await agent.get('/api/me').expect(200);
+    const cookies = ([] as string[]).concat(res.headers['set-cookie'] ?? []);
+    expect(cookies.some((c) => /session_token=/.test(c) && /Max-Age=5184000/.test(c))).toBe(true);
+    expect(sessionExpiry(h.db) - Date.now()).toBeGreaterThan(59 * DAY);
+  });
+});
+
 describe('self-delete', () => {
   it('signed-out callers get 401', async () => {
     const res = await request(main.app).post('/api/me/delete').send({ phrase: 'a b c d e' }).expect(401);

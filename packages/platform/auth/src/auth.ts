@@ -16,6 +16,9 @@ export interface CreateAuthOptions {
   trustedOrigins?: string[];
 }
 
+const SESSION_EXPIRES_IN_S = 60 * 24 * 60 * 60;
+const SESSION_UPDATE_AGE_S = 24 * 60 * 60;
+
 export function createAuth(opts: CreateAuthOptions) {
   // The plugin caps organizations at 100 members by default; link-phrase apps add one member per anonymous reader.
   // MAX_SAFE_INTEGER, not Infinity: the limit is bound as a SQL LIMIT, which rejects Infinity.
@@ -31,6 +34,9 @@ export function createAuth(opts: CreateAuthOptions) {
     baseURL: opts.baseURL,
     trustedOrigins: opts.trustedOrigins ?? [],
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12 },
+    // The phrase is the only credential of anonymous users, so a weekly visitor must stay signed in on their own device.
+    // The host forwards the refreshed cookie that getSession issues once a session is older than updateAge.
+    session: { expiresIn: SESSION_EXPIRES_IN_S, updateAge: SESSION_UPDATE_AGE_S },
     // Better Auth turns both checks off by default when NODE_ENV=test; pin them on so tests exercise production behaviour.
     // The host overwrites CLIENT_IP_HEADER with Express req.ip (trust proxy: loopback), so this limiter and the phrase
     // restore limiter share one trusted client-IP source; the default x-forwarded-for is client-controlled.

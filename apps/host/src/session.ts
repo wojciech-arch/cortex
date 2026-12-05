@@ -7,7 +7,8 @@ export interface SessionUser { id: string; name: string; role: string | null }
 export function sessionMiddleware(auth: CortexAuth): RequestHandler {
   return async (req, res, next) => {
     try {
-      const s = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      const { headers, response: s } = await auth.api.getSession({ headers: fromNodeHeaders(req.headers), returnHeaders: true });
+      for (const cookie of headers.getSetCookie()) res.append('Set-Cookie', cookie);
       res.locals['sessionUser'] = s ? ({ id: s.user.id, name: s.user.name, role: typeof s.user.role === 'string' ? s.user.role : null } satisfies SessionUser) : null;
       next();
     } catch (err) {
