@@ -16,13 +16,15 @@ beforeAll(async () => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const card = { id: 'architekt', group: 'major', number: null, name: 'Architekt', subtitle: 'Konstrukcja', potential: 'P', shadow: 'S', question: 'Q?', move: 'M' };
+const REVEALED = '2026-12-05T10:00:00.000Z';
 const detail = (over: Record<string, unknown> = {}, cardOver: Record<string, unknown> = {}) => ({
-  id: 's1', status: 'open', locale: 'pl', situation: 'x', createdAt: '', closedAt: null, turnsPerCard: 2,
+  id: 's1', status: 'open', locale: 'pl', situation: 'x', createdAt: '', closedAt: null, dialog: [], dialogTurns: 8, dialogTurnsUsed: 0,
   spread: { id: 1, slug: 'pojedynczy-wglad', cardCount: 1, name: 'Pojedynczy wgląd', purpose: '', positions: [{ idx: 0, label: 'Perspektywa', meaning: 'm' }] },
-  cards: [{ positionIdx: 0, card, insight: null, moveAccepted: false, checkinDueAt: null, checkinNote: null, checkinAt: null, aiTurns: 2,
-    messages: [{ role: 'ai', body: 'Hipoteza?', createdAt: '' }, { role: 'user', body: 'Tak', createdAt: '' }, { role: 'ai', body: 'Ostatnie pytanie?', createdAt: '' }], ...cardOver }],
+  cards: [{ positionIdx: 0, card, insight: null, moveAccepted: false, rejected: false, revealedAt: REVEALED, checkinDueAt: null, checkinNote: null, checkinAt: null,
+    aiTurns: 0, messages: [], ...cardOver }],
   ...over,
 });
+const legacyReading = { aiTurns: 2, messages: [{ role: 'ai', body: 'Hipoteza?', createdAt: '' }, { role: 'user', body: 'Tak', createdAt: '' }, { role: 'ai', body: 'Ostatnie pytanie?', createdAt: '' }] };
 const wrap = (path: string, route: string, element: JSX.Element) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes><Route path={route} element={element} /><Route path="*" element={<p>elsewhere</p>} /></Routes></MemoryRouter>
@@ -31,14 +33,34 @@ const wrap = (path: string, route: string, element: JSX.Element) => render(
 const mount = () => wrap('/s/s1', '/s/:id', <SessionPage />);
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const respond = (body: unknown) => vi.fn().mockImplementation(async () => json(body));
+const calls = (m: ReturnType<typeof vi.fn>) => m.mock.calls.map((c) => `${(c[1] as RequestInit | undefined)?.method ?? 'GET'} ${String(c[0]).replace('/api/a/aporia', '')}`);
 
 describe('SessionPage', () => {
-  it('disables the message box at the turn cap and asks for the insight', async () => {
-    vi.stubGlobal('fetch', respond(detail()));
+  it('shows a legacy per-card reading read-only next to the insight', async () => {
+    vi.stubGlobal('fetch', respond(detail({}, legacyReading)));
     mount();
-    expect(await screen.findByText(/wyczerpała pytania/)).toBeTruthy();
+    expect(await screen.findByText('Ostatnie pytanie?')).toBeTruthy();
     expect((screen.getByPlaceholderText('Twoja odpowiedź…') as HTMLTextAreaElement).disabled).toBe(true);
     expect(screen.getByLabelText(/Twój wgląd/)).toBeTruthy();
+  });
+
+  it('records the reveal of an unrevealed card and opens no AI reading', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (_u: string, init?: RequestInit) => (
+      init?.method === 'POST' ? new Response(null, { status: 204 }) : json(detail({}, { revealedAt: null }))
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: aporiaPl.card.reveal }));
+    await waitFor(() => expect(calls(fetchMock)).toContain('POST /sessions/s1/cards/0/reveal'));
+    expect(calls(fetchMock).filter((c) => c.startsWith('POST'))).toEqual(['POST /sessions/s1/cards/0/reveal']);
+    expect(screen.queryByPlaceholderText('Twoja odpowiedź…')).toBeNull();
+  });
+
+  it('hides the move checkbox for a card without a move', async () => {
+    vi.stubGlobal('fetch', respond(detail({}, { card: { ...card, group: 'axiom', potential: null, shadow: null, move: null } })));
+    mount();
+    expect(await screen.findByLabelText(/Twój wgląd/)).toBeTruthy();
+    expect(screen.queryByText(new RegExp(aporiaPl.dialog.acceptMove))).toBeNull();
   });
 
   it('shows the crisis screen for a crisis session', async () => {
@@ -48,39 +70,11 @@ describe('SessionPage', () => {
     expect(screen.getByText(/116 123/)).toBeTruthy();
   });
 
-  it('switches to the crisis screen when a reply reports a crisis', async () => {
-    let crisis = false;
-    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
-      if (init?.method === 'POST') { crisis = true; return json({ kind: 'crisis' }); }
-      return json(crisis ? detail({ status: 'crisis' }) : detail({ turnsPerCard: 6 }, { aiTurns: 1 }));
-    }));
-    mount();
-    const box = await screen.findByPlaceholderText('Twoja odpowiedź…');
-    fireEvent.change(box, { target: { value: 'tekst' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Wyślij' }));
-    expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(screen.getByText(/116 123/)).toBeTruthy();
-  });
-
-  it('shows translated text for a busy send and keeps the typed message', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => (
-      init?.method === 'POST' ? json({ code: 'busy', message: 'RAW SERVER TEXT' }, 409) : json(detail({ turnsPerCard: 6 }, { aiTurns: 1 }))
-    )));
-    mount();
-    const box = await screen.findByPlaceholderText('Twoja odpowiedź…');
-    fireEvent.change(box, { target: { value: 'moja odpowiedź' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Wyślij' }));
-    expect(await screen.findByText(aporiaPl.errors.busy)).toBeTruthy();
-    expect(screen.queryByText(/RAW SERVER TEXT/)).toBeNull();
-    await waitFor(() => expect((screen.getByPlaceholderText('Twoja odpowiedź…') as HTMLTextAreaElement).value).toBe('moja odpowiedź'));
-  });
-
-  const calls = (m: ReturnType<typeof vi.fn>) => m.mock.calls.map((c) => `${(c[1] as RequestInit | undefined)?.method ?? 'GET'} ${String(c[0]).replace('/api/a/aporia', '')}`);
   const insightFlow = (patchStatus: number) => {
     const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
       if (init?.method === 'PATCH') return patchStatus === 204 ? new Response(null, { status: 204 }) : json({ code: 'internal', message: 'RAW' }, patchStatus);
       if (init?.method === 'POST' && String(url).endsWith('/close')) return new Response(null, { status: 204 });
-      return json(detail({ turnsPerCard: 6 }, { aiTurns: 1 }));
+      return json(detail());
     });
     vi.stubGlobal('fetch', fetchMock);
     return fetchMock;
@@ -110,7 +104,7 @@ describe('SessionPage', () => {
 
   it('sends null for a whitespace-only insight', async () => {
     const fetchMock = vi.fn().mockImplementation(async (_u: string, init?: RequestInit) => (
-      init?.method === 'PATCH' ? new Response(null, { status: 204 }) : json(detail({ turnsPerCard: 6 }, { aiTurns: 1, insight: 'stary' }))
+      init?.method === 'PATCH' ? new Response(null, { status: 204 }) : json(detail({}, { insight: 'stary' }))
     ));
     vi.stubGlobal('fetch', fetchMock);
     mount();
@@ -122,21 +116,19 @@ describe('SessionPage', () => {
     expect(JSON.parse(String(patchCall.body))).toEqual({ insight: null });
   });
 
-  it('does not show one card\'s open error on another card', async () => {
-    const second = { positionIdx: 1, card: { ...card, id: 'b', name: 'Bard' }, insight: null, moveAccepted: false, checkinDueAt: null, checkinNote: null, checkinAt: null, aiTurns: 1, messages: [] };
-    const two = detail({ turnsPerCard: 6, spread: { id: 2, slug: 'dwie', cardCount: 2, name: 'Dwie', purpose: '', positions: [{ idx: 0, label: 'A', meaning: 'a' }, { idx: 1, label: 'B', meaning: 'b' }] } }, { aiTurns: 0, messages: [] });
+  it('does not show one card\'s reveal error on another card', async () => {
+    const second = { positionIdx: 1, card: { ...card, id: 'b', name: 'Bard' }, insight: null, moveAccepted: false, rejected: false, revealedAt: REVEALED, checkinDueAt: null, checkinNote: null, checkinAt: null, aiTurns: 0, messages: [] };
+    const two = detail({ spread: { id: 2, slug: 'dwie', cardCount: 2, name: 'Dwie', purpose: '', positions: [{ idx: 0, label: 'A', meaning: 'a' }, { idx: 1, label: 'B', meaning: 'b' }] } }, { revealedAt: null });
     two.cards.push(second as never);
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async (_u: string, init?: RequestInit) => (
-      init?.method === 'POST' ? json({ code: 'ai-unavailable', message: 'RAW' }, 502) : json(two)
+      init?.method === 'POST' ? json({ code: 'internal', message: 'RAW' }, 500) : json(two)
     )));
     mount();
     fireEvent.click(await screen.findByRole('button', { name: aporiaPl.card.reveal }));
-    expect(await screen.findByText(aporiaPl.errors.aiUnavailable)).toBeTruthy();
-    expect(screen.getByRole('button', { name: aporiaPl.dialog.retryOpen })).toBeTruthy();
+    expect(await screen.findByText(aporiaPl.errors.internal)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: aporiaPl.dialog.next }));
     await screen.findByText(/Bard/);
-    expect(screen.queryByText(aporiaPl.errors.aiUnavailable)).toBeNull();
-    expect(screen.queryByRole('button', { name: aporiaPl.dialog.retryOpen })).toBeNull();
+    expect(screen.queryByText(aporiaPl.errors.internal)).toBeNull();
   });
 
   it('offers a retry when the session fails to load', async () => {
@@ -145,7 +137,7 @@ describe('SessionPage', () => {
     mount();
     expect(await screen.findByText(aporiaPl.errors.internal)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: aporiaPl.home.retry }));
-    expect(await screen.findByText(/wyczerpała pytania/)).toBeTruthy();
+    expect(await screen.findByLabelText(/Twój wgląd/)).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

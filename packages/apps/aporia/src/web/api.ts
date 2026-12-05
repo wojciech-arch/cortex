@@ -11,9 +11,18 @@ export interface SpreadView { id: number; slug: string; cardCount: number; name:
 export interface DueCheckin { sessionId: string; positionIdx: number; cardName: string; move: string; dueAt: string }
 export interface HomeData { spreads: SpreadView[]; drawableCount: number; openSessionId: string | null; checkins: DueCheckin[]; sessionsLeftToday: number }
 export interface Message { role: 'user' | 'ai'; body: string; createdAt: string }
-export interface SessionCard { positionIdx: number; card: CardView; insight: string | null; moveAccepted: boolean; checkinDueAt: string | null; checkinNote: string | null; checkinAt: string | null; messages: Message[]; aiTurns: number }
-export interface SessionDetail { id: string; status: 'open' | 'closed' | 'crisis'; locale: Locale; situation: string; createdAt: string; closedAt: string | null; spread: SpreadView; turnsPerCard: number; cards: SessionCard[] }
-export type ReadingResult = { kind: 'reply'; text: string; aiTurns: number } | { kind: 'crisis' };
+/** `messages` and `aiTurns` hold the per-card readings of sessions from before the session dialog: read-only history. */
+export interface SessionCard {
+  positionIdx: number; card: CardView; insight: string | null; moveAccepted: boolean; rejected: boolean; revealedAt: string | null;
+  checkinDueAt: string | null; checkinNote: string | null; checkinAt: string | null; messages: Message[]; aiTurns: number;
+}
+export type DialogMode = 'self' | 'spread' | 'confront' | 'situation';
+export interface DialogMessage { mode: DialogMode; role: 'user' | 'ai'; body: string; createdAt: string }
+export type DialogResult = { kind: 'reply'; text: string; turnsUsed: number } | { kind: 'crisis' };
+export interface SessionDetail {
+  id: string; status: 'open' | 'closed' | 'crisis'; locale: Locale; situation: string; createdAt: string; closedAt: string | null; spread: SpreadView;
+  cards: SessionCard[]; dialog: DialogMessage[]; dialogTurns: number; dialogTurnsUsed: number;
+}
 export interface JournalItem { id: string; createdAt: string; status: SessionDetail['status']; situationExcerpt: string; spreadName: string; cards: { name: string; insight: string | null }[] }
 export interface CardTexts {
   name: string; subtitle: string; archetype: string | null; essence: string | null; potential: string | null; shadow: string | null;
@@ -23,16 +32,16 @@ export interface AdminCard { id: string; group: CardGroup; number: number | null
 export interface DeckProgress { arcana: { published: number; target: number }; axioms: { published: number; target: number } }
 export interface SpreadTexts { name: string; purpose: string; positions: { label: string; meaning: string }[] }
 export interface AdminSpread { id: number; slug: string; cardCount: number; status: 'draft' | 'published'; sort: number; texts: Partial<Record<Locale, SpreadTexts>> }
-export interface Settings { sessionsPerDay: number; turnsPerCard: number; checkinDays: number }
+export interface Settings { sessionsPerDay: number; dialogTurns: number; checkinDays: number }
 export interface Stats { sessionsByDay: { day: string; count: number }[]; completionRate: number; checkinsDue: number; checkinsAnswered: number }
 
 export const api = {
   home: (locale: Locale) => apiFetch<HomeData>(`${base}/home?locale=${locale}`),
   createSession: (body: { situation: string; spreadSlug: string; locale: Locale }) => apiFetch<{ id: string }>(`${base}/sessions`, { method: 'POST', json: body }),
   session: (id: string) => apiFetch<SessionDetail>(`${base}/sessions/${encodeURIComponent(id)}`),
-  openCard: (id: string, pos: number) => apiFetch<ReadingResult>(`${base}/sessions/${encodeURIComponent(id)}/cards/${pos}/open`, { method: 'POST' }),
-  sendMessage: (id: string, pos: number, text: string) => apiFetch<ReadingResult>(`${base}/sessions/${encodeURIComponent(id)}/cards/${pos}/messages`, { method: 'POST', json: { text } }),
-  patchCard: (id: string, pos: number, patch: { insight?: string | null; moveAccepted?: boolean }) => apiFetch<void>(`${base}/sessions/${encodeURIComponent(id)}/cards/${pos}`, { method: 'PATCH', json: patch }),
+  revealCard: (id: string, pos: number) => apiFetch<void>(`${base}/sessions/${encodeURIComponent(id)}/cards/${pos}/reveal`, { method: 'POST' }),
+  dialog: (id: string, mode: DialogMode, text?: string) => apiFetch<DialogResult>(`${base}/sessions/${encodeURIComponent(id)}/dialog`, { method: 'POST', json: text === undefined ? { mode } : { mode, text } }),
+  patchCard: (id: string, pos: number, patch: { insight?: string | null; moveAccepted?: boolean; rejected?: boolean }) => apiFetch<void>(`${base}/sessions/${encodeURIComponent(id)}/cards/${pos}`, { method: 'PATCH', json: patch }),
   closeSession: (id: string) => apiFetch<void>(`${base}/sessions/${encodeURIComponent(id)}/close`, { method: 'POST' }),
   deleteSession: (id: string) => apiFetch<void>(`${base}/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   journal: (locale: Locale) => apiFetch<{ items: JournalItem[] }>(`${base}/journal?locale=${locale}`),

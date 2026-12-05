@@ -4,16 +4,16 @@ import { LOCALES, type Locale } from '@cortex/platform-core';
 import { AiError } from '@cortex/platform-ai';
 import type { AppServerContext } from '@cortex/platform-server';
 import { DeckError, drawableCardIds, listPublishedSpreads } from './deck';
-import { openReading, replyToCard } from './reading';
+import { DIALOG_MODES, dialogTurn } from './dialog';
 import {
   SessionError, answerCheckin, closeSession, closeStaleSessions, createSession, deleteSession, dueCheckins,
-  exportJournal, getSessionDetail, listJournal, sessionsCreatedToday, updateCard,
+  exportJournal, getSessionDetail, listJournal, revealCard, sessionsCreatedToday, updateCard, type CardPatch,
 } from './sessions';
 import { getSettings } from './settings';
 
 const SESSION_STATUS: Record<SessionError['code'], number> = {
-  'not-found': 404, 'daily-limit': 429, 'situation-length': 400, 'bad-position': 400, 'bad-request': 400,
-  closed: 409, 'turn-limit': 409, busy: 409,
+  'not-found': 404, 'daily-limit': 429, 'situation-length': 400, 'bad-position': 400, 'bad-request': 400, invalid: 400,
+  closed: 409, 'turn-limit': 409, busy: 409, 'not-revealed': 409,
 };
 
 const Locale$ = z.enum(LOCALES);
@@ -26,8 +26,11 @@ const CreateBody = z.object({
   spreadSlug: z.string().min(1).max(60),
   locale: Locale$,
 });
-const MessageBody = z.object({ text: Text.min(1, 'text: write a message').max(2000, 'text: keep it under 2000 characters') });
-const PatchBody = z.object({ insight: z.string().max(300).nullable().optional(), moveAccepted: z.boolean().optional() });
+const DialogBody = z.object({
+  mode: z.enum(DIALOG_MODES),
+  text: Text.min(1, 'text: write a message').max(2000, 'text: keep it under 2000 characters').optional(),
+});
+const PatchBody = z.object({ insight: z.string().max(300).nullable().optional(), moveAccepted: z.boolean().optional(), rejected: z.boolean().optional() });
 const CheckinBody = z.object({ note: z.string().max(2000).nullable() });
 const LocaleQuery = z.object({ locale: Locale$.default('pl') });
 
@@ -71,18 +74,20 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
     res.status(201).json(createSession(db, { userId: uid(res), locale: b.locale, situation: b.situation, spreadSlug: b.spreadSlug }, now()));
   });
   r.get('/sessions/:id', (req, res) => { res.json(getSessionDetail(db, uid(res), idOf(req))); });
-  r.post('/sessions/:id/cards/:pos/open', async (req, res) => {
-    res.json(await openReading(db, ctx.ai, uid(res), idOf(req), posOf(req), now()));
+  r.post('/sessions/:id/cards/:pos/reveal', (req, res) => {
+    revealCard(db, uid(res), idOf(req), posOf(req), now());
+    res.status(204).end();
   });
-  r.post('/sessions/:id/cards/:pos/messages', async (req, res) => {
-    const b = parse(MessageBody, req.body, 'Send { text } with 1 to 2000 characters');
-    res.json(await replyToCard(db, ctx.ai, uid(res), idOf(req), posOf(req), b.text, now()));
+  r.post('/sessions/:id/dialog', async (req, res) => {
+    const b = parse(DialogBody, req.body, 'Send { mode: "self" | "spread" | "confront" | "situation", text?: string (1 to 2000 characters) }');
+    res.json(await dialogTurn(db, ctx.ai, uid(res), idOf(req), b.mode, b.text ?? null, now()));
   });
   r.patch('/sessions/:id/cards/:pos', (req, res) => {
-    const b = parse(PatchBody, req.body, 'Send { insight?: string (max 300) | null, moveAccepted?: boolean }');
-    const patch: { insight?: string | null; moveAccepted?: boolean } = {};
+    const b = parse(PatchBody, req.body, 'Send { insight?: string (max 300) | null, moveAccepted?: boolean, rejected?: boolean }');
+    const patch: CardPatch = {};
     if (b.insight !== undefined) patch.insight = b.insight;
     if (b.moveAccepted !== undefined) patch.moveAccepted = b.moveAccepted;
+    if (b.rejected !== undefined) patch.rejected = b.rejected;
     updateCard(db, uid(res), idOf(req), posOf(req), patch, now());
     res.status(204).end();
   });

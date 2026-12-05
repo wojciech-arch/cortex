@@ -39,7 +39,7 @@ export const aporiaEn: AporiaResources = {
     cards: 'Cards', spreads: 'Spreads', settings: 'Settings', stats: 'Stats',
     progress: 'Arcana: {{arcana}} / {{arcanaTarget}}, Axioms: {{axioms}} / {{axiomsTarget}}', newCard: 'New card', id: 'Id', group: 'Group',
     number: 'Number', status: 'Status', publish: 'Publish', unpublish: 'Unpublish', save: 'Save', name: 'Name', subtitle: 'Subtitle',
-    purpose: 'Purpose', label: 'Label', meaning: 'Meaning', sessionsPerDay: 'Sessions per person per day', turnsPerCard: 'AI questions per card',
+    purpose: 'Purpose', label: 'Label', meaning: 'Meaning', sessionsPerDay: 'Sessions per person per day', dialogTurns: 'AI replies per session dialog',
     checkinDays: 'Check-in after (days)', completion: 'Completed sessions', checkinsDue: 'Check-ins due', checkinsAnswered: 'Check-ins with a note',
     fields: {
       name: 'Name (keyword)', subtitle: 'Subtitle (tension)', archetype: 'Archetype (admin only)', essence: 'Essence', potential: 'Potential',

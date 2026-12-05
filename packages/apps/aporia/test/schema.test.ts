@@ -62,9 +62,12 @@ describe('seed', () => {
 describe('settings', () => {
   it('has defaults and validates ranges', () => {
     const db = freshDb();
-    expect(getSettings(db)).toEqual({ sessionsPerDay: 5, turnsPerCard: 6, checkinDays: 3 });
-    expect(setSettings(db, { turnsPerCard: 8 }).turnsPerCard).toBe(8);
-    expect(() => setSettings(db, { turnsPerCard: 11 })).toThrow(/1 and 10/);
+    expect(getSettings(db)).toEqual({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 3 });
+    expect(setSettings(db, { dialogTurns: 20 }).dialogTurns).toBe(20);
+    expect(db.prepare(`SELECT value FROM settings WHERE key = 'dialog_turns'`).pluck().get()).toBe(20);
+    expect(() => setSettings(db, { dialogTurns: 21 })).toThrow('Dialog turns must be a whole number between 1 and 20.');
+    expect(() => setSettings(db, { dialogTurns: 0 })).toThrow('Dialog turns must be a whole number between 1 and 20.');
+    expect(() => setSettings(db, { dialogTurns: 2.5 })).toThrow('Dialog turns must be a whole number between 1 and 20.');
     expect(() => setSettings(db, { sessionsPerDay: 0 })).toThrow(/Sessions per day/);
   });
 });
@@ -131,5 +134,52 @@ describe('atlas migration', () => {
     const insert = (group: string, status: string) => db.prepare(`INSERT INTO card (id, "group", number, status, created_at, updated_at) VALUES ('x', ?, null, ?, 'now', 'now')`).run(group, status);
     expect(() => insert('suit', 'draft')).toThrow(/CHECK/);
     expect(() => insert('arcana', 'gone')).toThrow(/CHECK/);
+  });
+});
+
+describe('dialog migration', () => {
+  const legacyDb = () => {
+    const db = openDb(':memory:');
+    runMigrations(db, migrations.filter((m) => m.id < '0005'));
+    db.prepare(`UPDATE spread SET status = 'published'`).run();
+    db.prepare(`INSERT INTO session (id, user_id, locale, situation, spread_id, status, created_at)
+      VALUES ('s1', 'u1', 'pl', 'x', (SELECT id FROM spread WHERE slug = 'slepy-punkt'), 'closed', '2026-12-01T09:00:00.000Z')`).run();
+    const card = db.prepare(`INSERT INTO session_card (session_id, position_idx, card_id) VALUES ('s1', ?, ?)`);
+    card.run(0, 'arcana-01');
+    card.run(1, 'arcana-02');
+    card.run(2, 'arcana-03');
+    const msg = db.prepare(`INSERT INTO message (session_id, position_idx, role, body, created_at) VALUES ('s1', ?, ?, ?, '2026-12-01T09:05:00.000Z')`);
+    msg.run(0, 'ai', 'Dawne czytanie?');
+    msg.run(0, 'user', 'Dawna odpowiedź.');
+    msg.run(2, 'ai', 'Trzecia karta?');
+    return db;
+  };
+  it('marks only the cards that had a reading as revealed, at the session start', () => {
+    const db = legacyDb();
+    runMigrations(db, migrations);
+    expect(db.prepare('SELECT position_idx, rejected, revealed_at FROM session_card ORDER BY position_idx').all()).toEqual([
+      { position_idx: 0, rejected: 0, revealed_at: '2026-12-01T09:00:00.000Z' },
+      { position_idx: 1, rejected: 0, revealed_at: null },
+      { position_idx: 2, rejected: 0, revealed_at: '2026-12-01T09:00:00.000Z' },
+    ]);
+    expect(db.prepare('SELECT count(*) FROM message').pluck().get()).toBe(3);
+    expect(db.prepare('SELECT count(*) FROM dialog_message').pluck().get()).toBe(0);
+  });
+  it('seeds dialog_turns = 8 and keeps the other settings', () => {
+    const db = legacyDb();
+    db.prepare(`INSERT INTO settings (key, value) VALUES ('sessions_per_day', 7)`).run();
+    runMigrations(db, migrations);
+    expect(getSettings(db)).toMatchObject({ sessionsPerDay: 7, dialogTurns: 8 });
+    expect(db.prepare(`SELECT value FROM settings WHERE key = 'dialog_turns'`).pluck().get()).toBe(8);
+  });
+  it('rejects an unknown dialog mode or role and cascades with the session', () => {
+    const db = legacyDb();
+    runMigrations(db, migrations);
+    const insert = (mode: string, role: string) => db.prepare(`INSERT INTO dialog_message (session_id, mode, role, body, created_at) VALUES ('s1', ?, ?, 'b', 'now')`).run(mode, role);
+    expect(() => insert('oracle', 'ai')).toThrow(/CHECK/);
+    expect(() => insert('self', 'system')).toThrow(/CHECK/);
+    insert('self', 'ai');
+    db.prepare(`DELETE FROM session WHERE id = 's1'`).run();
+    expect(db.prepare('SELECT count(*) FROM dialog_message').pluck().get()).toBe(0);
   });
 });

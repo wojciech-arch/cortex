@@ -37,7 +37,7 @@ export const aporiaPl = {
     cards: 'Karty', spreads: 'Rozkłady', settings: 'Ustawienia', stats: 'Statystyki',
     progress: 'Arcana: {{arcana}} / {{arcanaTarget}}, Aksjomaty: {{axioms}} / {{axiomsTarget}}', newCard: 'Nowa karta', id: 'Identyfikator', group: 'Grupa',
     number: 'Numer', status: 'Status', publish: 'Opublikuj', unpublish: 'Wycofaj', save: 'Zapisz', name: 'Nazwa', subtitle: 'Podtytuł',
-    purpose: 'Cel', label: 'Etykieta', meaning: 'Znaczenie', sessionsPerDay: 'Sesje na osobę dziennie', turnsPerCard: 'Pytania AI na kartę',
+    purpose: 'Cel', label: 'Etykieta', meaning: 'Znaczenie', sessionsPerDay: 'Sesje na osobę dziennie', dialogTurns: 'Odpowiedzi AI w dialogu sesji',
     checkinDays: 'Check-in po (dniach)', completion: 'Ukończone sesje', checkinsDue: 'Check-iny do zrobienia', checkinsAnswered: 'Check-iny z notatką',
     fields: {
       name: 'Nazwa (słowo kluczowe)', subtitle: 'Podtytuł (napięcie)', archetype: 'Archetyp (tylko admin)', essence: 'Esencja', potential: 'Potencjał',

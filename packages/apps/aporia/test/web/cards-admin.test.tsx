@@ -87,11 +87,12 @@ describe('CardsAdmin', () => {
 describe('SettingsAdmin', () => {
   it('shows ranges and maps an out-of-range 400 to translated text', async () => {
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce(json({ sessionsPerDay: 5, turnsPerCard: 6, checkinDays: 3 }))
+      .mockResolvedValueOnce(json({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 3 }))
       .mockResolvedValueOnce(json({ code: 'invalid', message: 'raw' }, 400));
     vi.stubGlobal('fetch', fetchMock);
     wrap(<SettingsAdmin />);
-    expect(await screen.findByText('Zakres: 1–10')).toBeTruthy();
+    expect(await screen.findByText('Zakres: 1–20')).toBeTruthy();
+    expect((screen.getByLabelText(new RegExp(aporiaPl.admin.dialogTurns)) as HTMLInputElement).value).toBe('8');
     fireEvent.click(screen.getByText('Zapisz'));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(aporiaPl.errors.invalid));
   });

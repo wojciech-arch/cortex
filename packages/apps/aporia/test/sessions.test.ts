@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SessionError, answerCheckin, appendMessage, closeSession, closeStaleSessions, createSession, deleteSession, deleteUserData,
-  dueCheckins, exportJournal, getSessionDetail, listJournal, updateCard,
+  SessionError, answerCheckin, closeSession, closeStaleSessions, createSession, deleteSession, deleteUserData,
+  dueCheckins, exportJournal, getSessionDetail, listJournal, revealCard, updateCard,
 } from '../src/server/sessions';
-import { freshDb } from './helpers';
+import { freshDb as fullDeckDb, legacyMessage, withoutAxioms } from './helpers';
+
+const freshDb = () => withoutAxioms(fullDeckDb());
 
 const T0 = new Date('2026-12-05T10:00:00Z');
 const later = (h: number) => new Date(T0.getTime() + h * 3600_000);
@@ -16,8 +18,10 @@ describe('createSession', () => {
     const db = freshDb();
     const { id } = start(db);
     const s = getSessionDetail(db, 'u1', id);
-    expect(s).toMatchObject({ status: 'open', situation, turnsPerCard: 6 });
+    expect(s).toMatchObject({ status: 'open', situation, dialog: [], dialogTurns: 8, dialogTurnsUsed: 0 });
+    expect(s).not.toHaveProperty('turnsPerCard');
     expect(s.cards).toHaveLength(1);
+    expect(s.cards[0]).toMatchObject({ rejected: false, revealedAt: null, messages: [] });
     expect(s.cards[0]!.card.name).toBeTruthy();
   });
   it('validates situation length', () => {
@@ -112,7 +116,7 @@ describe('export and delete', () => {
     const db = freshDb();
     const a = start(db, 'u1');
     start(db, 'u2');
-    appendMessage(db, a.id, 0, 'user', 'moja odpowiedź', T0);
+    legacyMessage(db, a.id, 0, 'user', 'moja odpowiedź', T0);
     const out = exportJournal(db, 'u1');
     expect(out.sessions).toHaveLength(1);
     expect(JSON.stringify(out)).toContain('moja odpowiedź');
@@ -120,9 +124,10 @@ describe('export and delete', () => {
   it('deleteUserData removes all rows of the user', () => {
     const db = freshDb();
     const { id } = start(db, 'u1');
-    appendMessage(db, id, 0, 'ai', 'czytanie', T0);
+    legacyMessage(db, id, 0, 'ai', 'czytanie', T0);
+    db.prepare('INSERT INTO dialog_message (session_id, mode, role, body, created_at) VALUES (?, ?, ?, ?, ?)').run(id, 'self', 'ai', 'pytanie', T0.toISOString());
     deleteUserData(db, 'u1');
-    for (const t of ['session', 'session_card', 'message', 'session_start']) {
+    for (const t of ['session', 'session_card', 'message', 'dialog_message', 'session_start']) {
       expect(db.prepare(`SELECT count(*) FROM ${t}`).pluck().get()).toBe(0);
     }
   });
@@ -161,13 +166,13 @@ describe('fix round', () => {
     const db = freshDb();
     const a = start(db, 'u1');
     const b = start(db, 'u2');
-    appendMessage(db, a.id, 0, 'ai', 'a', T0);
-    appendMessage(db, b.id, 0, 'ai', 'b', T0);
+    legacyMessage(db, a.id, 0, 'ai', 'a', T0);
+    legacyMessage(db, b.id, 0, 'ai', 'b', T0);
     deleteSession(db, 'u1', a.id);
     expect(counts(db, 'u1')).toEqual({ sessions: 0, cards: 0, messages: 0 });
     expect(counts(db, 'u2')).toEqual({ sessions: 1, cards: 1, messages: 1 });
     const c = start(db, 'u1');
-    appendMessage(db, c.id, 0, 'ai', 'c', T0);
+    legacyMessage(db, c.id, 0, 'ai', 'c', T0);
     deleteUserData(db, 'u1');
     expect(counts(db, 'u1')).toEqual({ sessions: 0, cards: 0, messages: 0 });
     expect(counts(db, 'u2')).toEqual({ sessions: 1, cards: 1, messages: 1 });
@@ -224,4 +229,85 @@ describe('fix round', () => {
 
 it('SessionError is exported for routes', () => {
   expect(new SessionError('not-found', 'x').code).toBe('not-found');
+});
+
+describe('reveal', () => {
+  it('records when a card was revealed', () => {
+    const db = freshDb();
+    const { id } = start(db);
+    revealCard(db, 'u1', id, 0, later(1));
+    expect(getSessionDetail(db, 'u1', id).cards[0]!.revealedAt).toBe(later(1).toISOString());
+  });
+  it('reveal is idempotent', () => {
+    const db = freshDb();
+    const { id } = start(db);
+    revealCard(db, 'u1', id, 0, later(1));
+    revealCard(db, 'u1', id, 0, later(2));
+    expect(getSessionDetail(db, 'u1', id).cards[0]!.revealedAt).toBe(later(1).toISOString());
+  });
+  it('rejects another user, a missing position and a closed session', () => {
+    const db = freshDb();
+    const { id } = start(db);
+    expect(() => revealCard(db, 'u2', id, 0, T0)).toThrow(expect.objectContaining({ code: 'not-found' }));
+    expect(() => revealCard(db, 'u1', id, 3, T0)).toThrow(expect.objectContaining({ code: 'bad-position' }));
+    closeSession(db, 'u1', id, T0);
+    expect(() => revealCard(db, 'u1', id, 0, T0)).toThrow(expect.objectContaining({ code: 'closed' }));
+  });
+});
+
+describe('card rejection and moves', () => {
+  it('rejected round-trips through updateCard and getSessionDetail', () => {
+    const db = freshDb();
+    const { id } = start(db);
+    updateCard(db, 'u1', id, 0, { rejected: true }, T0);
+    expect(getSessionDetail(db, 'u1', id).cards[0]!.rejected).toBe(true);
+    updateCard(db, 'u1', id, 0, { insight: 'Nadal coś w tym jest.' }, T0);
+    expect(getSessionDetail(db, 'u1', id).cards[0]).toMatchObject({ rejected: true, insight: 'Nadal coś w tym jest.' });
+    updateCard(db, 'u1', id, 0, { rejected: false }, T0);
+    expect(getSessionDetail(db, 'u1', id).cards[0]!.rejected).toBe(false);
+  });
+  it('rejects accepting the move of a card that has none', () => {
+    const db = fullDeckDb();
+    db.prepare(`UPDATE card SET status = 'draft' WHERE id != 'axiom-czas'`).run();
+    const { id } = start(db);
+    expect(() => updateCard(db, 'u1', id, 0, { moveAccepted: true }, T0))
+      .toThrow(expect.objectContaining({ code: 'invalid', message: 'This card has no move to accept.' }));
+    expect(getSessionDetail(db, 'u1', id).cards[0]).toMatchObject({ moveAccepted: false, checkinDueAt: null });
+    expect(() => updateCard(db, 'u1', id, 0, { moveAccepted: false }, T0)).not.toThrow();
+  });
+});
+
+describe('legacy sessions', () => {
+  it('legacy session renders: old per-card messages stay on the card and the dialog is empty', () => {
+    const db = freshDb();
+    const { id } = start(db);
+    legacyMessage(db, id, 0, 'ai', 'Dawne czytanie?', T0);
+    legacyMessage(db, id, 0, 'user', 'Dawna odpowiedź.', later(1));
+    closeSession(db, 'u1', id, later(2));
+    const d = getSessionDetail(db, 'u1', id);
+    expect(d.cards[0]!.messages).toEqual([
+      { role: 'ai', body: 'Dawne czytanie?', createdAt: T0.toISOString() },
+      { role: 'user', body: 'Dawna odpowiedź.', createdAt: later(1).toISOString() },
+    ]);
+    expect(d).toMatchObject({ dialog: [], dialogTurnsUsed: 0, status: 'closed' });
+  });
+});
+
+describe('dialog in the session detail', () => {
+  it('lists the dialog in order and counts AI turns only', () => {
+    const db = freshDb();
+    const { id } = start(db);
+    const ins = db.prepare('INSERT INTO dialog_message (session_id, mode, role, body, created_at) VALUES (?, ?, ?, ?, ?)');
+    ins.run(id, 'self', 'ai', 'Co widzisz?', T0.toISOString());
+    ins.run(id, 'confront', 'user', '(Zmieniam tryb na: Konfrontacja)', later(1).toISOString());
+    ins.run(id, 'confront', 'ai', 'Jakie założenie?', later(1).toISOString());
+    const d = getSessionDetail(db, 'u1', id);
+    expect(d.dialog).toEqual([
+      { mode: 'self', role: 'ai', body: 'Co widzisz?', createdAt: T0.toISOString() },
+      { mode: 'confront', role: 'user', body: '(Zmieniam tryb na: Konfrontacja)', createdAt: later(1).toISOString() },
+      { mode: 'confront', role: 'ai', body: 'Jakie założenie?', createdAt: later(1).toISOString() },
+    ]);
+    expect(d.dialogTurnsUsed).toBe(2);
+    expect(JSON.stringify(exportJournal(db, 'u1'))).toContain('Jakie założenie?');
+  });
 });

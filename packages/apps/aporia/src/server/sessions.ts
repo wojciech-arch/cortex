@@ -2,9 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { isLocale, type Locale } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
 import { DeckError, drawCards, getCardView, getSpreadById, getSpreadBySlug, type CardView, type SpreadView } from './deck';
+import type { DialogMessage } from './dialog';
 import { getSettings } from './settings';
 
-export type SessionErrorCode = 'not-found' | 'daily-limit' | 'situation-length' | 'closed' | 'turn-limit' | 'bad-position' | 'bad-request' | 'busy';
+export type SessionErrorCode =
+  | 'not-found' | 'daily-limit' | 'situation-length' | 'closed' | 'turn-limit' | 'bad-position' | 'bad-request' | 'busy'
+  | 'not-revealed' | 'invalid';
 export class SessionError extends Error {
   constructor(readonly code: SessionErrorCode, message: string) {
     super(message);
@@ -14,16 +17,21 @@ export class SessionError extends Error {
 
 type Status = 'open' | 'closed' | 'crisis';
 interface SessionRow { id: string; user_id: string; locale: string; situation: string; spread_id: number; status: Status; created_at: string; closed_at: string | null }
-interface CardRow { position_idx: number; card_id: string; insight: string | null; move_accepted: number; checkin_due_at: string | null; checkin_note: string | null; checkin_at: string | null }
+interface CardRow {
+  position_idx: number; card_id: string; insight: string | null; move_accepted: number; rejected: number; revealed_at: string | null;
+  checkin_due_at: string | null; checkin_note: string | null; checkin_at: string | null;
+}
 
+/** `messages` and `aiTurns` are the per-card readings of sessions from before migration 0005: read-only history. */
 export interface SessionCardDetail {
-  positionIdx: number; card: CardView; insight: string | null; moveAccepted: boolean;
+  positionIdx: number; card: CardView; insight: string | null; moveAccepted: boolean; rejected: boolean; revealedAt: string | null;
   checkinDueAt: string | null; checkinNote: string | null; checkinAt: string | null;
   messages: { role: 'user' | 'ai'; body: string; createdAt: string }[]; aiTurns: number;
 }
 export interface SessionDetail {
   id: string; status: Status; locale: Locale; situation: string; createdAt: string; closedAt: string | null;
-  spread: SpreadView; turnsPerCard: number; cards: SessionCardDetail[];
+  spread: SpreadView; cards: SessionCardDetail[];
+  dialog: DialogMessage[]; dialogTurns: number; dialogTurnsUsed: number;
 }
 
 const dayStartIso = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
@@ -62,11 +70,6 @@ export function createSession(db: Db, input: { userId: string; locale: Locale; s
   return { id };
 }
 
-/** Does not check ownership: call assertOpenPosition(db, userId, ...) first. */
-export function aiTurnsUsed(db: Db, sessionId: string, positionIdx: number): number {
-  return db.prepare(`SELECT count(*) FROM message WHERE session_id = ? AND position_idx = ? AND role = 'ai'`).pluck().get(sessionId, positionIdx) as number;
-}
-
 export function getSessionDetail(db: Db, userId: string, sessionId: string): SessionDetail {
   const s = ownSession(db, userId, sessionId);
   const locale = toLocale(s.locale);
@@ -74,15 +77,17 @@ export function getSessionDetail(db: Db, userId: string, sessionId: string): Ses
   if (!spread) throw new Error(`Spread ${s.spread_id} missing for session ${s.id}; the spread row was deleted.`);
   const rows = db.prepare('SELECT * FROM session_card WHERE session_id = ? ORDER BY position_idx').all(s.id) as CardRow[];
   const msgs = db.prepare('SELECT position_idx, role, body, created_at FROM message WHERE session_id = ? ORDER BY id').all(s.id) as { position_idx: number; role: 'user' | 'ai'; body: string; created_at: string }[];
+  const dialog = db.prepare('SELECT mode, role, body, created_at AS createdAt FROM dialog_message WHERE session_id = ? ORDER BY id').all(s.id) as DialogMessage[];
   return {
     id: s.id, status: s.status, locale, situation: s.situation, createdAt: s.created_at, closedAt: s.closed_at, spread,
-    turnsPerCard: getSettings(db).turnsPerCard,
+    dialog, dialogTurns: getSettings(db).dialogTurns, dialogTurnsUsed: dialog.filter((m) => m.role === 'ai').length,
     cards: rows.map((r) => {
       const card = getCardView(db, r.card_id, locale);
       if (!card) throw new Error(`Card ${r.card_id} has no text; it was deleted from the deck.`);
       const messages = msgs.filter((m) => m.position_idx === r.position_idx).map((m) => ({ role: m.role, body: m.body, createdAt: m.created_at }));
       return {
         positionIdx: r.position_idx, card, insight: r.insight, moveAccepted: r.move_accepted === 1,
+        rejected: r.rejected === 1, revealedAt: r.revealed_at,
         checkinDueAt: r.checkin_due_at, checkinNote: r.checkin_note, checkinAt: r.checkin_at,
         messages, aiTurns: messages.filter((m) => m.role === 'ai').length,
       };
@@ -98,17 +103,27 @@ export function assertOpenPosition(db: Db, userId: string, sessionId: string, po
   return { locale: toLocale(s.locale) };
 }
 
-/** Does not check ownership: call assertOpenPosition(db, userId, ...) first. */
-export function appendMessage(db: Db, sessionId: string, positionIdx: number, role: 'user' | 'ai', body: string, now: Date): void {
-  db.prepare('INSERT INTO message (session_id, position_idx, role, body, created_at) VALUES (?, ?, ?, ?, ?)').run(sessionId, positionIdx, role, body, now.toISOString());
+/** Idempotent: the first reveal time is kept. */
+export function revealCard(db: Db, userId: string, sessionId: string, positionIdx: number, now: Date): void {
+  assertOpenPosition(db, userId, sessionId, positionIdx);
+  db.prepare('UPDATE session_card SET revealed_at = COALESCE(revealed_at, ?) WHERE session_id = ? AND position_idx = ?').run(now.toISOString(), sessionId, positionIdx);
 }
 
-export function updateCard(db: Db, userId: string, sessionId: string, positionIdx: number, patch: { insight?: string | null; moveAccepted?: boolean }, now: Date): void {
-  assertOpenPosition(db, userId, sessionId, positionIdx);
+export interface CardPatch { insight?: string | null; moveAccepted?: boolean; rejected?: boolean }
+
+export function updateCard(db: Db, userId: string, sessionId: string, positionIdx: number, patch: CardPatch, now: Date): void {
+  const { locale } = assertOpenPosition(db, userId, sessionId, positionIdx);
+  if (patch.moveAccepted === true) {
+    const cardId = db.prepare('SELECT card_id FROM session_card WHERE session_id = ? AND position_idx = ?').pluck().get(sessionId, positionIdx) as string;
+    if (!getCardView(db, cardId, locale)?.move) throw new SessionError('invalid', 'This card has no move to accept.');
+  }
   if (patch.insight !== undefined) {
     const insight = patch.insight?.trim() || null;
     if (insight && insight.length > 300) throw new SessionError('bad-request', 'Keep the insight under 300 characters.');
     db.prepare('UPDATE session_card SET insight = ? WHERE session_id = ? AND position_idx = ?').run(insight, sessionId, positionIdx);
+  }
+  if (patch.rejected !== undefined) {
+    db.prepare('UPDATE session_card SET rejected = ? WHERE session_id = ? AND position_idx = ?').run(patch.rejected ? 1 : 0, sessionId, positionIdx);
   }
   if (patch.moveAccepted !== undefined) {
     const accepted = patch.moveAccepted;

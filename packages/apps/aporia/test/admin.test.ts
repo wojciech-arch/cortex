@@ -147,13 +147,18 @@ describe('admin routes', () => {
   });
   it('rejects out-of-range settings with the range message', async () => {
     const { app } = adminApp();
-    const res = await request(app).put('/admin/settings').set(admin).send({ turnsPerCard: 11 }).expect(400);
-    expect(res.body.message).toMatch(/between 1 and 10/);
+    const res = await request(app).put('/admin/settings').set(admin).send({ dialogTurns: 21 }).expect(400);
+    expect(res.body).toEqual({ code: 'invalid', message: 'Dialog turns must be a whole number between 1 and 20.' });
+  });
+  it('rejects the retired per-card turns key', async () => {
+    const { app } = adminApp();
+    const res = await request(app).put('/admin/settings').set(admin).send({ turnsPerCard: 6 }).expect(400);
+    expect(res.body.code).toBe('bad-request');
   });
   it('updates a partial settings patch', async () => {
     const { app } = adminApp();
     const res = await request(app).put('/admin/settings').set(admin).send({ checkinDays: 7 }).expect(200);
-    expect(res.body).toEqual({ sessionsPerDay: 5, turnsPerCard: 6, checkinDays: 7 });
+    expect(res.body).toEqual({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 7 });
   });
   it('maps admin input problems to 400/404/409, never 500', async () => {
     const { app, db, logs } = adminApp();

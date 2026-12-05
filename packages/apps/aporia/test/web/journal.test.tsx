@@ -95,9 +95,9 @@ describe('Journal', () => {
 
 describe('JournalEntry', () => {
   const detail = {
-    id: 's1', status: 'closed', locale: 'pl', situation: 'Moja sytuacja', createdAt: '2026-12-05T10:00:00Z', closedAt: null, turnsPerCard: 6,
+    id: 's1', status: 'closed', locale: 'pl', situation: 'Moja sytuacja', createdAt: '2026-12-05T10:00:00Z', closedAt: null, dialog: [], dialogTurns: 8, dialogTurnsUsed: 0,
     spread: { id: 1, slug: 'single', cardCount: 1, name: 'Pojedynczy wgląd', purpose: 'p', positions: [{ idx: 0, label: 'Sedno', meaning: 'm' }] },
-    cards: [{ positionIdx: 0, card: { id: 'c1', group: 'major', number: 1, name: 'Architekt', subtitle: 's', potential: 'pp', shadow: 'sh', question: 'q', move: 'Zrób krok' }, insight: 'Wgląd', moveAccepted: true, checkinDueAt: null, checkinNote: 'Zrobione', checkinAt: null, aiTurns: 1, messages: [{ role: 'ai', body: 'Pytanie?', createdAt: 'x' }] }],
+    cards: [{ positionIdx: 0, card: { id: 'c1', group: 'major', number: 1, name: 'Architekt', subtitle: 's', potential: 'pp', shadow: 'sh', question: 'q', move: 'Zrób krok' }, insight: 'Wgląd', moveAccepted: true, rejected: false, revealedAt: '2026-12-05T10:00:00Z', checkinDueAt: null, checkinNote: 'Zrobione', checkinAt: null, aiTurns: 1, messages: [{ role: 'ai', body: 'Pytanie?', createdAt: 'x' }] }],
   };
 
   it('shows the entry and deletes the session only after confirmation', async () => {

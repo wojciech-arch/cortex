@@ -23,7 +23,7 @@ const SpreadBody = z.object({
   name: Field, purpose: Field,
   positions: z.array(z.object({ label: Field, meaning: Field }).strict()).min(1).max(10),
 }).strict();
-const SettingsBody = z.object({ sessionsPerDay: z.number().int(), turnsPerCard: z.number().int(), checkinDays: z.number().int() }).partial().strict();
+const SettingsBody = z.object({ sessionsPerDay: z.number().int(), dialogTurns: z.number().int(), checkinDays: z.number().int() }).partial().strict();
 const CardIdParam = z.string().regex(/^[a-z][a-z0-9-]{1,40}$/, 'card id must be lowercase letters, digits and hyphens');
 const SpreadIdParam = z.coerce.number().int().min(1);
 const LocaleParam = z.enum(LOCALES);

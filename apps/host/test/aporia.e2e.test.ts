@@ -41,12 +41,21 @@ describe('APORIA end to end', () => {
     const { phrase } = await joinAporia();
     const agent = request.agent(app);
     await agent.post('/api/auth/phrase/restore').send({ phrase: phrase.replaceAll('-', ' ').toUpperCase() }).expect(200);
+    // Axioms have no move to accept, so they sit out this draw to make the single card an arcana.
+    const deckDb = openDb(join(dataDir, 'apps', 'aporia.db'));
+    const axioms = (status: string) => deckDb.prepare(`UPDATE card SET status = ? WHERE "group" = 'axiom'`).run(status);
+    axioms('draft');
     const created = await agent.post('/api/a/aporia/sessions').send({ situation, spreadSlug: 'pojedynczy-wglad', locale: 'pl' }).expect(201);
+    axioms('published');
+    deckDb.close();
     const id = created.body.id as string;
-    const opened = await agent.post(`/api/a/aporia/sessions/${id}/cards/0/open`).expect(200);
-    expect(opened.body).toMatchObject({ kind: 'reply', aiTurns: 1 });
-    await agent.post(`/api/a/aporia/sessions/${id}/cards/0/messages`).send({ text: 'Trochę pasuje.' }).expect(200);
+    await agent.post(`/api/a/aporia/sessions/${id}/dialog`).send({ mode: 'self' }).expect(409);
+    await agent.post(`/api/a/aporia/sessions/${id}/cards/0/reveal`).expect(204);
+    const opened = await agent.post(`/api/a/aporia/sessions/${id}/dialog`).send({ mode: 'self' }).expect(200);
+    expect(opened.body).toMatchObject({ kind: 'reply', turnsUsed: 1 });
+    await agent.post(`/api/a/aporia/sessions/${id}/dialog`).send({ mode: 'self', text: 'Trochę pasuje.' }).expect(200);
     await agent.patch(`/api/a/aporia/sessions/${id}/cards/0`).send({ insight: 'Szukam pewności.', moveAccepted: true }).expect(204);
+    expect((await agent.get(`/api/a/aporia/sessions/${id}`)).body.dialogTurnsUsed).toBe(2);
     await agent.post(`/api/a/aporia/sessions/${id}/close`).expect(204);
     const journal = await agent.get('/api/a/aporia/journal?locale=pl').expect(200);
     expect(journal.body.items[0].cards[0].insight).toBe('Szukam pewności.');
@@ -64,12 +73,13 @@ describe('APORIA end to end', () => {
   it('crisis path ends the session and blocks further AI calls', async () => {
     const { agent } = await joinAporia();
     const { body } = await agent.post('/api/a/aporia/sessions').send({ situation, spreadSlug: 'pojedynczy-wglad', locale: 'pl' }).expect(201);
-    await agent.post(`/api/a/aporia/sessions/${body.id}/cards/0/open`).expect(200);
+    await agent.post(`/api/a/aporia/sessions/${body.id}/cards/0/reveal`).expect(204);
+    await agent.post(`/api/a/aporia/sessions/${body.id}/dialog`).send({ mode: 'self' }).expect(200);
     crisisNext = true;
-    const r = await agent.post(`/api/a/aporia/sessions/${body.id}/cards/0/messages`).send({ text: 'nie chcę już żyć' }).expect(200);
+    const r = await agent.post(`/api/a/aporia/sessions/${body.id}/dialog`).send({ mode: 'self', text: 'nie chcę już żyć' }).expect(200);
     crisisNext = false;
     expect(r.body).toEqual({ kind: 'crisis' });
-    await agent.post(`/api/a/aporia/sessions/${body.id}/cards/0/messages`).send({ text: 'halo' }).expect(409);
+    await agent.post(`/api/a/aporia/sessions/${body.id}/dialog`).send({ mode: 'self', text: 'halo' }).expect(409);
     expect((await agent.get(`/api/a/aporia/sessions/${body.id}`)).body.status).toBe('crisis');
   });
   it('deleting the account with the phrase removes the journal', async () => {

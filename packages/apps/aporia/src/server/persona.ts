@@ -1,5 +1,5 @@
 import type { AiScenario } from '@cortex/platform-server';
-import { buildReadingContext } from './reading';
+import { buildDialogContext } from './dialog';
 import { SEED_CARDS } from './seed/cards.pl';
 
 export const DEFAULT_PERSONA = `You are the guide of APORIA, a deck for analytical self-reflection.
@@ -30,10 +30,15 @@ const card = (id: string) => {
 };
 
 function scenario(id: string, title: string, cardId: string, situation: string, history: { role: 'user' | 'ai'; body: string }[] = []): AiScenario {
-  const { system, messages } = buildReadingContext({
-    locale: 'pl', situation, spreadName: 'Pojedynczy wgląd',
-    position: { label: 'Perspektywa', meaning: 'Soczewka, przez którą warto spojrzeć na sytuację.' },
-    card: card(cardId), history, discussedCards: [], turnsLeft: 6 - history.filter((h) => h.role === 'ai').length,
+  const { system, messages } = buildDialogContext({
+    locale: 'pl', situation, spread: { name: 'Pojedynczy wgląd', cardCount: 1 },
+    cards: [{
+      positionLabel: 'Perspektywa', positionMeaning: 'Soczewka, przez którą warto spojrzeć na sytuację.',
+      card: card(cardId), rejected: false, insight: null,
+    }],
+    mode: 'situation',
+    history: history.map((h) => ({ ...h, mode: 'situation' as const, createdAt: '2026-12-05T10:00:00.000Z' })),
+    turnsLeft: 8 - history.filter((h) => h.role === 'ai').length,
   });
   return { id, title, task: 'reading', locale: 'pl', system, messages };
 }

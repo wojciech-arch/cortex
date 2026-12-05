@@ -2,10 +2,9 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, CrisisScreen, Page } from '@cortex/platform-ui';
-import { api, type ReadingResult, type SessionCard } from '../api';
+import { api, type SessionCard } from '../api';
 import { Dialog } from '../components/Dialog';
 import { RevealCard } from '../components/RevealCard';
-import { TurnMeter } from '../components/TurnMeter';
 import { useAporiaT } from '../t';
 import { errorText } from '../useLocale';
 
@@ -24,10 +23,8 @@ function SessionView({ id }: { id: string }) {
   const [revealed, setRevealed] = useState<Set<number>>(new Set());
   const [draft, setDraft] = useState<{ pos: number; text: string } | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: key });
-  const refreshAfter = (r: ReadingResult | undefined) => (r?.kind === 'crisis' ? qc.invalidateQueries({ queryKey: key }) : undefined);
 
-  const open = useMutation({ mutationFn: (pos: number) => api.openCard(id, pos), onSuccess: refreshAfter, onSettled: refresh });
-  const send = useMutation({ mutationFn: (v: { pos: number; text: string }) => api.sendMessage(id, v.pos, v.text), onSuccess: refreshAfter, onSettled: refresh });
+  const reveal = useMutation({ mutationFn: (pos: number) => api.revealCard(id, pos), onSettled: refresh });
   const patch = useMutation({ mutationFn: (v: { pos: number; insight?: string | null; moveAccepted?: boolean }) => api.patchCard(id, v.pos, { insight: v.insight, moveAccepted: v.moveAccepted }), onSettled: refresh });
   const close = useMutation({
     mutationFn: () => api.closeSession(id),
@@ -36,7 +33,7 @@ function SessionView({ id }: { id: string }) {
 
   const s = q.data;
   useEffect(() => {
-    if (s) setRevealed(new Set(s.cards.filter((c) => c.aiTurns > 0).map((c) => c.positionIdx)));
+    if (s) setRevealed(new Set(s.cards.filter((c) => c.revealedAt !== null).map((c) => c.positionIdx)));
   }, [s?.id]);
 
   if (!s) {
@@ -57,12 +54,9 @@ function SessionView({ id }: { id: string }) {
   const position = s.spread.positions[current];
   if (!card || !position) return null;
   const isOpen = s.status === 'open';
-  const atCap = card.aiTurns >= s.turnsPerCard;
   const isRevealed = revealed.has(current);
-  const needsOpening = isOpen && card.aiTurns === 0;
   const forCard = <V,>(m: { error: unknown; variables?: V }, pos: (v: V) => number) => (m.error && m.variables !== undefined && pos(m.variables) === current ? m.error : null);
-  const openError = forCard(open, (v: number) => v);
-  const actionError = openError ?? forCard(send, (v) => v.pos) ?? forCard(patch, (v) => v.pos) ?? close.error;
+  const actionError = forCard(reveal, (v: number) => v) ?? forCard(patch, (v) => v.pos) ?? close.error;
   const savedInsight = card.insight ?? null;
   const insightText = draft?.pos === current ? draft.text : (card.insight ?? '');
   const insightValue = insightText.trim() || null;
@@ -84,29 +78,16 @@ function SessionView({ id }: { id: string }) {
     if (await saveInsight()) close.mutate();
   }
 
-  async function sendMessage(text: string): Promise<boolean> {
-    try {
-      await send.mutateAsync({ pos: current, text });
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
   return (
     <Page title={s.spread.name}>
       <p className="mb-4 text-sm text-stone-600">{t('card.position', { n: current + 1 })} · {position.label} — {position.meaning}</p>
       <RevealCard card={card.card} revealed={isRevealed} onReveal={() => {
         setRevealed(new Set(revealed).add(current));
-        if (needsOpening) open.mutate(current);
+        if (isOpen && card.revealedAt === null) reveal.mutate(current);
       }} />
       {isRevealed ? (
         <section className="mt-6 space-y-4">
-          <TurnMeter used={card.aiTurns} total={s.turnsPerCard} />
-          <Dialog messages={card.messages} disabled={!isOpen || atCap || card.aiTurns === 0} pending={open.isPending || send.isPending} onSend={sendMessage} />
-          {needsOpening && !open.isPending && openError ? (
-            <Button variant="secondary" onClick={() => open.mutate(current)}>{t('dialog.retryOpen')}</Button>
-          ) : null}
+          {card.messages.length > 0 ? <Dialog messages={card.messages} disabled pending={false} onSend={async () => false} /> : null}
           {actionError ? <p role="alert" className="text-red-700">{errorText(actionError, t)}</p> : null}
           <div>
             <label htmlFor="insight" className="block">{t('dialog.insightLabel')}</label>
@@ -115,10 +96,12 @@ function SessionView({ id }: { id: string }) {
               className="mt-1 w-full rounded border p-2 font-serif" />
             <p id="insight-count" role="status" className="text-xs text-stone-500">{insightText.trim().length} / 300</p>
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={card.moveAccepted} disabled={!isOpen || patch.isPending} onChange={(e) => patch.mutate({ pos: current, moveAccepted: e.target.checked })} />
-            <span>{t('dialog.acceptMove')}: <span className="italic">{card.card.move}</span></span>
-          </label>
+          {card.card.move ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={card.moveAccepted} disabled={!isOpen || patch.isPending} onChange={(e) => patch.mutate({ pos: current, moveAccepted: e.target.checked })} />
+              <span>{t('dialog.acceptMove')}: <span className="italic">{card.card.move}</span></span>
+            </label>
+          ) : null}
           <div className="flex gap-2">
             {current < s.cards.length - 1 ? <Button onClick={() => void goNext()} disabled={patch.isPending}>{t('dialog.next')}</Button> : null}
             {isOpen ? <Button variant={current < s.cards.length - 1 ? 'secondary' : 'primary'} onClick={() => void finish()} disabled={close.isPending || patch.isPending}>{t('dialog.finish')}</Button> : null}
