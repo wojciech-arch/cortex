@@ -28,6 +28,11 @@ export const commonEn: CommonResources = {
     rateLimited: 'Too many requests. Wait a moment and try again.',
     notFound: 'App "{{slug}}" was not found.',
     unavailable: 'The assistant is temporarily unavailable. Try again in a moment.', budget: "This app's AI limit for the month has been used up.",
+    owner: 'The owner membership cannot be changed or removed. Pick another member.',
+    emailTaken: 'An account with this email already exists. Use a different email.',
+    notFoundItem: 'That item was not found. Reload the list and try again.',
+    badRequest: 'Check the values you entered and try again.',
+    noAdminAccess: 'You do not have admin access to this app. Ask the superadmin for the admin role.',
   },
   crisis: {
     title: "Let's pause for a moment",
@@ -45,5 +50,7 @@ export const commonEn: CommonResources = {
     budget: 'Monthly budget (USD)', spent: 'Spent this month', model: 'Model', provider: 'Provider', override: 'Override',
     reset: 'Reset to default', versions: 'Versions', active: 'active', activate: 'Activate', newVersion: 'New version',
     testScenarios: 'Test on scenarios', role: 'Role', addAccount: 'Add account',
+    copy: 'Copy', copied: 'Copied', copyFailed: 'Could not copy — select the link and copy it manually.',
+    email: 'Email', name: 'Name', password: 'Password (min. 12 characters)',
   },
 };

@@ -21,6 +21,10 @@ describe('errorText', () => {
     [new ApiError(401, 'phrase-unknown', 'RAW'), 'phrase.unknown'],
     [new ApiError(400, 'link-expired', 'RAW'), 'phrase.linkInvalid'],
     [new ApiError(502, 'unavailable', 'RAW'), 'errors.unavailable'],
+    [new ApiError(403, 'owner', 'RAW'), 'errors.owner'],
+    [new ApiError(409, 'email-taken', 'RAW'), 'errors.emailTaken'],
+    [new ApiError(404, 'not-member', 'RAW'), 'errors.notFoundItem'],
+    [new ApiError(400, 'bad-request', 'RAW'), 'errors.badRequest'],
     [new ApiError(500, 'server-error', 'RAW'), 'errors.generic'],
   ];
   it.each(cases)('maps %j to a localized string, never the raw message', (err, key) => {

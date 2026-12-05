@@ -26,6 +26,11 @@ export const commonPl = {
     rateLimited: 'Zbyt wiele żądań. Odczekaj chwilę i spróbuj ponownie.',
     notFound: 'Nie znaleziono aplikacji „{{slug}}”.',
     unavailable: 'Asystent jest chwilowo niedostępny. Spróbuj za chwilę.', budget: 'Limit AI tej aplikacji na ten miesiąc został wyczerpany.',
+    owner: 'Członkostwa właściciela nie można zmienić ani usunąć. Wybierz innego członka.',
+    emailTaken: 'Konto z tym adresem e-mail już istnieje. Użyj innego adresu.',
+    notFoundItem: 'Nie znaleziono tego elementu. Odśwież listę i spróbuj ponownie.',
+    badRequest: 'Sprawdź wpisane dane i spróbuj ponownie.',
+    noAdminAccess: 'Nie masz dostępu do administracji tej aplikacji. Poproś superadministratora o rolę administratora.',
   },
   crisis: {
     title: 'Zatrzymajmy się na chwilę',
@@ -43,6 +48,8 @@ export const commonPl = {
     budget: 'Budżet miesięczny (USD)', spent: 'Wydano w tym miesiącu', model: 'Model', provider: 'Dostawca', override: 'Nadpisz',
     reset: 'Przywróć domyślny', versions: 'Wersje', active: 'aktywna', activate: 'Aktywuj', newVersion: 'Nowa wersja',
     testScenarios: 'Testuj na scenariuszach', role: 'Rola', addAccount: 'Dodaj konto',
+    copy: 'Kopiuj', copied: 'Skopiowano', copyFailed: 'Nie udało się skopiować — zaznacz link i skopiuj go ręcznie.',
+    email: 'E-mail', name: 'Imię', password: 'Hasło (min. 12 znaków)',
   },
 };
 export type CommonResources = typeof commonPl;

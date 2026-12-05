@@ -20,6 +20,10 @@ export function errorText(t: CommonT, err: unknown): string {
     case 'phrase-unknown': return t('phrase.unknown');
     case 'unavailable': return t('errors.unavailable');
     case 'budget': return t('errors.budget');
+    case 'owner': return t('errors.owner');
+    case 'email-taken': return t('errors.emailTaken');
+    case 'not-member': case 'not-found': case 'unknown-app': case 'unknown-prompt': case 'unknown-version': return t('errors.notFoundItem');
+    case 'bad-request': return t('errors.badRequest');
     default: return t('errors.generic');
   }
 }
