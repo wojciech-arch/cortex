@@ -9,7 +9,8 @@ export interface CardView {
 }
 export interface SpreadView { id: number; slug: string; cardCount: number; name: string; purpose: string; positions: { idx: number; label: string; meaning: string }[] }
 export interface DueCheckin { sessionId: string; positionIdx: number; cardName: string; move: string; dueAt: string }
-export interface HomeData { spreads: SpreadView[]; drawableCount: number; openSessionId: string | null; checkins: DueCheckin[]; sessionsLeftToday: number }
+export interface ManifestRow { title: string; body: string }
+export interface HomeData { spreads: SpreadView[]; drawableCount: number; openSessionId: string | null; checkins: DueCheckin[]; sessionsLeftToday: number; manifest: ManifestRow[] }
 export interface Message { role: 'user' | 'ai'; body: string; createdAt: string }
 /** `messages` and `aiTurns` hold the per-card readings of sessions from before the session dialog: read-only history. */
 export interface SessionCard {
@@ -40,6 +41,7 @@ export interface Stats { sessionsByDay: { day: string; count: number }[]; comple
 
 export const api = {
   home: (locale: Locale) => apiFetch<HomeData>(`${base}/home?locale=${locale}`),
+  manifest: () => apiFetch<{ manifest: ManifestRow[] }>(`${base}/manifest`),
   createSession: (body: { situation: string; spreadSlug: string; locale: Locale }) => apiFetch<{ id: string }>(`${base}/sessions`, { method: 'POST', json: body }),
   session: (id: string) => apiFetch<SessionDetail>(`${base}/sessions/${encodeURIComponent(id)}`),
   revealCard: (id: string, pos: number) => apiFetch<void>(`${base}/sessions/${encodeURIComponent(id)}/cards/${pos}/reveal`, { method: 'POST' }),

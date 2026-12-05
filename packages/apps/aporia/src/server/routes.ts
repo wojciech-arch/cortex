@@ -5,6 +5,7 @@ import { AiError } from '@cortex/platform-ai';
 import type { AppServerContext } from '@cortex/platform-server';
 import { DeckError, drawableCardIds, listPublishedSpreads } from './deck';
 import { DIALOG_MODES, dialogTurn } from './dialog';
+import { listManifest } from './rules';
 import {
   SessionError, answerCheckin, closeSession, closeStaleSessions, createSession, deleteSession, dueCheckins,
   exportJournal, getSessionDetail, listJournal, revealCard, sessionsCreatedToday, updateCard, type CardPatch,
@@ -52,6 +53,8 @@ const posOf = (req: Request): number => parse(PosParam, req.params['pos'], 'Card
 export function userRouter(ctx: AppServerContext, now: () => Date = () => new Date()): Router {
   const { db } = ctx;
   const r = Router();
+  // Public on purpose: the signed-out landing and the first-visit notice show the manifest before anyone joins.
+  r.get('/manifest', (_req, res) => { res.json({ manifest: listManifest(db) }); });
   r.use(ctx.requireRole('member'));
   const uid = (res: Response) => ctx.currentUser(res).id;
 
@@ -66,6 +69,7 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
       openSessionId: typeof open === 'string' ? open : null,
       checkins: dueCheckins(db, userId, now(), locale),
       sessionsLeftToday: Math.max(0, getSettings(db).sessionsPerDay - sessionsCreatedToday(db, userId, now())),
+      manifest: listManifest(db),
     });
   });
 

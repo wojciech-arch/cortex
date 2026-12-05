@@ -6,6 +6,8 @@ import { api, type SessionCard } from '../api';
 import { AiText } from '../components/AiText';
 import { DialogPanel } from '../components/DialogPanel';
 import { RevealCard } from '../components/RevealCard';
+import { SignedOut } from '../components/SignedOut';
+import { isSignedOut } from '../errors';
 import { useAporiaT } from '../t';
 import { errorText } from '../useLocale';
 
@@ -47,6 +49,7 @@ function SessionView({ id }: { id: string }) {
     if (loaded) heading.current?.focus();
   }, [loaded]);
 
+  if (isSignedOut(q.error)) return <Page title="APORIA"><SignedOut /></Page>;
   if (!s) {
     return (
       <Page>

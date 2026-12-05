@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initI18n, addAppNamespace } from '@cortex/platform-i18n';
@@ -86,6 +86,13 @@ describe('Journal', () => {
     expect(document.body.textContent).not.toContain('tajna fraza');
   });
 
+  it('links home and to a new session', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (input: RequestInfo | URL) => json(String(input).includes('/home') ? home : journal)));
+    renderJournal();
+    expect((await screen.findByRole('link', { name: 'Strona główna' })).getAttribute('href')).toBe('/aporia');
+    expect(screen.getByRole('link', { name: 'Nowa sesja' }).getAttribute('href')).toBe('/aporia/start');
+  });
+
   it('shows the invitation notice on 403', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json({ code: 'forbidden', message: 'x' }, 403)));
     renderJournal();
@@ -115,5 +122,70 @@ describe('JournalEntry', () => {
     expect(fetchMock.mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === 'DELETE')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Usuń sesję' }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/aporia/journal'));
+  });
+});
+
+describe('JournalEntry — the full record', () => {
+  const card = (pos: number, over: Record<string, unknown>) => ({
+    positionIdx: pos, card: { id: `c${pos}`, group: 'major', number: null, name: `Karta ${pos + 1}`, subtitle: 's', essence: null, potential: 'p', shadow: 's', question: 'q', move: `Ruch ${pos + 1}`, imagePath: null },
+    insight: null, moveAccepted: false, rejected: false, revealedAt: '2026-12-05T10:00:00Z', checkinDueAt: null, checkinNote: null, checkinAt: null, aiTurns: 0, messages: [], ...over,
+  });
+  const at = '2026-12-05T10:00:00Z';
+  const full = {
+    id: 's2', status: 'closed', locale: 'pl', situation: 'Decyzja o pracy', createdAt: at, closedAt: at, dialogTurns: 8, dialogTurnsUsed: 3,
+    spread: { id: 2, slug: 'trzy', cardCount: 2, name: 'Dwie karty', purpose: 'p', positions: [{ idx: 0, label: 'Sedno', meaning: 'm' }, { idx: 1, label: 'Cień', meaning: 'm' }] },
+    cards: [
+      card(0, { rejected: true }),
+      card(1, { insight: 'Boję się zmiany.', moveAccepted: true }),
+    ],
+    dialog: [
+      { mode: 'self', role: 'ai', body: 'Co **widzisz** w tej karcie?', createdAt: at },
+      { mode: 'self', role: 'user', body: 'Lęk przed zmianą.', createdAt: at },
+      { mode: 'confront', role: 'ai', body: 'A gdyby to *nie* był lęk?', createdAt: at },
+    ],
+  };
+  const mountEntry = (body: unknown) => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json(body)));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/aporia/journal/s2']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes>
+      <Route path="/aporia/journal/:id" element={<JournalEntry />} />
+    </Routes></MemoryRouter></QueryClientProvider>);
+  };
+
+  it('links home, to the journal and to a new session, and focuses the h1 once loaded', async () => {
+    mountEntry(full);
+    const h1 = await screen.findByRole('heading', { level: 1, name: 'Dwie karty' });
+    await waitFor(() => expect(document.activeElement).toBe(h1));
+    expect(screen.getByRole('link', { name: 'Strona główna' }).getAttribute('href')).toBe('/aporia');
+    expect(screen.getByRole('link', { name: 'Dziennik' }).getAttribute('href')).toBe('/aporia/journal');
+    expect(screen.getByRole('link', { name: 'Nowa sesja' }).getAttribute('href')).toBe('/aporia/start');
+  });
+
+  it('marks a rejected card "nie pasuje" and shows the insight and the accepted move', async () => {
+    mountEntry(full);
+    const rejected = await screen.findByRole('region', { name: /Sedno/ });
+    expect(within(rejected).getByText('nie pasuje')).toBeTruthy();
+    const kept = screen.getByRole('region', { name: /Cień/ });
+    expect(within(kept).queryByText('nie pasuje')).toBeNull();
+    expect(within(kept).getByText(/Boję się zmiany\./)).toBeTruthy();
+    expect(within(kept).getByText(/Ruch 2/, { selector: 'p' })).toBeTruthy();
+  });
+
+  it('shows the dialog grouped under each mode label, AI text as plain paragraphs', async () => {
+    mountEntry(full);
+    const dialog = await screen.findByRole('region', { name: 'DIALOG' });
+    const groups = within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(groups).toEqual(['Samodzielna refleksja', 'Konfrontacja']);
+    expect(within(dialog).getByText('Co widzisz w tej karcie?')).toBeTruthy();
+    expect(within(dialog).getByText('A gdyby to nie był lęk?')).toBeTruthy();
+    expect(within(dialog).getByText('Lęk przed zmianą.')).toBeTruthy();
+    expect(dialog.textContent).not.toMatch(/[*]/);
+  });
+
+  it('shows the per-card messages of an old session read-only, and no dialog section', async () => {
+    mountEntry({ ...full, dialog: [], cards: [card(0, { messages: [{ role: 'ai', body: '**Stare** pytanie?', createdAt: at }, { role: 'user', body: 'Stara odpowiedź', createdAt: at }] }), card(1, {})] });
+    expect(await screen.findByText('Stare pytanie?')).toBeTruthy();
+    expect(screen.getByText('Stara odpowiedź')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'DIALOG' })).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
   });
 });

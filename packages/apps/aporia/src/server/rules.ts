@@ -45,6 +45,10 @@ export function listRules(db: Db): Rule[] {
   return rows.map(toRule);
 }
 
+export function listManifest(db: Db): Pick<Rule, 'title' | 'body'>[] {
+  return db.prepare(`SELECT title, body FROM rule WHERE kind = 'manifest' ORDER BY position`).all() as Pick<Rule, 'title' | 'body'>[];
+}
+
 /** A blank or missing `actorName` is stored as null, which the admin UI shows as a deleted user. */
 export function updateRule(db: Db, id: string, text: { title: string; body: string }, actorId: string, now: Date, actorName?: string): Rule {
   const name = actorName?.trim() || null;

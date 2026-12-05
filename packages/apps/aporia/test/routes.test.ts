@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { AiError, type AppAi } from '@cortex/platform-ai';
+import { updateRule } from '../src/server/rules';
+import { ATLAS_MANIFEST } from '../src/server/seed/atlas.pl';
 import { setSettings } from '../src/server/settings';
 import { testApp } from './route-helpers';
 import { withoutAxioms } from './helpers';
@@ -35,6 +37,23 @@ describe('user routes', () => {
     const { app } = testApp(ok);
     const res = await request(app).get('/home?locale=en').set('x-test-user', 'u1').expect(200);
     expect(res.body.drawableCount).toBe(25);
+  });
+
+  it('home serves the manifest rows from the rule table in position order, with an admin edit', async () => {
+    const { app, db } = testApp(ok);
+    updateRule(db, 'manifest-2', { title: 'Zjawisko (zmienione)', body: 'Nowa treść.' }, 'admin-1', new Date('2026-12-05T09:00:00Z'), 'Ala');
+    const res = await request(app).get('/home').set('x-test-user', 'u1').expect(200);
+    expect(res.body.manifest).toEqual([
+      { title: ATLAS_MANIFEST[0]!.title, body: ATLAS_MANIFEST[0]!.body },
+      { title: 'Zjawisko (zmienione)', body: 'Nowa treść.' },
+      { title: ATLAS_MANIFEST[2]!.title, body: ATLAS_MANIFEST[2]!.body },
+    ]);
+  });
+
+  it('serves the manifest to a signed-out visitor, and only its title and body', async () => {
+    const { app } = testApp(ok);
+    const res = await request(app).get('/manifest').expect(200);
+    expect(res.body).toEqual({ manifest: ATLAS_MANIFEST.map((m) => ({ title: m.title, body: m.body })) });
   });
 
   it('home rejects an unsupported locale', async () => {

@@ -31,6 +31,10 @@ export const KEY_BY_CODE: Record<string, ErrorKey> = {
   'cleanup-failed': 'errors.cleanupFailed',
 };
 
+export function isSignedOut(err: unknown): boolean {
+  return err instanceof ApiError && (err.status === 401 || err.code === 'signed-out');
+}
+
 export function errorKey(err: unknown): ErrorKey {
   if (err instanceof ApiError && Object.hasOwn(KEY_BY_CODE, err.code)) return KEY_BY_CODE[err.code] ?? 'errors.generic';
   return 'errors.generic';
