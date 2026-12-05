@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { openDb, runMigrations, type Migration } from '../src';
+import { openDb, runMigrations, type Db, type Migration } from '../src';
 
 const m = (id: string, sql: string): Migration => ({ id, description: id, up: (db) => db.exec(sql) });
 
@@ -44,15 +44,17 @@ describe('runMigrations', () => {
     let upCalls = 0;
     const mig: Migration = { id: '0001', description: 'once', up: (d) => { upCalls++; d.exec('CREATE TABLE r (id INTEGER)'); } };
     let raced = false;
-    const list = Object.assign([mig], {
-      [Symbol.iterator]: function* (this: Migration[]) {
+    const realTransaction = a.transaction.bind(a) as (fn: () => void) => ReturnType<Db['transaction']>;
+    Object.defineProperty(a, 'transaction', {
+      value: (fn: () => void) => {
         if (!raced) {
           raced = true;
           expect(runMigrations(b, [mig])).toEqual(['0001']);
         }
-        yield* Array.prototype[Symbol.iterator].call(this) as Iterable<Migration>;
+        return realTransaction(fn);
       },
     });
+    const list = [mig];
     expect(runMigrations(a, list)).toEqual([]);
     expect(upCalls).toBe(1);
   });
