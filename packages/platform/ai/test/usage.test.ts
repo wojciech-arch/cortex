@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { openDb, runMigrations } from '@cortex/platform-db';
-import { MODEL_PRICES, aiMigrations, estimateCostUsd, getMonthlyBudgetUsd, monthSpendUsd, recordUsage, setMonthlyBudgetUsd, usageSummary } from '../src';
+import { MODEL_PRICES, aiMigrations, estimateCostUsd, getMonthlyBudgetUsd, getUserDailyCallCap, monthSpendUsd, recordUsage, setMonthlyBudgetUsd, userCallsToday, usageSummary } from '../src';
 
 const fresh = () => { const db = openDb(':memory:'); runMigrations(db, aiMigrations); return db; };
 const row = (at: string, cost: number, task = 'reading') => ({
@@ -51,5 +51,29 @@ describe('budget', () => {
     expect(getMonthlyBudgetUsd(db, 'aporia', { AI_DEFAULT_MONTHLY_USD: '20' })).toBe(20);
     setMonthlyBudgetUsd(db, 'aporia', 7.5);
     expect(getMonthlyBudgetUsd(db, 'aporia', { AI_DEFAULT_MONTHLY_USD: '20' })).toBe(7.5);
+  });
+});
+
+describe('per-user daily calls', () => {
+  it('counts one user\'s calls in one app since UTC midnight', () => {
+    const db = fresh();
+    recordUsage(db, row('2026-12-04T23:59:59Z', 0));
+    recordUsage(db, row('2026-12-05T00:00:00Z', 0));
+    recordUsage(db, { ...row('2026-12-05T08:00:00Z', 0, '_safety'), outcome: 'error' });
+    recordUsage(db, { ...row('2026-12-05T08:00:00Z', 0), userId: 'u2' });
+    recordUsage(db, { ...row('2026-12-05T08:00:00Z', 0), app: 'other' });
+    expect(userCallsToday(db, 'aporia', 'u1', new Date('2026-12-05T23:00:00Z'))).toBe(2);
+  });
+  it('has an index for the per-user count', () => {
+    const db = fresh();
+    const cols = db.prepare(`SELECT name FROM pragma_index_info('ai_usage_app_user_time')`).pluck().all();
+    expect(cols).toEqual(['app', 'user_id', 'created_at']);
+  });
+  it('defaults the cap to 80 and reads AI_USER_DAILY_CALLS', () => {
+    expect(getUserDailyCallCap({})).toBe(80);
+    expect(getUserDailyCallCap({ AI_USER_DAILY_CALLS: '12' })).toBe(12);
+  });
+  it.each(['0', '-3', '1.5', 'abc', '', ' 7', '1e3'])('rejects AI_USER_DAILY_CALLS=%j with a fix hint', (v) => {
+    expect(() => getUserDailyCallCap({ AI_USER_DAILY_CALLS: v })).toThrow(/AI_USER_DAILY_CALLS.*positive whole number.*\.env/);
   });
 });

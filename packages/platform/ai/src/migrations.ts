@@ -20,4 +20,9 @@ export const aiMigrations: readonly Migration[] = [
         UNIQUE (app, key, version));
     `),
   },
+  {
+    id: 'ai-0002',
+    description: 'index ai usage by app, user and time for the per-user daily cap',
+    up: (db) => db.exec('CREATE INDEX ai_usage_app_user_time ON ai_usage(app, user_id, created_at)'),
+  },
 ];

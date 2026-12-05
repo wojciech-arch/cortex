@@ -19,6 +19,10 @@ function monthStartIso(now: Date): string {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
 }
 
+function dayStartIso(now: Date): string {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+}
+
 export function recordUsage(db: Db, r: UsageRow): void {
   db.prepare(`INSERT INTO ai_usage (app, user_id, task, provider, model, input_tokens, output_tokens, cost_usd, duration_ms, outcome, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -47,4 +51,20 @@ export function setMonthlyBudgetUsd(db: Db, app: string, usd: number): void {
   db.prepare(`INSERT INTO ai_budget (app, monthly_usd, updated_at) VALUES (?, ?, ?)
     ON CONFLICT (app) DO UPDATE SET monthly_usd = excluded.monthly_usd, updated_at = excluded.updated_at`)
     .run(app, usd, new Date().toISOString());
+}
+
+export function userCallsToday(db: Db, app: string, userId: string, now: Date): number {
+  const v = db.prepare('SELECT COUNT(*) FROM ai_usage WHERE app = ? AND user_id = ? AND created_at >= ?').pluck().get(app, userId, dayStartIso(now));
+  return typeof v === 'number' ? v : 0;
+}
+
+const DEFAULT_USER_DAILY_CALLS = 80;
+
+export function getUserDailyCallCap(env: Record<string, string | undefined> = process.env): number {
+  const raw = env['AI_USER_DAILY_CALLS'];
+  if (raw === undefined) return DEFAULT_USER_DAILY_CALLS;
+  if (!/^[1-9][0-9]*$/.test(raw)) {
+    throw new Error(`AI_USER_DAILY_CALLS="${raw}" must be a positive whole number of AI calls per user per day. Fix it in .env, or remove it to use the default of ${DEFAULT_USER_DAILY_CALLS}.`);
+  }
+  return Number(raw);
 }

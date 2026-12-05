@@ -10,11 +10,11 @@ const meta = parseAppMeta({
 const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 const input = { userId: 'u1', locale: 'pl' as const, system: 'TASK', messages: [{ role: 'user' as const, content: 'hello' }], promptKey: 'persona' };
 
-function setup(callModel: CallModel, extra: { callTimeoutMs?: number } = {}) {
+function setup(callModel: CallModel, extra: { callTimeoutMs?: number; env?: Record<string, string> } = {}) {
   const db = openDb(':memory:');
   runMigrations(db, aiMigrations);
   ensureDefaultPrompts(db, 'aporia', { persona: 'PERSONA' });
-  const ai = createAppAi({ platformDb: db, meta, callModel, log, env: { AI_PROVIDER: 'anthropic' }, now: () => new Date('2026-12-05T10:00:00Z'), ...extra });
+  const ai = createAppAi({ platformDb: db, meta, callModel, log, now: () => new Date('2026-12-05T10:00:00Z'), ...extra, env: { AI_PROVIDER: 'anthropic', ...extra.env } });
   return { db, ai };
 }
 const usage = (db: ReturnType<typeof openDb>) =>
@@ -143,6 +143,27 @@ describe('createAppAi.run', () => {
     setMonthlyBudgetUsd(db, 'aporia', 1);
     recordUsage(db, { app: 'aporia', userId: 'u', task: 'reading', provider: 'anthropic', model: 'm', inputTokens: 0, outputTokens: 0, costUsd: 1, durationMs: 0, outcome: 'ok', createdAt: new Date('2026-12-02T00:00:00Z') });
     await expect(ai.run('reading', input)).rejects.toMatchObject({ code: 'budget' });
+  });
+  it('stops one user at the daily call cap before the safety call, without affecting others', async () => {
+    const callModel = vi.fn<CallModel>(async (req) => ({ text: req.system === SAFETY_CHECK_SYSTEM ? 'OK' : 'r', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }));
+    const { ai } = setup(callModel, { env: { AI_USER_DAILY_CALLS: '2' } });
+    await ai.run('reading', input);
+    expect(callModel).toHaveBeenCalledTimes(2);
+    const err = await ai.run('reading', input).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AiError);
+    expect(err).toMatchObject({ code: 'user-quota' });
+    expect((err as AiError).message).toMatch(/AI_USER_DAILY_CALLS/);
+    expect(callModel).toHaveBeenCalledTimes(2);
+    await expect(ai.run('reading', { ...input, userId: 'u2' })).resolves.toMatchObject({ kind: 'ok' });
+  });
+  it('counts only today (UTC) toward the daily call cap', async () => {
+    const { ai, db } = setup(async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }), { env: { AI_USER_DAILY_CALLS: '1' } });
+    recordUsage(db, { app: 'aporia', userId: 'u1', task: 'reading', provider: 'anthropic', model: 'm', inputTokens: 0, outputTokens: 0, costUsd: 0, durationMs: 0, outcome: 'ok', createdAt: new Date('2026-12-04T23:00:00Z') });
+    await expect(ai.run('reading', input)).resolves.toMatchObject({ kind: 'ok' });
+  });
+  it('refuses to start with an invalid AI_USER_DAILY_CALLS', () => {
+    expect(() => setup(async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }), { env: { AI_USER_DAILY_CALLS: 'lots' } }))
+      .toThrow(/AI_USER_DAILY_CALLS/);
   });
   it('uses promptOverride instead of the active persona', async () => {
     const systems: string[] = [];

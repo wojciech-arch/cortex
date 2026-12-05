@@ -6,7 +6,7 @@ import { getActivePrompt } from './prompts';
 import { resolveModel, type ModelChoice } from './provider';
 import { SAFETY_CHECK_SYSTEM, SAFETY_RULES, parseSafetyVerdict } from './safety';
 import type { AiMessage, CallModel, ModelResponse } from './types';
-import { getMonthlyBudgetUsd, monthSpendUsd, recordUsage, type UsageRow } from './usage';
+import { getMonthlyBudgetUsd, getUserDailyCallCap, monthSpendUsd, recordUsage, userCallsToday, type UsageRow } from './usage';
 
 export interface AiRunInput {
   userId: string;
@@ -19,7 +19,7 @@ export interface AiRunInput {
 }
 
 export type AiRunResult = { kind: 'ok'; text: string } | { kind: 'crisis' };
-export type AiErrorCode = 'unknown-task' | 'budget' | 'unavailable';
+export type AiErrorCode = 'unknown-task' | 'budget' | 'user-quota' | 'unavailable';
 
 export class AiError extends Error {
   constructor(readonly code: AiErrorCode, message: string) {
@@ -97,6 +97,7 @@ export function createAppAi(deps: AppAiDeps): AppAi {
   const now = deps.now ?? (() => new Date());
   const env = deps.env ?? process.env;
   const callTimeoutMs = deps.callTimeoutMs ?? CALL_BACKSTOP_MS;
+  const userDailyCalls = getUserDailyCallCap(env);
 
   async function call(task: string, userId: string, choice: ModelChoice, system: string, messages: AiMessage[], maxOutputTokens: number): Promise<{ res: ModelResponse; usage: UsageRow }> {
     const started = Date.now();
@@ -130,6 +131,9 @@ export function createAppAi(deps: AppAiDeps): AppAi {
       const budget = getMonthlyBudgetUsd(db, meta.slug, env);
       if (monthSpendUsd(db, meta.slug, now()) >= budget) {
         throw new AiError('budget', `AI budget for ${meta.slug} reached ($${budget}/month). An app admin can raise it in Admin → AI.`);
+      }
+      if (userCallsToday(db, meta.slug, input.userId, now()) >= userDailyCalls) {
+        throw new AiError('user-quota', `This user reached ${userDailyCalls} AI calls today in ${meta.slug}; the count resets at 00:00 UTC. The server admin can change the cap with AI_USER_DAILY_CALLS in .env.`);
       }
 
       const lastUser = [...input.messages].reverse().find((m) => m.role === 'user');
