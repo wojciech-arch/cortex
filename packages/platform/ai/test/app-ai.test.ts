@@ -10,7 +10,7 @@ const meta = parseAppMeta({
 const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 const input = { userId: 'u1', locale: 'pl' as const, system: 'TASK', messages: [{ role: 'user' as const, content: 'hello' }], promptKey: 'persona' };
 
-function setup(callModel: CallModel, extra: { callTimeoutMs?: number; env?: Record<string, string> } = {}) {
+function setup(callModel: CallModel, extra: { callTimeoutMs?: number; clock?: () => number; env?: Record<string, string> } = {}) {
   const db = openDb(':memory:');
   runMigrations(db, aiMigrations);
   ensureDefaultPrompts(db, 'aporia', { persona: 'PERSONA' });
@@ -96,12 +96,12 @@ describe('createAppAi.run', () => {
     await ai.run('reading', input);
     expect(msgs[0]).toBe('<message>hello</message>');
   });
-  it('gives the safety call room for thinking and keeps the reading default at 600', async () => {
+  it('gives the safety call room for thinking and the task 4000 output tokens by default', async () => {
     const reqs: ModelRequest[] = [];
     const { ai } = setup(async (req) => { reqs.push(req); return { text: reqs.length === 1 ? 'OK' : 'r', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }; });
     await ai.run('reading', input);
     expect(reqs[0]).toMatchObject({ system: SAFETY_CHECK_SYSTEM, maxOutputTokens: 1024 });
-    expect(reqs[1]!.maxOutputTokens).toBe(600);
+    expect(reqs[1]!.maxOutputTokens).toBe(4000);
   });
   it.each([
     ['empty text', { text: '', finishReason: 'stop' }],
@@ -133,6 +133,33 @@ describe('createAppAi.run', () => {
     expect(err).toMatchObject({ code: 'unavailable' });
     expect((err as AiError).message).toMatch(/took too long/);
     expect(usage(db)).toEqual([{ task: '_safety', outcome: 'ok' }, { task: 'reading', outcome: 'error' }]);
+  });
+  it('keeps a whole turn under the 100 s deadline: safety gets 20 s, the task at most 75 s', async () => {
+    const timeouts: (number | undefined)[] = [];
+    const { ai } = setup(async (req) => { timeouts.push(req.timeoutMs); return { text: req.system === SAFETY_CHECK_SYSTEM ? 'OK' : 'reply', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }; }, { clock: () => 0 });
+    await ai.run('reading', input);
+    expect(timeouts).toEqual([20_000, 75_000]);
+  });
+  it('gives the task only the time left after a slow safety call', async () => {
+    let t = 0;
+    const timeouts: (number | undefined)[] = [];
+    const { ai } = setup(async (req) => {
+      timeouts.push(req.timeoutMs);
+      if (req.system === SAFETY_CHECK_SYSTEM) { t = 90_000; return { text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }; }
+      return { text: 'reply', inputTokens: 1, outputTokens: 1, finishReason: 'stop' };
+    }, { clock: () => t });
+    await ai.run('reading', input);
+    expect(timeouts).toEqual([20_000, 10_000]);
+  });
+  it('does not start the task when the turn deadline has passed', async () => {
+    let t = 0;
+    const calls: string[] = [];
+    const { ai, db } = setup(async (req) => { calls.push(req.system); t = 99_500; return { text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }; }, { clock: () => t });
+    const err = await ai.run('reading', input).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'unavailable' });
+    expect((err as AiError).message).toMatch(/took too long/);
+    expect(calls).toHaveLength(1);
+    expect(usage(db)).toEqual([{ task: '_safety', outcome: 'ok' }]);
   });
   it('rejects undeclared tasks', async () => {
     const { ai } = setup(async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }));

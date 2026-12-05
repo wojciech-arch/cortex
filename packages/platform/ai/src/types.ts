@@ -11,6 +11,7 @@ export interface ModelRequest {
   system: string;
   messages: AiMessage[];
   maxOutputTokens: number;
+  timeoutMs?: number;
 }
 
 export interface ModelResponse {

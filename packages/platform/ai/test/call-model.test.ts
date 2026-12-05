@@ -17,6 +17,17 @@ describe('createCallModelWithAiSdk', () => {
     const callModel = createCallModelWithAiSdk({ languageModel: () => model });
     expect(await callModel(req)).toEqual({ text: 'hello', inputTokens: 7, outputTokens: 3, finishReason: 'length' });
   });
+  it('uses the per-request timeout over the default', async () => {
+    const model = new MockLanguageModelV3({
+      doGenerate: ({ abortSignal }) => new Promise((_resolve, reject) => {
+        abortSignal?.addEventListener('abort', () => reject(abortSignal.reason));
+      }),
+    });
+    const callModel = createCallModelWithAiSdk({ timeoutMs: 60_000, languageModel: () => model });
+    const started = Date.now();
+    await expect(callModel({ ...req, timeoutMs: 20 })).rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
   it('aborts a call that runs past the timeout', async () => {
     const model = new MockLanguageModelV3({
       doGenerate: ({ abortSignal }) => new Promise((_resolve, reject) => {

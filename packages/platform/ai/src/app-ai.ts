@@ -1,6 +1,5 @@
 import type { AppMeta, Locale, Logger } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
-import { MODEL_CALL_TIMEOUT_MS } from './call-model';
 import { estimateCostUsd } from './prices';
 import { getActivePrompt } from './prompts';
 import { resolveModel, type ModelChoice } from './provider';
@@ -40,11 +39,17 @@ export interface AppAiDeps {
   now?: () => Date;
   env?: Record<string, string | undefined>;
   callTimeoutMs?: number;
+  clock?: () => number;
 }
 
 // Thinking tokens count toward the output limit and current Claude models think by default, so the
 // one-word verdict needs headroom. No provider-specific thinking options: Admin → AI can switch models.
 const SAFETY_MAX_OUTPUT_TOKENS = 1024;
+const TASK_MAX_OUTPUT_TOKENS = 4000;
+// Safety then task run back to back; both must finish before Apache's 120 s ProxyTimeout returns a 502.
+const TURN_DEADLINE_MS = 100_000;
+const SAFETY_TIMEOUT_MS = 20_000;
+const TASK_MAX_TIMEOUT_MS = 75_000;
 const LANGUAGE_NAME: Record<Locale, string> = { pl: 'Polish', en: 'English' };
 
 // Provider error messages can echo user text (AI SDK JSONParseError and TypeValidationError embed
@@ -62,7 +67,7 @@ function safeErrorFields(err: unknown): SafeErrorFields {
 }
 
 // Backstop above the SDK's own abort: a callModel that ignores its abort still cannot hold a caller's lock.
-const CALL_BACKSTOP_MS = MODEL_CALL_TIMEOUT_MS + 5_000;
+const BACKSTOP_SLACK_MS = 2_000;
 const TIMEOUT_ERROR_NAMES = new Set(['TimeoutError', 'AbortError']);
 
 class CallTimeoutError extends Error {
@@ -96,15 +101,16 @@ export function createAppAi(deps: AppAiDeps): AppAi {
   const { platformDb: db, meta, callModel, log } = deps;
   const now = deps.now ?? (() => new Date());
   const env = deps.env ?? process.env;
-  const callTimeoutMs = deps.callTimeoutMs ?? CALL_BACKSTOP_MS;
+  const clock = deps.clock ?? Date.now;
   const userDailyCalls = getUserDailyCallCap(env);
 
-  async function call(task: string, userId: string, choice: ModelChoice, system: string, messages: AiMessage[], maxOutputTokens: number): Promise<{ res: ModelResponse; usage: UsageRow }> {
+  async function call(task: string, userId: string, choice: ModelChoice, system: string, messages: AiMessage[], maxOutputTokens: number, timeoutMs: number): Promise<{ res: ModelResponse; usage: UsageRow }> {
     const started = Date.now();
     const base = { app: meta.slug, userId, task, provider: choice.provider, model: choice.modelId, createdAt: now() };
     let res: ModelResponse;
     try {
-      res = await withTimeout(callModel({ provider: choice.provider, modelId: choice.modelId, system, messages, maxOutputTokens }), callTimeoutMs);
+      const backstopMs = Math.min(deps.callTimeoutMs ?? Infinity, timeoutMs + BACKSTOP_SLACK_MS);
+      res = await withTimeout(callModel({ provider: choice.provider, modelId: choice.modelId, system, messages, maxOutputTokens, timeoutMs }), backstopMs);
     } catch (err) {
       const fields = safeErrorFields(err);
       recordUsage(db, { ...base, inputTokens: 0, outputTokens: 0, costUsd: 0, durationMs: Date.now() - started, outcome: 'error' });
@@ -140,8 +146,9 @@ export function createAppAi(deps: AppAiDeps): AppAi {
       if (!lastUser || lastUser.content.trim().length === 0) {
         throw new AiError('unavailable', "AI task needs at least one user message; pass the user's text in messages.");
       }
+      const deadline = clock() + TURN_DEADLINE_MS;
       const safetyChoice = resolveModel(db, meta.slug, '_safety', 'trivial', env);
-      const { res: safetyRes, usage: safetyUsage } = await call('_safety', input.userId, safetyChoice, SAFETY_CHECK_SYSTEM, [{ role: 'user', content: `<message>${lastUser.content}</message>` }], SAFETY_MAX_OUTPUT_TOKENS);
+      const { res: safetyRes, usage: safetyUsage } = await call('_safety', input.userId, safetyChoice, SAFETY_CHECK_SYSTEM, [{ role: 'user', content: `<message>${lastUser.content}</message>` }], SAFETY_MAX_OUTPUT_TOKENS, SAFETY_TIMEOUT_MS);
       const verdict = parseSafetyVerdict(safetyRes.text);
       if (verdict === null) {
         recordUsage(db, { ...safetyUsage, outcome: 'error' });
@@ -158,7 +165,11 @@ export function createAppAi(deps: AppAiDeps): AppAi {
         .filter((p): p is string => typeof p === 'string' && p.length > 0)
         .join('\n\n---\n\n');
       const choice = resolveModel(db, meta.slug, task, spec.tier, env);
-      const { res, usage } = await call(task, input.userId, choice, system, input.messages, input.maxOutputTokens ?? 600);
+      const taskTimeoutMs = Math.min(TASK_MAX_TIMEOUT_MS, deadline - clock());
+      if (taskTimeoutMs < 1_000) {
+        throw new AiError('unavailable', `AI turn for task "${task}" ran out of time after the safety check: the model took too long; try again, and if it repeats, switch the _safety model to a faster one in Admin → AI.`);
+      }
+      const { res, usage } = await call(task, input.userId, choice, system, input.messages, input.maxOutputTokens ?? TASK_MAX_OUTPUT_TOKENS, taskTimeoutMs);
       recordUsage(db, usage);
       return { kind: 'ok', text: res.text };
     },

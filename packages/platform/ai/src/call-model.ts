@@ -3,7 +3,7 @@ import type { LanguageModelV3 } from '@ai-sdk/provider';
 import { createLanguageModel, type LlmProvider } from './provider';
 import type { CallModel } from './types';
 
-// Below Apache's 120 s ProxyTimeout, so the browser gets our error instead of a 502.
+// Used when a request sets no timeoutMs. App AI sets one per call so a whole turn stays under Apache's 120 s ProxyTimeout.
 export const MODEL_CALL_TIMEOUT_MS = 90_000;
 
 export interface CallModelOptions {
@@ -20,7 +20,7 @@ export function createCallModelWithAiSdk(opts: CallModelOptions = {}): CallModel
       system: req.system,
       messages: req.messages,
       maxOutputTokens: req.maxOutputTokens,
-      abortSignal: AbortSignal.timeout(timeoutMs),
+      abortSignal: AbortSignal.timeout(req.timeoutMs ?? timeoutMs),
       maxRetries: 1,
     });
     return {
