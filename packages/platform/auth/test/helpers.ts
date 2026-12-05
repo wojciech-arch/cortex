@@ -6,7 +6,7 @@ export const TEST_WORDS = {
   en: Array.from({ length: 2048 }, (_, i) => `word${i}`),
 };
 
-export async function makeAuth(extra: { trustedOrigins?: string[] } = {}) {
+export async function makeAuth(extra: { trustedOrigins?: string[]; wordlists?: typeof TEST_WORDS } = {}) {
   const db = openDb(':memory:');
   const auth = createAuth({ db, secret: 'x'.repeat(40), baseURL: 'http://localhost:3101', pepper: 'p'.repeat(40), wordlists: TEST_WORDS, ...extra });
   await migratePlatformAuth(auth, db);

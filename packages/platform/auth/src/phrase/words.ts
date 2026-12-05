@@ -13,11 +13,15 @@ export function generatePhrase(words: readonly string[], count = PHRASE_WORDS): 
   return picked.join('-');
 }
 
+// Every stored lookup is computed from this form, so changing it orphans existing phrases.
+// Folding lets a phrase typed without Polish diacritics or with typographic dashes still match.
 export function normalizePhrase(input: string): string {
   return input
-    .normalize('NFC')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[łŁ]/g, 'l')
     .toLowerCase()
-    .split(/[\s\-_.,;:]+/u)
+    .split(/[\s\p{Pd}_.,;:]+/u)
     .filter((w) => w.length > 0)
     .join('-');
 }

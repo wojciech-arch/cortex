@@ -8,6 +8,11 @@ import { addAppNamespace, useCommonT } from '@cortex/platform-i18n';
 import { errorText, isAbort } from '../errorText';
 import type { Me } from '../useMe';
 
+// Same folding as normalizePhrase in @cortex/platform-auth, which the web cannot import (it pulls in node:crypto).
+function foldWord(word: string): string {
+  return word.normalize('NFD').replace(/\p{M}/gu, '').replace(/[łŁ]/g, 'l').toLowerCase().trim();
+}
+
 export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<{ default: AppWeb }>>> }) {
   const { slug = '' } = useParams();
   const [params, setParams] = useSearchParams();
@@ -65,8 +70,8 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
 
   async function confirm(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const typed = String(new FormData(e.currentTarget).get('last') ?? '').trim().normalize('NFC').toLowerCase();
-    if (phrase && typed === phrase.normalize('NFC').split('-').at(-1)) {
+    const typed = foldWord(String(new FormData(e.currentTarget).get('last') ?? ''));
+    if (phrase && typed === foldWord(phrase.split('-').at(-1) ?? '')) {
       setConfirmed(true);
       await qc.invalidateQueries({ queryKey: ['me'] });
       nav(`/${noticeSlug}`, { replace: true });

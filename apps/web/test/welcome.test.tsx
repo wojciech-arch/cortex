@@ -55,6 +55,25 @@ describe('Welcome', () => {
     await waitFor(() => expect(remove.mock.calls.some(([type, fn]) => type === 'beforeunload' && fn === guard)).toBe(true));
   });
 
+  it('accepts the last word typed without diacritics', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify({ phrase: 'alfa-beta-gamma-delta-źdźbło', app: 'demo' }), { status: 200 })));
+    renderWelcome();
+    await screen.findByText('alfa · beta · gamma · delta · źdźbło');
+    fireEvent.change(screen.getByLabelText(/Wpisz ostatnie słowo/), { target: { value: ' ZDZBLO ' } });
+    fireEvent.click(screen.getByRole('button', { name: /Zapisałem/ }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/demo'));
+  });
+
+  it('still rejects a wrong last word', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify({ phrase: 'alfa-beta-gamma-delta-łódź', app: 'demo' }), { status: 200 })));
+    renderWelcome();
+    await screen.findByText('alfa · beta · gamma · delta · łódź');
+    fireEvent.change(screen.getByLabelText(/Wpisz ostatnie słowo/), { target: { value: 'lodzie' } });
+    fireEvent.click(screen.getByRole('button', { name: /Zapisałem/ }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByTestId('where').textContent).toBe('/demo/welcome');
+  });
+
   it('joins exactly once under StrictMode, strips the token from the URL, and keeps the phrase out of storage and console', async () => {
     const local = memoryStorage();
     const session = memoryStorage();

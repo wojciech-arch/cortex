@@ -59,7 +59,7 @@ export const phraseAccess = (opts: PhraseAccessOptions) => {
           for (let attempt = 0; attempt < 3 && phrase === ''; attempt++) {
             const candidate = generatePhrase(opts.wordlists[body.data.locale]);
             const res = opts.db.prepare('INSERT OR IGNORE INTO phrase_credential (user_id, lookup, locale, created_at) VALUES (?, ?, ?, ?)')
-              .run(user.id, phraseLookup(opts.pepper, candidate), body.data.locale, new Date().toISOString());
+              .run(user.id, phraseLookup(opts.pepper, normalizePhrase(candidate)), body.data.locale, new Date().toISOString());
             if (res.changes === 1) phrase = candidate;
           }
           if (phrase === '') throw new Error('Could not generate a unique phrase in 3 attempts; check the word list size.');

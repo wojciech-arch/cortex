@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSuperadmin, ensureAppOrganizations, getAppRole, isAnonymousUser, verifyPhraseForUser } from '../src';
 import { createShareLink } from '../src/phrase/share-links';
 import { CLIENT_IP_HEADER } from '../src/phrase/plugin';
-import { BASE_ORIGIN, makeAuth } from './helpers';
+import { BASE_ORIGIN, TEST_WORDS, makeAuth } from './helpers';
 
 const PEPPER = 'p'.repeat(40);
 
-async function setup() {
-  const { auth, db } = await makeAuth();
+async function setup(wordlists?: typeof TEST_WORDS) {
+  const { auth, db } = await makeAuth(wordlists ? { wordlists } : {});
   await createSuperadmin(auth, db, { email: 'w@example.com', name: 'W', password: 'correct horse battery' });
   await ensureAppOrganizations(auth, db, [{ slug: 'aporia', name: 'Aporia' }]);
   const { token } = createShareLink(db, { app: 'aporia', label: 'beta', maxUses: 2, expiresAt: null, createdBy: 'w' });
@@ -52,6 +52,17 @@ describe('phrase plugin', () => {
     expect(row['locale']).toBe('en');
     expect(verifyPhraseForUser(db, PEPPER, row['user_id'] as string, phrase.toUpperCase())).toBe(true);
     expect(verifyPhraseForUser(db, PEPPER, row['user_id'] as string, 'a-b-c-d-e')).toBe(false);
+  });
+  it('restores a phrase with diacritics typed without them and with en or em dashes', async () => {
+    const pl = ['żaba', 'sól', 'łódź', 'gęś', 'źdźbło', 'ćma', 'ńaa', 'óśka'];
+    const suffix = (n: number) => String.fromCharCode(97 + (n % 26), 97 + Math.floor(n / 26));
+    const { token, post } = await setup({ pl: Array.from({ length: 2048 }, (_, i) => `${pl[i % pl.length]}${suffix(Math.floor(i / pl.length))}`), en: Array.from({ length: 2048 }, (_, i) => `word${i}`) });
+    const { phrase } = (await (await post('/phrase/join', { token, locale: 'pl' })).json()) as { phrase: string };
+    expect(phrase).toMatch(/[żółęśźćń]/);
+    const typed = phrase.normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').split('-').join(' – ').replace(' – ', '—').toUpperCase();
+    expect(typed).not.toMatch(/[żółęśźćń]/i);
+    const res = await post('/phrase/restore', { phrase: typed });
+    expect(res.status).toBe(200);
   });
   it('restore accepts the phrase in messy form', async () => {
     const { token, post } = await setup();
