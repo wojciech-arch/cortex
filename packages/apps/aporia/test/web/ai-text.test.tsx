@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { AiText } from '../../src/web/components/AiText';
@@ -31,6 +33,17 @@ describe('AiText', () => {
   it('wraps a long unbroken token instead of scrolling sideways at 375 px', () => {
     const { container } = render(<AiText text={`https://example.com/${'a'.repeat(200)}`} />);
     expect(container.firstElementChild?.className.split(' ')).toContain('break-words');
+  });
+  it('uses no regex lookbehind, which Safari before 16.4 cannot parse', () => {
+    const source = readFileSync(resolve(__dirname, '../../src/web/components/AiText.tsx'), 'utf8');
+    expect(source).not.toContain('(?<');
+  });
+  it('keeps the character before an emphasis marker and strips each run on its own', () => {
+    expect(paragraphs('(*tak*) i „_nie_”, *a* b *c*, ćma_x_ zostaje').map((p) => p.textContent))
+      .toEqual(['(tak) i „nie”, a b c, ćma_x_ zostaje']);
+  });
+  it('does not treat a marker followed or preceded by a space as emphasis', () => {
+    expect(paragraphs('a * b * c oraz a _ b _ c').map((p) => p.textContent)).toEqual(['a * b * c oraz a _ b _ c']);
   });
   it('renders markup in the reply as text', () => {
     const { container } = render(<AiText text={'<img src=x onerror="alert(1)"> **<b>x</b>**'} />);
