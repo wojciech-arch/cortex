@@ -53,6 +53,7 @@ export const commonPl = {
     copy: 'Kopiuj', copied: 'Skopiowano', copyFailed: 'Nie udało się skopiować — zaznacz link i skopiuj go ręcznie.',
     email: 'E-mail', name: 'Imię', password: 'Hasło (min. 12 znaków)',
     passwordConfirm: 'Powtórz hasło', passwordMismatch: 'Hasła nie są takie same. Wpisz to samo hasło w obu polach.',
+    setPassword: 'Ustaw nowe hasło', savePassword: 'Zapisz hasło', passwordChanged: 'Hasło zmienione. Ta osoba zostanie wylogowana na wszystkich urządzeniach.',
     attached: 'Ta osoba ma już konto, więc dodano ją do aplikacji. Zachowuje obecne hasło; nie zmieniamy go.',
   },
 };

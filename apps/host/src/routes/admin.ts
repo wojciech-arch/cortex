@@ -6,7 +6,7 @@ import {
   listPromptVersions, monthSpendUsd, resolveModel, setModelOverride, setMonthlyBudgetUsd, usageSummary, type AiErrorCode,
 } from '@cortex/platform-ai';
 import {
-  addExistingUserToApp, createMemberAccount, createShareLink, getAppRole, getOrganizationId, listShareLinks, revokeShareLink, roleSatisfies,
+  addExistingUserToApp, createMemberAccount, createShareLink, getAppRole, getOrganizationId, listShareLinks, revokeShareLink, roleSatisfies, setUserPassword,
 } from '@cortex/platform-auth';
 import type { AppServerResult } from '@cortex/platform-server';
 import type { HostDeps } from '../create-host';
@@ -30,6 +30,7 @@ const AccountBody = z.object({ email: z.string().email(), role: z.string(), name
 const NewAccountBody = z.object({
   email: z.string().email(), name: z.string().trim().min(1).max(100), password: z.string().min(12).max(200), role: z.string(),
 });
+const PasswordBody = z.object({ password: z.string().min(12).max(200) });
 const ShareLinkBody = z.object({
   label: z.string().trim().min(1).max(80), maxUses: z.number().int().min(1).nullable(), expiresAt: z.string().datetime().nullable(),
 });
@@ -135,6 +136,30 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
     if (current === null) return fail(res, 404, 'not-member', 'That user is not a member of this app. Reload the member list.');
     if (current === 'owner') return fail(res, 403, 'owner', 'The owner membership belongs to the superadmin and cannot be removed. Pick another member.');
     db.prepare('DELETE FROM member WHERE organizationId = ? AND userId = ?').run(organizationOf(meta.slug), params.data.userId);
+    res.status(204).end();
+  });
+
+  r.put('/apps/:slug/members/:userId/password', appAdmin, async (req, res) => {
+    const { meta } = appOf(req);
+    const params = UserIdParam.safeParse(req.params);
+    const body = PasswordBody.safeParse(req.body);
+    if (!params.success) return bad(res, 'Put a user id in the path.');
+    if (!body.success) return bad(res, 'Send { password } with at least 12 characters.');
+    const targetRole = getAppRole(db, meta.slug, params.data.userId);
+    if (targetRole === null) return fail(res, 404, 'not-member', 'That user is not a member of this app. Reload the member list.');
+    const targetIsSuperadmin = db.prepare('SELECT role FROM user WHERE id = ?').pluck().get(params.data.userId) === 'admin';
+    if (targetRole === 'owner' || targetIsSuperadmin) {
+      return fail(res, 403, 'owner', 'The superadmin password cannot be reset here. Use pnpm reset:password on the server.');
+    }
+    if (!isSuperadmin(actor(res)) && targetRole !== 'member') {
+      return fail(res, 403, 'forbidden', 'Only the superadmin resets another admin\'s password. Ask the superadmin.');
+    }
+    try {
+      await setUserPassword(deps.auth, params.data.userId, body.data.password);
+    } catch (err) {
+      if (err instanceof Error && /no password sign-in/.test(err.message)) return bad(res, err.message);
+      throw err;
+    }
     res.status(204).end();
   });
 

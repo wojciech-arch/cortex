@@ -140,3 +140,47 @@ describe('PromptsPanel', () => {
     expect(screen.queryByText('result text')).toBeNull();
   });
 });
+
+describe('MembersPanel password reset', () => {
+  const stub = () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/me') return json({ user: { id: 'a', name: 'A', isSuperadmin: true, isAnonymous: false } });
+      if (init?.method === 'PUT') return new Response(null, { status: 204 });
+      return json({ members: [{ userId: 'u1', name: 'Ola', isAnonymous: false, role: 'member' }, { userId: 'o', name: 'Owner', isAnonymous: false, role: 'owner' }], anonymousCount: 0 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+  const puts = (m: ReturnType<typeof stub>) => m.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.method === 'PUT');
+
+  it('offers the reset only for non-owner rows, with a touch-sized phone-first trigger', async () => {
+    stub();
+    wrap(<MembersPanel slug="demo" />);
+    const triggers = await screen.findAllByRole('button', { name: 'Ustaw nowe hasło' });
+    expect(triggers).toHaveLength(1);
+    expect(triggers[0]?.className).toMatch(/min-h-11/);
+  });
+  it('blocks a mismatched confirmation and sends nothing', async () => {
+    const m = stub();
+    wrap(<MembersPanel slug="demo" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ustaw nowe hasło' }));
+    const [pw, confirm] = [screen.getAllByLabelText('Hasło (min. 12 znaków)')[0]!, screen.getAllByLabelText('Powtórz hasło')[0]!];
+    fireEvent.change(pw, { target: { value: 'brand new password' } });
+    fireEvent.change(confirm, { target: { value: 'brand new passworD' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz hasło' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/nie są takie same/);
+    expect(puts(m)).toHaveLength(0);
+  });
+  it('sends the new password to the member endpoint and confirms', async () => {
+    const m = stub();
+    wrap(<MembersPanel slug="demo" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ustaw nowe hasło' }));
+    fireEvent.change(screen.getAllByLabelText('Hasło (min. 12 znaków)')[0]!, { target: { value: 'brand new password' } });
+    fireEvent.change(screen.getAllByLabelText('Powtórz hasło')[0]!, { target: { value: 'brand new password' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz hasło' }));
+    await waitFor(() => expect(puts(m)).toHaveLength(1));
+    expect(puts(m)[0]?.[0]).toBe('/api/admin/apps/demo/members/u1/password');
+    expect(JSON.parse(String((puts(m)[0]?.[1] as RequestInit).body))).toEqual({ password: 'brand new password' });
+    expect((await screen.findByRole('status')).textContent).toMatch(/Hasło zmienione/);
+  });
+});

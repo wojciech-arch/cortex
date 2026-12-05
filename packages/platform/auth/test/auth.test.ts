@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { addExistingUserToApp, createMemberAccount, createSuperadmin, ensureAppOrganizations, findSuperadminId, getAppRole, getOrganizationId, roleSatisfies, deleteUserEverywhere } from '../src';
+import { setUserPassword, addExistingUserToApp, createMemberAccount, createSuperadmin, ensureAppOrganizations, findSuperadminId, getAppRole, getOrganizationId, roleSatisfies, deleteUserEverywhere } from '../src';
 import { httpRequest, makeAuth, sessionCookie } from './helpers';
 
 describe('superadmin and organizations', () => {
@@ -197,5 +197,35 @@ describe('roleSatisfies', () => {
     expect(roleSatisfies('admin', 'editor')).toBe(true);
     expect(roleSatisfies('member', 'editor')).toBe(false);
     expect(roleSatisfies(null, 'member')).toBe(false);
+  });
+});
+
+describe('setUserPassword', () => {
+  async function withMember() {
+    const { auth, db } = await makeAuth();
+    await createSuperadmin(auth, db, { email: 'w@example.com', name: 'W', password: 'correct horse battery' });
+    await ensureAppOrganizations(auth, db, [{ slug: 'aporia', name: 'Aporia' }]);
+    const { userId } = await createMemberAccount(auth, db, { email: 'author@example.com', name: 'Author', password: 'another long pass', appSlug: 'aporia', role: 'member' });
+    return { auth, userId };
+  }
+  it('replaces the password, signs the old one out and ends existing sessions', async () => {
+    const { auth, userId } = await withMember();
+    await sessionCookie(auth, 'author@example.com', 'another long pass');
+    await setUserPassword(auth, userId, 'brand new password');
+    const ctx = await auth.$context;
+    expect(await ctx.internalAdapter.listSessions(userId)).toHaveLength(0);
+    await expect(sessionCookie(auth, 'author@example.com', 'another long pass')).rejects.toThrow(/401/);
+    await expect(sessionCookie(auth, 'author@example.com', 'brand new password')).resolves.toContain('=');
+  });
+  it('rejects a password shorter than 12 characters and leaves the old one working', async () => {
+    const { auth, userId } = await withMember();
+    await expect(setUserPassword(auth, userId, 'short')).rejects.toThrow(/at least 12/);
+    await expect(sessionCookie(auth, 'author@example.com', 'another long pass')).resolves.toContain('=');
+  });
+  it('refuses a user without a credential account, with a hint', async () => {
+    const { auth } = await withMember();
+    const ctx = await auth.$context;
+    const anon = await ctx.internalAdapter.createUser({ email: 'anon@example.com', name: 'Anon', emailVerified: true, role: 'user' }, { method: 'admin' });
+    await expect(setUserPassword(auth, anon.id, 'brand new password')).rejects.toThrow('This user has no password sign-in (anonymous journal user). Nothing to reset.');
   });
 });

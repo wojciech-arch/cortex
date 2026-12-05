@@ -9,7 +9,7 @@ cp .env.example .env
 openssl rand -base64 48   # paste into BETTER_AUTH_SECRET
 openssl rand -base64 48   # paste into PHRASE_PEPPER
 pnpm install
-read -s P && echo "$P" | pnpm create:superadmin you@example.com "Name"
+read -rs P1; read -rs P2; printf '%s\n%s\n' "$P1" "$P2" | pnpm create:superadmin you@example.com "Name"
 pnpm dev:host
 pnpm dev:web
 ```
@@ -54,6 +54,8 @@ Host `wm@skravki.eu` (enki), domain `cortex.enki.machineriot.io`.
 ```bash
 umask 077
 pnpm install && pnpm build && pm2 start ecosystem.config.cjs && pm2 save
-read -s P && echo "$P" | pnpm create:superadmin you@example.com "Name"
+read -rs P1; read -rs P2; printf '%s\n%s\n' "$P1" "$P2" | pnpm create:superadmin you@example.com "Name"
 pm2 restart cortex
 ```
+
+- Reset a password: `read -rs P1; read -rs P2; printf '%s\n%s\n' "$P1" "$P2" | pnpm reset:password person@example.com`. Use `IFS= read -rs` instead if the password may contain leading or trailing spaces (plain `read` strips them; `create:superadmin` rejects such passwords). It ends all of that person's sessions. App admins and the superadmin can also set a member's password from the Members panel.

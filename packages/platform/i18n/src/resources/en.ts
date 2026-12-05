@@ -55,6 +55,7 @@ export const commonEn: CommonResources = {
     copy: 'Copy', copied: 'Copied', copyFailed: 'Could not copy — select the link and copy it manually.',
     email: 'Email', name: 'Name', password: 'Password (min. 12 characters)',
     passwordConfirm: 'Repeat password', passwordMismatch: 'The passwords do not match. Type the same password in both fields.',
+    setPassword: 'Set new password', savePassword: 'Save password', passwordChanged: 'Password changed. This person is signed out on all devices.',
     attached: 'This person already has an account, so they were added to the app. They keep their current password; it is not changed.',
   },
 };

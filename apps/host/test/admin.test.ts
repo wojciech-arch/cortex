@@ -252,3 +252,42 @@ describe('superadmin user deletion', () => {
     await agent.get('/api/a/good/ping').expect(200);
   });
 });
+
+describe('password reset route', () => {
+  const NEW_PASSWORD = 'brand new password';
+  const addAccount = (s: Awaited<ReturnType<typeof superadminAgent>>, email: string, role: string) =>
+    s.post('/api/admin/apps/good/accounts').send({ email, name: email, password: 'another long pass', role }).expect(201).then((r) => r.body.userId as string);
+
+  it('superadmin resets a member password, then the member signs in with it and the old one gets 401', async () => {
+    const s = await superadminAgent();
+    const id = await addAccount(s, 'reset-member@example.com', 'member');
+    await s.put(`/api/admin/apps/good/members/${id}/password`).send({ password: NEW_PASSWORD }).expect(204);
+    await signIn(app, 'reset-member@example.com', NEW_PASSWORD);
+    signIns += 1;
+    await withConsoleOutput(() => request(app).post('/api/auth/sign-in/email').set('x-forwarded-for', `198.19.0.${signIns % 250}`)
+      .send({ email: 'reset-member@example.com', password: 'another long pass' }).expect(401));
+  });
+  it('app admin resets a member but cannot reset another admin, and nobody resets the owner', async () => {
+    const s = await superadminAgent();
+    const memberId = await addAccount(s, 'rm@example.com', 'member');
+    const otherAdminId = await addAccount(s, 'oa@example.com', 'admin');
+    await addAccount(s, 'leader@example.com', 'admin');
+    const ownerId = (await s.get('/api/me')).body.user.id as string;
+    const leader = await signIn(app, 'leader@example.com', 'another long pass');
+    await leader.put(`/api/admin/apps/good/members/${memberId}/password`).send({ password: NEW_PASSWORD }).expect(204);
+    await leader.put(`/api/admin/apps/good/members/${otherAdminId}/password`).send({ password: NEW_PASSWORD }).expect(403);
+    await leader.put(`/api/admin/apps/good/members/${ownerId}/password`).send({ password: NEW_PASSWORD }).expect(403);
+    await s.put(`/api/admin/apps/good/members/${ownerId}/password`).send({ password: NEW_PASSWORD }).expect(403);
+    await s.put(`/api/admin/apps/good/members/${otherAdminId}/password`).send({ password: NEW_PASSWORD }).expect(204);
+  });
+  it('answers 400 for an anonymous user and for a short password, and 404 for a non-member', async () => {
+    const { agent } = await anonymousAgent();
+    const anonId = (await agent.get('/api/me')).body.user.id as string;
+    const s = await superadminAgent();
+    const res = await s.put(`/api/admin/apps/good/members/${anonId}/password`).send({ password: NEW_PASSWORD }).expect(400);
+    expect(res.body.message).toBe('This user has no password sign-in (anonymous journal user). Nothing to reset.');
+    const memberId = await addAccount(s, 'short@example.com', 'member');
+    await s.put(`/api/admin/apps/good/members/${memberId}/password`).send({ password: 'short' }).expect(400);
+    await s.put('/api/admin/apps/good/members/ghost/password').send({ password: NEW_PASSWORD }).expect(404);
+  });
+});

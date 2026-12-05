@@ -25,6 +25,41 @@ function PasswordFields() {
   );
 }
 
+function ResetPasswordForm({ slug, userId, onDone }: { slug: string; userId: string; onDone: () => void }) {
+  const t = useCommonT();
+  const [mismatch, setMismatch] = useState(false);
+  const save = useMutation({
+    mutationFn: (password: string) => apiFetch(`/api/admin/apps/${slug}/members/${userId}/password`, { method: 'PUT', json: { password } }),
+  });
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    save.reset();
+    const mismatched = f.get('password') !== f.get('passwordConfirm');
+    setMismatch(mismatched);
+    if (!mismatched) save.mutate(String(f.get('password')));
+  }
+  if (save.isSuccess) {
+    return (
+      <div className="grid gap-3">
+        <p role="status">{t('admin.passwordChanged')}</p>
+        <Button variant="secondary" onClick={onDone} className="min-h-11 w-full sm:w-auto">{t('admin.cancel')}</Button>
+      </div>
+    );
+  }
+  return (
+    <form onSubmit={submit} className="grid max-w-md gap-3">
+      <PasswordFields />
+      {mismatch ? <p role="alert" className="text-red-700">{t('admin.passwordMismatch')}</p> : null}
+      <ErrorLine error={save.error} />
+      <div className="grid gap-2 sm:flex">
+        <Button type="submit" disabled={save.isPending} className="min-h-11 w-full sm:w-auto">{t('admin.savePassword')}</Button>
+        <Button variant="secondary" onClick={onDone} className="min-h-11 w-full sm:w-auto">{t('admin.cancel')}</Button>
+      </div>
+    </form>
+  );
+}
+
 export function MembersPanel({ slug }: { slug: string }) {
   const t = useCommonT();
   const me = useMe();
@@ -33,6 +68,7 @@ export function MembersPanel({ slug }: { slug: string }) {
   const refresh = () => qc.invalidateQueries({ queryKey: membersKey(slug) });
   const errors = useActionError();
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [resetting, setResetting] = useState<string | null>(null);
   const setRole = useMutation({ ...errors.options, mutationFn: (v: { userId: string; role: string }) => apiFetch(`/api/admin/apps/${slug}/members/${v.userId}`, { method: 'PATCH', json: { role: v.role } }), onSuccess: refresh });
   const remove = useMutation({ ...errors.options, mutationFn: (userId: string) => apiFetch(`/api/admin/apps/${slug}/members/${userId}`, { method: 'DELETE' }), onSuccess: () => { setConfirming(null); return refresh(); } });
   const busy = setRole.isPending || remove.isPending;
@@ -63,24 +99,35 @@ export function MembersPanel({ slug }: { slug: string }) {
     <section className="space-y-6">
       <p>{t('admin.anonymousCount', { count: q.data?.anonymousCount ?? 0 })}</p>
       <ErrorLine error={errors.error} />
-      <table className="w-full text-sm"><tbody>
+      <ul className="divide-y">
         {(q.data?.members ?? []).map((m) => (
-          <tr key={m.userId} className="border-t">
-            <td className="py-2">{m.name}</td>
-            <td>{m.role === 'owner' ? 'owner' : (
-              <select aria-label={`${t('admin.role')}: ${m.name}`} value={m.role} disabled={busy} onChange={(e) => setRole.mutate({ userId: m.userId, role: e.target.value })} className="rounded border p-1">
-                {[...new Set([...ASSIGNABLE_ROLES, m.role])].map((r) => <option key={r} value={r}>{r}</option>)}
-              </select>)}
-            </td>
-            <td className="text-right">{m.role === 'owner' ? null : confirming === m.userId ? (
-              <span className="inline-flex gap-2">
-                <Button variant="danger" disabled={busy} onClick={() => remove.mutate(m.userId)}>{t('admin.confirmRemove')}</Button>
-                <Button variant="secondary" disabled={busy} onClick={() => setConfirming(null)}>{t('admin.cancel')}</Button>
-              </span>
-            ) : <Button variant="danger" disabled={busy} onClick={() => setConfirming(m.userId)}>{t('admin.delete')}</Button>}</td>
-          </tr>
+          <li key={m.userId} className="grid gap-2 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{m.name}</span>
+              {m.role === 'owner' ? <span>owner</span> : (
+                <select aria-label={`${t('admin.role')}: ${m.name}`} value={m.role} disabled={busy} onChange={(e) => setRole.mutate({ userId: m.userId, role: e.target.value })} className="min-h-11 rounded border p-1 text-base">
+                  {[...new Set([...ASSIGNABLE_ROLES, m.role])].map((r) => <option key={r} value={r}>{r}</option>)}
+                </select>)}
+            </div>
+            {m.role === 'owner' ? null : (
+              <div className="flex flex-wrap gap-2">
+                {confirming === m.userId ? (
+                  <>
+                    <Button variant="danger" disabled={busy} onClick={() => remove.mutate(m.userId)} className="min-h-11">{t('admin.confirmRemove')}</Button>
+                    <Button variant="secondary" disabled={busy} onClick={() => setConfirming(null)} className="min-h-11">{t('admin.cancel')}</Button>
+                  </>
+                ) : (
+                  <>
+                    <Button variant="secondary" disabled={busy} onClick={() => setResetting(resetting === m.userId ? null : m.userId)} className="min-h-11">{t('admin.setPassword')}</Button>
+                    <Button variant="danger" disabled={busy} onClick={() => setConfirming(m.userId)} className="min-h-11">{t('admin.delete')}</Button>
+                  </>
+                )}
+              </div>
+            )}
+            {resetting === m.userId ? <ResetPasswordForm slug={slug} userId={m.userId} onDone={() => setResetting(null)} /> : null}
+          </li>
         ))}
-      </tbody></table>
+      </ul>
       {me.data ? (
         <form onSubmit={submit} className="grid max-w-md gap-3">
           <h2 className="font-serif text-xl">{t('admin.addAccount')}</h2>

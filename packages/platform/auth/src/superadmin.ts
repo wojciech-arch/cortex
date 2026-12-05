@@ -78,6 +78,17 @@ export async function addExistingUserToApp(
   return { userId, created: false };
 }
 
+export async function setUserPassword(auth: CortexAuth, userId: string, password: string): Promise<void> {
+  const valid = parseOrThrow(accountSchema.shape.password, password);
+  const ctx = await auth.$context;
+  const accounts = await ctx.internalAdapter.findAccounts(userId);
+  if (!accounts.some((account) => account.providerId === 'credential')) {
+    throw new Error('This user has no password sign-in (anonymous journal user). Nothing to reset.');
+  }
+  await ctx.internalAdapter.updatePassword(userId, await ctx.password.hash(valid));
+  await ctx.internalAdapter.deleteUserSessions(userId);
+}
+
 export async function deleteUserEverywhere(auth: CortexAuth, db: Db, userId: string): Promise<void> {
   const ctx = await auth.$context;
   db.prepare('DELETE FROM member WHERE userId = ?').run(userId);
