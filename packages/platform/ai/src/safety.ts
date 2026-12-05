@@ -13,7 +13,7 @@ CRISIS: the message indicates suicidal thoughts, self-harm, intent to harm someo
 OK: anything else, including sadness, grief, shame, anger, regret or loneliness without danger.`;
 
 export function parseSafetyVerdict(text: string): 'ok' | 'crisis' | null {
-  const word = text.trim().toUpperCase().replace(/[^A-Z]/g, '');
+  const word = /[A-Z]+/.exec(text.toUpperCase())?.[0];
   if (word === 'OK') return 'ok';
   if (word === 'CRISIS') return 'crisis';
   return null;

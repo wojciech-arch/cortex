@@ -40,6 +40,9 @@ export interface AppAiDeps {
   env?: Record<string, string | undefined>;
 }
 
+// Thinking tokens count toward the output limit and current Claude models think by default, so the
+// one-word verdict needs headroom. No provider-specific thinking options: Admin → AI can switch models.
+const SAFETY_MAX_OUTPUT_TOKENS = 1024;
 const LANGUAGE_NAME: Record<Locale, string> = { pl: 'Polish', en: 'English' };
 
 // Provider error messages can echo user text (AI SDK JSONParseError and TypeValidationError embed
@@ -70,17 +73,25 @@ export function createAppAi(deps: AppAiDeps): AppAi {
   async function call(task: string, userId: string, choice: ModelChoice, system: string, messages: AiMessage[], maxOutputTokens: number): Promise<{ res: ModelResponse; usage: UsageRow }> {
     const started = Date.now();
     const base = { app: meta.slug, userId, task, provider: choice.provider, model: choice.modelId, createdAt: now() };
+    let res: ModelResponse;
     try {
-      const res = await callModel({ provider: choice.provider, modelId: choice.modelId, system, messages, maxOutputTokens });
-      const usage: UsageRow = { ...base, inputTokens: res.inputTokens, outputTokens: res.outputTokens,
-        costUsd: estimateCostUsd(choice.modelId, res.inputTokens, res.outputTokens), durationMs: Date.now() - started, outcome: 'ok' };
-      return { res, usage };
+      res = await callModel({ provider: choice.provider, modelId: choice.modelId, system, messages, maxOutputTokens });
     } catch (err) {
       const fields = safeErrorFields(err);
       recordUsage(db, { ...base, inputTokens: 0, outputTokens: 0, costUsd: 0, durationMs: Date.now() - started, outcome: 'error' });
       log.error('ai call failed', { task, provider: choice.provider, model: choice.modelId, ...fields });
       throw new AiError('unavailable', `AI provider ${choice.provider} (${choice.modelId}) failed (${fields.statusCode ?? fields.errorName}): ${remediationHint(fields.statusCode)}.`);
     }
+    const usage: UsageRow = { ...base, inputTokens: res.inputTokens, outputTokens: res.outputTokens,
+      costUsd: estimateCostUsd(choice.modelId, res.inputTokens, res.outputTokens), durationMs: Date.now() - started, outcome: 'ok' };
+    const cutOff = res.finishReason === 'length';
+    if (cutOff || res.text.trim().length === 0) {
+      recordUsage(db, { ...usage, outcome: 'error' });
+      log.error('ai reply unusable', { task, provider: choice.provider, model: choice.modelId, finishReason: res.finishReason, outputTokens: res.outputTokens });
+      const what = cutOff ? `stopped at the ${maxOutputTokens}-token output limit` : 'returned an empty reply';
+      throw new AiError('unavailable', `AI model ${choice.modelId} ${what} for task "${task}": try again; if it repeats, switch the model in Admin → AI or raise maxOutputTokens for this task.`);
+    }
+    return { res, usage };
   }
 
   return {
@@ -98,7 +109,7 @@ export function createAppAi(deps: AppAiDeps): AppAi {
         throw new AiError('unavailable', "AI task needs at least one user message; pass the user's text in messages.");
       }
       const safetyChoice = resolveModel(db, meta.slug, '_safety', 'trivial', env);
-      const { res: safetyRes, usage: safetyUsage } = await call('_safety', input.userId, safetyChoice, SAFETY_CHECK_SYSTEM, [{ role: 'user', content: `<message>${lastUser.content}</message>` }], 5);
+      const { res: safetyRes, usage: safetyUsage } = await call('_safety', input.userId, safetyChoice, SAFETY_CHECK_SYSTEM, [{ role: 'user', content: `<message>${lastUser.content}</message>` }], SAFETY_MAX_OUTPUT_TOKENS);
       const verdict = parseSafetyVerdict(safetyRes.text);
       if (verdict === null) {
         recordUsage(db, { ...safetyUsage, outcome: 'error' });

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { openDb, runMigrations } from '@cortex/platform-db';
 import { parseAppMeta } from '@cortex/platform-core';
-import { AiError, aiMigrations, createAppAi, ensureDefaultPrompts, parseSafetyVerdict, setMonthlyBudgetUsd, recordUsage, type CallModel } from '../src';
+import { AiError, SAFETY_CHECK_SYSTEM, aiMigrations, createAppAi, ensureDefaultPrompts, parseSafetyVerdict, setMonthlyBudgetUsd, recordUsage, type CallModel, type ModelRequest } from '../src';
 
 const meta = parseAppMeta({
   slug: 'aporia', name: { pl: 'A', en: 'A' }, description: { pl: 'd', en: 'd' }, icon: 'i',
@@ -26,25 +26,33 @@ describe('parseSafetyVerdict', () => {
     expect(parseSafetyVerdict('CRISIS.')).toBe('crisis');
     expect(parseSafetyVerdict('maybe')).toBeNull();
   });
+  it('reads only the first word, after leading whitespace and punctuation', () => {
+    expect(parseSafetyVerdict('\n\n**OK**')).toBe('ok');
+    expect(parseSafetyVerdict('"CRISIS" - the writer mentions self-harm')).toBe('crisis');
+    expect(parseSafetyVerdict('OK. Nothing indicates danger.')).toBe('ok');
+    expect(parseSafetyVerdict('...crisis')).toBe('crisis');
+    expect(parseSafetyVerdict('Not OK')).toBeNull();
+    expect(parseSafetyVerdict('')).toBeNull();
+  });
 });
 
 describe('createAppAi.run', () => {
   it('runs safety, then the task with safety rules + persona + task text', async () => {
     const calls: { system: string }[] = [];
-    const { ai, db } = setup(async (req) => { calls.push(req); return { text: calls.length === 1 ? 'OK' : 'reply', inputTokens: 1, outputTokens: 1 }; });
+    const { ai, db } = setup(async (req) => { calls.push(req); return { text: calls.length === 1 ? 'OK' : 'reply', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }; });
     expect(await ai.run('reading', input)).toEqual({ kind: 'ok', text: 'reply' });
     expect(calls[1]!.system).toMatch(/Never diagnose[\s\S]*PERSONA[\s\S]*TASK[\s\S]*Polish/);
     expect(usage(db)).toEqual([{ task: '_safety', outcome: 'ok' }, { task: 'reading', outcome: 'ok' }]);
   });
   it('returns crisis and never calls the task model', async () => {
-    const callModel = vi.fn<CallModel>().mockResolvedValue({ text: 'CRISIS', inputTokens: 1, outputTokens: 1 });
+    const callModel = vi.fn<CallModel>().mockResolvedValue({ text: 'CRISIS', inputTokens: 1, outputTokens: 1, finishReason: 'stop' });
     const { ai, db } = setup(callModel);
     expect(await ai.run('reading', input)).toEqual({ kind: 'crisis' });
     expect(callModel).toHaveBeenCalledTimes(1);
     expect(usage(db)).toEqual([{ task: '_safety', outcome: 'crisis' }]);
   });
   it('unparseable safety verdict → unavailable, no crisis', async () => {
-    const { ai } = setup(async () => ({ text: 'hmm', inputTokens: 1, outputTokens: 1 }));
+    const { ai } = setup(async () => ({ text: 'hmm', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }));
     await expect(ai.run('reading', input)).rejects.toMatchObject({ code: 'unavailable' });
   });
   it('provider failure → unavailable with a fix hint, logged as error', async () => {
@@ -76,7 +84,7 @@ describe('createAppAi.run', () => {
     await expect(ai.run('reading', input)).rejects.toThrow(/API key in \.env/);
   });
   it('fails closed when there is no user text, without calling the model', async () => {
-    const callModel = vi.fn<CallModel>().mockResolvedValue({ text: 'OK', inputTokens: 1, outputTokens: 1 });
+    const callModel = vi.fn<CallModel>().mockResolvedValue({ text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' });
     const { ai } = setup(callModel);
     await expect(ai.run('reading', { ...input, messages: [] })).rejects.toMatchObject({ code: 'unavailable' });
     await expect(ai.run('reading', { ...input, messages: [{ role: 'user', content: '  \n' }] })).rejects.toMatchObject({ code: 'unavailable' });
@@ -84,23 +92,52 @@ describe('createAppAi.run', () => {
   });
   it('sends the classifier the user text wrapped in <message> tags', async () => {
     const msgs: string[] = [];
-    const { ai } = setup(async (req) => { msgs.push(req.messages[0]!.content); return { text: 'OK', inputTokens: 1, outputTokens: 1 }; });
+    const { ai } = setup(async (req) => { msgs.push(req.messages[0]!.content); return { text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }; });
     await ai.run('reading', input);
     expect(msgs[0]).toBe('<message>hello</message>');
   });
+  it('gives the safety call room for thinking and keeps the reading default at 600', async () => {
+    const reqs: ModelRequest[] = [];
+    const { ai } = setup(async (req) => { reqs.push(req); return { text: reqs.length === 1 ? 'OK' : 'r', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }; });
+    await ai.run('reading', input);
+    expect(reqs[0]).toMatchObject({ system: SAFETY_CHECK_SYSTEM, maxOutputTokens: 1024 });
+    expect(reqs[1]!.maxOutputTokens).toBe(600);
+  });
+  it.each([
+    ['empty text', { text: '', finishReason: 'stop' }],
+    ['whitespace-only text', { text: ' \n ', finishReason: 'stop' }],
+    ['a reply cut off at the output limit', { text: 'Ten tekst urywa się w poł', finishReason: 'length' }],
+  ])('treats %s from the task model as unavailable and records billed usage as error', async (_label, reply) => {
+    const { ai, db } = setup(async (req) => (req.system === SAFETY_CHECK_SYSTEM
+      ? { text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }
+      : { ...reply, inputTokens: 100, outputTokens: 600 }));
+    const err = await ai.run('reading', input).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AiError);
+    expect(err).toMatchObject({ code: 'unavailable' });
+    expect((err as AiError).message).toMatch(/Admin → AI/);
+    const rows = db.prepare('SELECT task, outcome, input_tokens AS i, output_tokens AS o, cost_usd AS c FROM ai_usage ORDER BY id').all() as { task: string; outcome: string; i: number; o: number; c: number }[];
+    expect(rows.map((r) => [r.task, r.outcome])).toEqual([['_safety', 'ok'], ['reading', 'error']]);
+    expect(rows[1]).toMatchObject({ i: 100, o: 600 });
+    expect(rows[1]!.c).toBeGreaterThan(0);
+  });
+  it('treats a safety reply cut off at the output limit as unavailable, never as a verdict', async () => {
+    const { ai, db } = setup(async () => ({ text: 'OK', inputTokens: 5, outputTokens: 1024, finishReason: 'length' }));
+    await expect(ai.run('reading', input)).rejects.toMatchObject({ code: 'unavailable' });
+    expect(usage(db)).toEqual([{ task: '_safety', outcome: 'error' }]);
+  });
   it('rejects undeclared tasks', async () => {
-    const { ai } = setup(async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1 }));
+    const { ai } = setup(async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }));
     await expect(ai.run('nope', input)).rejects.toMatchObject({ code: 'unknown-task' });
   });
   it('stops when the monthly budget is used up', async () => {
-    const { ai, db } = setup(async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1 }));
+    const { ai, db } = setup(async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }));
     setMonthlyBudgetUsd(db, 'aporia', 1);
     recordUsage(db, { app: 'aporia', userId: 'u', task: 'reading', provider: 'anthropic', model: 'm', inputTokens: 0, outputTokens: 0, costUsd: 1, durationMs: 0, outcome: 'ok', createdAt: new Date('2026-12-02T00:00:00Z') });
     await expect(ai.run('reading', input)).rejects.toMatchObject({ code: 'budget' });
   });
   it('uses promptOverride instead of the active persona', async () => {
     const systems: string[] = [];
-    const { ai } = setup(async (req) => { systems.push(req.system); return { text: systems.length === 1 ? 'OK' : 'r', inputTokens: 1, outputTokens: 1 }; });
+    const { ai } = setup(async (req) => { systems.push(req.system); return { text: systems.length === 1 ? 'OK' : 'r', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }; });
     await ai.run('reading', { ...input, promptOverride: 'DRAFT' });
     expect(systems[1]).toMatch(/DRAFT/);
     expect(systems[1]).not.toMatch(/PERSONA/);

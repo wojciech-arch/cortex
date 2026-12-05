@@ -69,7 +69,7 @@ function track(key: string, fn: () => Promise<ReadingResult>): Promise<ReadingRe
 
 async function askAi(ai: AppAi, userId: string, input: ReadingContextInput) {
   const { system, messages } = buildReadingContext(input);
-  return ai.run('reading', { userId, locale: input.locale, system, messages, promptKey: 'persona', maxOutputTokens: 500 });
+  return ai.run('reading', { userId, locale: input.locale, system, messages, promptKey: 'persona', maxOutputTokens: 4000 });
 }
 
 // Cap and open-status are re-checked in the same transaction as the inserts, so a session closed or a cap

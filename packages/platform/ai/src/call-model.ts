@@ -13,5 +13,6 @@ export const callModelWithAiSdk: CallModel = async (req) => {
     text: result.text,
     inputTokens: result.usage.inputTokens ?? 0,
     outputTokens: result.usage.outputTokens ?? 0,
+    finishReason: result.finishReason,
   };
 };

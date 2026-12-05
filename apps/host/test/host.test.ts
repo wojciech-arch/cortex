@@ -28,7 +28,7 @@ async function boot(reg: readonly RegistryEntry[], opts: { webDist?: string; bef
   try {
     const { app } = await createHost({
       platformDb: db, dataDir, registry: reg, auth, pepper: 'p'.repeat(40), baseURL: 'http://127.0.0.1', webDist: opts.webDist,
-      callModel: async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1 }),
+      callModel: async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }),
     });
     return { app, db, auth, dataDir, bootErrors: errors.mock.calls.flat().map(String).join('\n') };
   } finally {

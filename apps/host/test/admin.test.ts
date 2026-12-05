@@ -12,7 +12,7 @@ import { createHost } from '../src/create-host';
 import { deleted, faultyDeleteRegistry, healthyRegistry, registry } from './fixtures';
 
 const words = { pl: Array.from({ length: 2048 }, (_, i) => `s${i}ab`), en: Array.from({ length: 2048 }, (_, i) => `w${i}ab`) };
-const okModel: CallModel = async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1 });
+const okModel: CallModel = async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' });
 
 interface Booted { app: Express; db: Db }
 

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AppAi, AiRunInput } from '@cortex/platform-ai';
+import { openDb, runMigrations } from '@cortex/platform-db';
+import { SAFETY_CHECK_SYSTEM, aiMigrations, createAppAi, type AppAi, type AiRunInput, type CallModel, type ModelRequest } from '@cortex/platform-ai';
+import { META } from '../src/meta';
 import { buildReadingContext, loadReadingInput, openReading, replyToCard } from '../src/server/reading';
 import { createSession, getSessionDetail, updateCard, answerCheckin, closeSession } from '../src/server/sessions';
 import { setSettings } from '../src/server/settings';
@@ -19,6 +21,13 @@ function fakeAi(reply: (input: AiRunInput) => string | 'CRISIS' = () => 'Czy to 
   };
   return { ai, calls };
 }
+function realAi(callModel: CallModel): AppAi {
+  const platformDb = openDb(':memory:');
+  runMigrations(platformDb, aiMigrations);
+  const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  return createAppAi({ platformDb, meta: META, callModel, log, env: { AI_PROVIDER: 'anthropic' } });
+}
+const safetyOk = (req: ModelRequest) => req.system === SAFETY_CHECK_SYSTEM;
 const setup = () => {
   const db = freshDb();
   const { id } = createSession(db, { userId: 'u1', locale: 'pl', situation, spreadSlug: 'pojedynczy-wglad' }, T0);
@@ -176,5 +185,26 @@ describe('dialog', () => {
     const closing: AppAi = { run: async () => { closeSession(db, 'u1', id, T0); return { kind: 'ok', text: 'późno' }; } };
     await expect(replyToCard(db, closing, 'u1', id, 0, 'halo', T0)).rejects.toMatchObject({ code: 'closed' });
     expect(getSessionDetail(db, 'u1', id).cards[0]!.messages).toHaveLength(1);
+  });
+
+  it('asks for up to 4000 output tokens so a thinking model has room to finish the reply', async () => {
+    const { db, id } = setup();
+    const { ai, calls } = fakeAi();
+    await openReading(db, ai, 'u1', id, 0, T0);
+    expect(calls[0]!.maxOutputTokens).toBe(4000);
+  });
+  it.each([
+    ['an empty reply', { text: '  ', finishReason: 'stop' }],
+    ['a reply cut off at the output limit', { text: 'Ten tekst urywa', finishReason: 'length' }],
+  ])('%s from the model stores nothing and spends no turn', async (_label, reply) => {
+    const { db, id } = setup();
+    await openReading(db, fakeAi().ai, 'u1', id, 0, T0);
+    const ai = realAi(async (req) => (safetyOk(req)
+      ? { text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }
+      : { ...reply, inputTokens: 10, outputTokens: 4000 }));
+    await expect(replyToCard(db, ai, 'u1', id, 0, 'halo', T0)).rejects.toMatchObject({ code: 'unavailable' });
+    const card = getSessionDetail(db, 'u1', id).cards[0]!;
+    expect(card.messages).toHaveLength(1);
+    expect(card.aiTurns).toBe(1);
   });
 });

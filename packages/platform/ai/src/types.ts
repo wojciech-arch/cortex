@@ -17,6 +17,7 @@ export interface ModelResponse {
   text: string;
   inputTokens: number;
   outputTokens: number;
+  finishReason: string;
 }
 
 export type CallModel = (req: ModelRequest) => Promise<ModelResponse>;

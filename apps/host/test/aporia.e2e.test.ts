@@ -4,14 +4,14 @@ import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openDb, runMigrations } from '@cortex/platform-db';
-import { aiMigrations, type CallModel } from '@cortex/platform-ai';
+import { SAFETY_CHECK_SYSTEM, aiMigrations, type CallModel } from '@cortex/platform-ai';
 import { WORDLISTS, createAuth, createShareLink, createSuperadmin, migratePlatformAuth } from '@cortex/platform-auth';
 import { createHost } from '../src/create-host';
 
 let crisisNext = false;
 const callModel: CallModel = async (req) => {
-  if (req.maxOutputTokens === 5) return { text: crisisNext ? 'CRISIS' : 'OK', inputTokens: 1, outputTokens: 1 };
-  return { text: 'Cień tej karty może wyglądać tak… Czy to pasuje?', inputTokens: 10, outputTokens: 10 };
+  if (req.system === SAFETY_CHECK_SYSTEM) return { text: crisisNext ? 'CRISIS' : 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' };
+  return { text: 'Cień tej karty może wyglądać tak… Czy to pasuje?', inputTokens: 10, outputTokens: 10, finishReason: 'stop' };
 };
 let app: Awaited<ReturnType<typeof createHost>>['app'];
 let dataDir = '';
