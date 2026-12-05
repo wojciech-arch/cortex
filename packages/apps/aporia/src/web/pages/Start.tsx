@@ -29,7 +29,8 @@ export function Start() {
   const chosen = spreads.find((s) => s.slug === spreadSlug);
   const enoughCards = chosen ? drawable >= chosen.cardCount : false;
   const length = situation.trim().length;
-  const valid = length >= MIN && length <= MAX && enoughCards;
+  const noSessionsLeft = home.data?.sessionsLeftToday === 0;
+  const valid = length >= MIN && length <= MAX && enoughCards && !noSessionsLeft;
 
   if (home.error instanceof ApiError && home.error.status === 403) return <Page title={t('home.start')}><p>{t('home.needInvitation')}</p></Page>;
 
@@ -61,6 +62,7 @@ export function Start() {
             })}
           </div>
         </fieldset>
+        {noSessionsLeft ? <p>{t('home.noSessionsLeft')}</p> : null}
         {home.isError ? <p role="alert" className="text-red-700">{errorText(home.error, t)}</p> : null}
         {create.isError ? <p role="alert" className="text-red-700">{errorText(create.error, t)}</p> : null}
         <Button type="submit" disabled={!valid || create.isPending}>{t('start.draw')}</Button>
