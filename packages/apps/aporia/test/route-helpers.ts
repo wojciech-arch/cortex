@@ -2,6 +2,7 @@ import express, { type RequestHandler } from 'express';
 import type { AppAi } from '@cortex/platform-ai';
 import type { AppServerContext, CortexUser } from '@cortex/platform-server';
 import { META } from '../src/meta';
+import { adminRouter } from '../src/server/admin-routes';
 import { userRouter } from '../src/server/routes';
 import { freshDb } from './helpers';
 
@@ -30,4 +31,12 @@ export function testApp(ai: AppAi, now = () => new Date('2026-12-05T10:00:00Z'))
   app.use(express.json());
   app.use(userRouter(ctx, now));
   return { app, db, ctx, logs };
+}
+
+export function adminApp() {
+  const { ctx, logs } = testApp({ run: async () => ({ kind: 'ok' as const, text: '' }) });
+  const app = express();
+  app.use(express.json());
+  app.use('/admin', adminRouter(ctx));
+  return { app, db: ctx.db, logs };
 }

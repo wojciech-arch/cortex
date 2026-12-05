@@ -1,0 +1,74 @@
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import { z } from 'zod';
+import { LOCALES } from '@cortex/platform-core';
+import type { AppServerContext } from '@cortex/platform-server';
+import { AdminError, getAdminCard, listAdminCards, listAdminSpreads, majorProgress, saveCard, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from './admin';
+import { SettingsError, getSettings, setSettings } from './settings';
+
+const ADMIN_STATUS: Record<AdminError['code'], number> = { invalid: 400, 'not-found': 404, precondition: 409 };
+
+const Field = z.string().max(4000);
+const Text = z.object({ name: Field, subtitle: Field, potential: Field, shadow: Field, question: Field, move: Field }).strict();
+const CardBody = z.object({
+  group: z.enum(['major', 'water', 'air', 'fire', 'earth']),
+  number: z.number().int().min(0).max(21).nullable(),
+  texts: z.object({ pl: Text.optional(), en: Text.optional() }).strict(),
+}).strict();
+const Status = z.object({ status: z.enum(['draft', 'published']) }).strict();
+const SpreadBody = z.object({
+  name: Field, purpose: Field,
+  positions: z.array(z.object({ label: Field, meaning: Field }).strict()).min(1).max(10),
+}).strict();
+const SettingsBody = z.object({ sessionsPerDay: z.number().int(), turnsPerCard: z.number().int(), checkinDays: z.number().int() }).partial().strict();
+const CardIdParam = z.string().regex(/^[a-z][a-z0-9-]{1,40}$/, 'card id must be lowercase letters, digits and hyphens');
+const SpreadIdParam = z.coerce.number().int().min(1);
+const LocaleParam = z.enum(LOCALES);
+
+const cardId = (req: Request): string => CardIdParam.parse(req.params['id']);
+const spreadId = (req: Request): number => SpreadIdParam.parse(req.params['id']);
+
+export function adminRouter(ctx: AppServerContext, now: () => Date = () => new Date()): Router {
+  const { db } = ctx;
+  const r = Router();
+  r.use(ctx.requireRole('admin'));
+
+  r.get('/cards', (_req, res) => { res.json({ cards: listAdminCards(db), major: majorProgress(db) }); });
+  r.get('/cards/:id', (req, res) => {
+    const c = getAdminCard(db, cardId(req));
+    if (!c) throw new AdminError('not-found', 'No such card. Check the id or create it first.');
+    res.json(c);
+  });
+  r.put('/cards/:id', (req, res) => {
+    const b = CardBody.parse(req.body);
+    res.json(saveCard(db, { id: cardId(req), group: b.group, number: b.number, texts: b.texts }, now()));
+  });
+  r.post('/cards/:id/status', (req, res) => { setCardStatus(db, cardId(req), Status.parse(req.body).status); res.status(204).end(); });
+
+  r.get('/spreads', (_req, res) => { res.json({ spreads: listAdminSpreads(db) }); });
+  r.put('/spreads/:id/texts/:locale', (req, res) => {
+    saveSpreadTexts(db, spreadId(req), LocaleParam.parse(req.params['locale']), SpreadBody.parse(req.body));
+    res.status(204).end();
+  });
+  r.post('/spreads/:id/status', (req, res) => { setSpreadStatus(db, spreadId(req), Status.parse(req.body).status); res.status(204).end(); });
+
+  r.get('/settings', (_req, res) => { res.json(getSettings(db)); });
+  r.put('/settings', (req, res) => {
+    const patch = Object.fromEntries(Object.entries(SettingsBody.parse(req.body)).filter(([, v]) => v !== undefined));
+    res.json(setSettings(db, patch));
+  });
+  r.get('/stats', (_req, res) => { res.json(stats(db, now())); });
+
+  r.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) { next(err); return; }
+    if (err instanceof AdminError) { res.status(ADMIN_STATUS[err.code]).json({ code: err.code, message: err.message }); return; }
+    if (err instanceof SettingsError) { res.status(400).json({ code: 'invalid', message: err.message }); return; }
+    if (err instanceof z.ZodError) {
+      const issues = err.issues.map((i) => `${i.path.join('.') || 'value'}: ${i.message}`).join('; ');
+      res.status(400).json({ code: 'bad-request', message: `The request is not valid (${issues}). Fix these fields and try again.` });
+      return;
+    }
+    ctx.log.error('aporia admin request failed', { error: err instanceof Error ? err.name : 'unknown' });
+    res.status(500).json({ code: 'internal', message: 'Something went wrong on our side. Try again in a moment; if it keeps happening, check the server log.' });
+  });
+  return r;
+}
