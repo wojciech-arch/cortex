@@ -1,4 +1,4 @@
-import express, { type ErrorRequestHandler, type Express } from 'express';
+import express, { type ErrorRequestHandler, type Express, type RequestHandler } from 'express';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { toNodeHandler } from 'better-auth/node';
@@ -41,6 +41,16 @@ function clientError(err: unknown): ClientError | null {
   return { status: code, body: { code: 'bad-request', message: `The request was rejected (${code}). Check it and retry.` } };
 }
 
+const securityHeaders: RequestHandler = (_req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'X-Frame-Options': 'DENY',
+    'Content-Security-Policy': "frame-ancestors 'none'",
+  });
+  next();
+};
+
 const errorType = (err: unknown) => (typeof err === 'object' && err !== null && 'type' in err && typeof err.type === 'string' ? err.type : undefined);
 
 async function ensureOrganizations(loaded: readonly LoadedApp[], deps: HostDeps): Promise<LoadedApp[]> {
@@ -67,7 +77,9 @@ export async function createHost(deps: HostDeps): Promise<{ app: Express; loaded
   const loaded = await ensureOrganizations(await loadApps(deps.registry, deps.platformDb, deps.dataDir, deps.callModel), deps);
 
   const app = express();
-  // nginx on the same machine is the only trusted proxy; X-Forwarded-For from anywhere else is ignored.
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
+  // Apache on the same machine is the only trusted proxy; X-Forwarded-For from anywhere else is ignored.
   app.set('trust proxy', 'loopback');
   // The single client-IP source for both auth rate limiters (createAuth reads only this header) and for apps; any client value is replaced.
   app.use((req, _res, next) => {

@@ -137,6 +137,17 @@ describe('host', () => {
   });
 });
 
+describe('security headers', () => {
+  it.each(['/api/health', '/api/a/good/ping', '/api/nope'])('sets them on %s and hides x-powered-by', async (path) => {
+    const res = await request(main.app).get(path);
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['referrer-policy']).toBe('no-referrer');
+    expect(res.headers['x-frame-options']).toBe('DENY');
+    expect(res.headers['content-security-policy']).toBe("frame-ancestors 'none'");
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+});
+
 describe('session lifetime', () => {
   const DAY = 86_400_000;
   const sessionExpiry = (db: Db): number => {
