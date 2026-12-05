@@ -67,6 +67,12 @@ function actor(res: Response): SessionUser {
   return u;
 }
 
+interface Refusal { code: 'owner' | 'admin-only' | 'other-apps'; message: string }
+const OWNER_PASSWORD_REFUSAL: Refusal = { code: 'owner', message: 'The superadmin password cannot be reset here. Use pnpm reset:password on the server.' };
+const ADMIN_ONLY_REFUSAL: Refusal = { code: 'admin-only', message: 'Only the superadmin can change or remove an app admin. Ask the superadmin.' };
+const OTHER_APPS_REFUSAL: Refusal = { code: 'other-apps', message: 'This person also has access to other apps; ask the superadmin to reset the password.' };
+const refuse = (res: Response, r: Refusal) => fail(res, 403, r.code, r.message);
+
 export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Router {
   const db = deps.platformDb;
   const apps = new Map<string, OkApp>(loaded.flatMap((a) => (a.status === 'ok' ? [[a.slug, { meta: a.meta, result: a.result }] as const] : [])));
@@ -93,6 +99,19 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
     return rows.length === 1 && rows[0]?.organizationId === organizationOf(slug) && rows[0].role === 'member';
   };
 
+  const hasPasswordSignIn = (userId: string): boolean =>
+    db.prepare(`SELECT 1 FROM account WHERE userId = ? AND providerId = 'credential'`).pluck().get(userId) !== undefined;
+  const isSuperadminUser = (userId: string): boolean => db.prepare('SELECT role FROM user WHERE id = ?').pluck().get(userId) === 'admin';
+
+  /** Why the actor may not reset this member's password, or null when the reset is allowed (anonymous users aside). */
+  const resetRefusal = (actorUser: SessionUser, slug: string, userId: string, targetRole: string): Refusal | null => {
+    if (targetRole === 'owner' || isSuperadminUser(userId)) return OWNER_PASSWORD_REFUSAL;
+    if (isSuperadmin(actorUser)) return null;
+    if (targetRole !== 'member') return ADMIN_ONLY_REFUSAL;
+    if (!isOnlyMemberOf(slug, userId)) return OTHER_APPS_REFUSAL;
+    return null;
+  };
+
   const appAdmin: RequestHandler = (req, res, next) => {
     const u = sessionUser(res.locals);
     const slug = param(req, 'slug');
@@ -115,7 +134,11 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
     const { meta } = appOf(req);
     const rows = db.prepare('SELECT userId, role FROM member WHERE organizationId = ?').all(organizationOf(meta.slug)) as { userId: string; role: string }[];
     const users = new Map(lookupUsers(db, rows.map((m) => m.userId)).map((u) => [u.id, u]));
-    const members = rows.map((m) => ({ userId: m.userId, name: users.get(m.userId)?.name ?? '?', isAnonymous: users.get(m.userId)?.isAnonymous ?? false, role: m.role }));
+    const me = actor(res);
+    const members = rows.map((m) => ({
+      userId: m.userId, name: users.get(m.userId)?.name ?? '?', isAnonymous: users.get(m.userId)?.isAnonymous ?? false, role: m.role,
+      canReset: resetRefusal(me, meta.slug, m.userId, m.role) === null && hasPasswordSignIn(m.userId),
+    }));
     const plainAnonymous = (m: (typeof members)[number]) => m.isAnonymous && m.role === 'member';
     res.json({ members: members.filter((m) => !plainAnonymous(m)), anonymousCount: members.filter(plainAnonymous).length });
   });
@@ -130,9 +153,7 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
     const current = getAppRole(db, meta.slug, params.data.userId);
     if (current === null) return fail(res, 404, 'not-member', 'That user is not a member of this app. Reload the member list.');
     if (current === 'owner') return fail(res, 403, 'owner', 'The owner membership belongs to the superadmin and cannot be changed. Pick another member.');
-    if (!isSuperadmin(actor(res)) && (body.data.role !== 'member' || current !== 'member')) {
-      return fail(res, 403, 'forbidden', 'Only the superadmin grants or removes the admin role. Ask the superadmin to change it.');
-    }
+    if (!isSuperadmin(actor(res)) && (body.data.role !== 'member' || current !== 'member')) return refuse(res, ADMIN_ONLY_REFUSAL);
     db.prepare('UPDATE member SET role = ? WHERE organizationId = ? AND userId = ?').run(body.data.role, organizationOf(meta.slug), params.data.userId);
     res.status(204).end();
   });
@@ -143,10 +164,9 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
     if (!params.success) return bad(res, 'Put a user id in the path.');
     const current = getAppRole(db, meta.slug, params.data.userId);
     if (current === null) return fail(res, 404, 'not-member', 'That user is not a member of this app. Reload the member list.');
-    const targetIsSuperadmin = db.prepare('SELECT role FROM user WHERE id = ?').pluck().get(params.data.userId) === 'admin';
-    if (!isSuperadmin(actor(res)) && (current !== 'member' || targetIsSuperadmin)) {
-      return fail(res, 403, 'forbidden', 'Only the superadmin can remove an app admin. Ask the superadmin.');
-    }
+    // Actor before owner: an app admin facing the owner row is told to ask the superadmin; only the superadmin,
+    // who could otherwise remove it, needs to learn that the owner membership itself is fixed.
+    if (!isSuperadmin(actor(res)) && (current !== 'member' || isSuperadminUser(params.data.userId))) return refuse(res, ADMIN_ONLY_REFUSAL);
     if (current === 'owner') return fail(res, 403, 'owner', 'The owner membership belongs to the superadmin and cannot be removed. Pick another member.');
     db.prepare('DELETE FROM member WHERE organizationId = ? AND userId = ?').run(organizationOf(meta.slug), params.data.userId);
     res.status(204).end();
@@ -160,16 +180,8 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
     if (!body.success) return bad(res, 'Send { password } with at least 12 characters.');
     const targetRole = getAppRole(db, meta.slug, params.data.userId);
     if (targetRole === null) return fail(res, 404, 'not-member', 'That user is not a member of this app. Reload the member list.');
-    const targetIsSuperadmin = db.prepare('SELECT role FROM user WHERE id = ?').pluck().get(params.data.userId) === 'admin';
-    if (targetRole === 'owner' || targetIsSuperadmin) {
-      return fail(res, 403, 'owner', 'The superadmin password cannot be reset here. Use pnpm reset:password on the server.');
-    }
-    if (!isSuperadmin(actor(res)) && targetRole !== 'member') {
-      return fail(res, 403, 'forbidden', 'Only the superadmin resets another admin\'s password. Ask the superadmin.');
-    }
-    if (!isSuperadmin(actor(res)) && !isOnlyMemberOf(meta.slug, params.data.userId)) {
-      return fail(res, 403, 'forbidden', 'This person also has access to other apps; ask the superadmin to reset the password.');
-    }
+    const refusal = resetRefusal(actor(res), meta.slug, params.data.userId, targetRole);
+    if (refusal) return refuse(res, refusal);
     try {
       await setUserPassword(deps.auth, params.data.userId, body.data.password);
     } catch (err) {

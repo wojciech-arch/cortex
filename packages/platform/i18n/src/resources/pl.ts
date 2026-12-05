@@ -30,6 +30,8 @@ export const commonPl = {
     notFound: 'Nie znaleziono aplikacji „{{slug}}”.',
     unavailable: 'Asystent jest chwilowo niedostępny. Spróbuj za chwilę.', budget: 'Limit AI tej aplikacji na ten miesiąc został wyczerpany.',
     owner: 'Członkostwa właściciela nie można zmienić ani usunąć. Wybierz innego członka.',
+    adminOnly: 'Tylko superadministrator może zmienić lub usunąć administratora aplikacji. Poproś superadministratora.',
+    otherApps: 'Ta osoba ma dostęp także do innych aplikacji. Poproś superadministratora o zmianę hasła.',
     emailTaken: 'Konto z tym adresem e-mail już istnieje. Użyj innego adresu.',
     alreadyMember: 'Ta osoba jest już członkiem tej aplikacji. Zmień jej rolę na liście członków.',
     notFoundItem: 'Nie znaleziono tego elementu. Odśwież listę i spróbuj ponownie.',

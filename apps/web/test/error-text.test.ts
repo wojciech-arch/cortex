@@ -25,6 +25,8 @@ describe('errorText', () => {
     [new ApiError(400, 'link-invalid', 'RAW'), 'phrase.linkInvalid'],
     [new ApiError(502, 'unavailable', 'RAW'), 'errors.unavailable'],
     [new ApiError(403, 'owner', 'RAW'), 'errors.owner'],
+    [new ApiError(403, 'admin-only', 'RAW'), 'errors.adminOnly'],
+    [new ApiError(403, 'other-apps', 'RAW'), 'errors.otherApps'],
     [new ApiError(409, 'email-taken', 'RAW'), 'errors.emailTaken'],
     [new ApiError(404, 'not-member', 'RAW'), 'errors.notFoundItem'],
     [new ApiError(400, 'bad-request', 'RAW'), 'errors.badRequest'],
@@ -34,6 +36,12 @@ describe('errorText', () => {
     const text = errorText(t, err);
     expect(text).toBe(t(key));
     expect(text).not.toContain('RAW');
+  });
+  it('tells an app admin to ask the superadmin, in words that name the reason', () => {
+    expect(errorText(t, new ApiError(403, 'admin-only', 'RAW')))
+      .toBe('Tylko superadministrator może zmienić lub usunąć administratora aplikacji. Poproś superadministratora.');
+    expect(errorText(t, new ApiError(403, 'other-apps', 'RAW')))
+      .toBe('Ta osoba ma dostęp także do innych aplikacji. Poproś superadministratora o zmianę hasła.');
   });
   it('falls back to generic for non-API errors', () => {
     expect(errorText(t, new Error('boom'))).toBe(t('errors.generic'));

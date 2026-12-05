@@ -32,6 +32,8 @@ export const commonEn: CommonResources = {
     notFound: 'App "{{slug}}" was not found.',
     unavailable: 'The assistant is temporarily unavailable. Try again in a moment.', budget: "This app's AI limit for the month has been used up.",
     owner: 'The owner membership cannot be changed or removed. Pick another member.',
+    adminOnly: 'Only the superadmin can change or remove an app admin. Ask the superadmin.',
+    otherApps: 'This person also has access to other apps. Ask the superadmin to change the password.',
     emailTaken: 'An account with this email already exists. Use a different email.',
     alreadyMember: 'This person is already a member of this app. Change their role from the member list.',
     notFoundItem: 'That item was not found. Reload the list and try again.',

@@ -5,7 +5,8 @@ import { useCommonT } from '@cortex/platform-i18n';
 import { useMe } from '../useMe';
 import { ErrorLine, useActionError } from './ErrorLine';
 
-interface Member { userId: string; name: string; isAnonymous: boolean; role: string }
+/** `canReset`: whether the server would accept a password reset of this row from the current actor. */
+interface Member { userId: string; name: string; isAnonymous: boolean; role: string; canReset: boolean }
 export interface MembersResponse { members: Member[]; anonymousCount: number }
 
 export const membersKey = (slug: string) => ['admin', slug, 'members'];
@@ -118,7 +119,9 @@ export function MembersPanel({ slug }: { slug: string }) {
                   </>
                 ) : (
                   <>
-                    <Button variant="secondary" disabled={busy} onClick={() => setResetting(resetting === m.userId ? null : m.userId)}>{t('admin.setPassword')}</Button>
+                    {m.canReset ? (
+                      <Button variant="secondary" disabled={busy} onClick={() => setResetting(resetting === m.userId ? null : m.userId)}>{t('admin.setPassword')}</Button>
+                    ) : null}
                     <Button variant="danger" disabled={busy} onClick={() => setConfirming(m.userId)}>{t('admin.delete')}</Button>
                   </>
                 )}

@@ -17,7 +17,7 @@ describe('MembersPanel', () => {
     const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
       if (url === '/api/me') return json({ user: { id: 'a', name: 'A', isSuperadmin: false, isAnonymous: false } });
       if (init?.method === 'DELETE') return new Response(null, { status: 204 });
-      return json({ members: [{ userId: 'u1', name: 'Ola', isAnonymous: false, role: 'member' }], anonymousCount: 0 });
+      return json({ members: [{ userId: 'u1', name: 'Ola', isAnonymous: false, role: 'member', canReset: true }], anonymousCount: 0 });
     });
     vi.stubGlobal('fetch', fetchMock);
     wrap(<MembersPanel slug="demo" />);
@@ -27,7 +27,7 @@ describe('MembersPanel', () => {
     await waitFor(() => expect(fetchMock.mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === 'DELETE')).toBe(true));
   });
   it('shows app admins each role as text, since only the superadmin changes roles', async () => {
-    const members = [{ userId: 'u1', name: 'Ola', isAnonymous: false, role: 'member' }, { userId: 'u2', name: 'Ewa', isAnonymous: false, role: 'admin' }];
+    const members = [{ userId: 'u1', name: 'Ola', isAnonymous: false, role: 'member', canReset: true }, { userId: 'u2', name: 'Ewa', isAnonymous: false, role: 'admin', canReset: true }];
     const stubAs = (isSuperadmin: boolean) => vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string) =>
       url === '/api/me' ? json({ user: { id: 'a', name: 'A', isSuperadmin, isAnonymous: false } }) : json({ members, anonymousCount: 0 })));
     stubAs(false);
@@ -42,7 +42,7 @@ describe('MembersPanel', () => {
     expect(await screen.findByLabelText('Rola: Ola')).toBeTruthy();
   });
   it('gives app admins reset and remove only on member rows, and the superadmin on every non-owner row', async () => {
-    const members = [{ userId: 'u1', name: 'Ola', isAnonymous: false, role: 'member' }, { userId: 'u2', name: 'Ewa', isAnonymous: false, role: 'admin' }];
+    const members = [{ userId: 'u1', name: 'Ola', isAnonymous: false, role: 'member', canReset: true }, { userId: 'u2', name: 'Ewa', isAnonymous: false, role: 'admin', canReset: true }];
     const stubAs = (isSuperadmin: boolean) => vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string) =>
       url === '/api/me' ? json({ user: { id: 'a', name: 'A', isSuperadmin, isAnonymous: false } }) : json({ members, anonymousCount: 0 })));
     const rowOf = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
@@ -57,6 +57,22 @@ describe('MembersPanel', () => {
     wrap(<MembersPanel slug="demo" />);
     await screen.findByLabelText('Rola: Ewa');
     expect(buttonsIn(rowOf('Ewa'))).toEqual(['Ustaw nowe hasło', 'Usuń']);
+  });
+});
+
+describe('MembersPanel reset visibility', () => {
+  it('hides the reset on a row the server marks as not resettable, and keeps remove there', async () => {
+    const members = [
+      { userId: 'u1', name: 'Ola', isAnonymous: false, role: 'member', canReset: false },
+      { userId: 'u3', name: 'Iza', isAnonymous: false, role: 'member', canReset: true },
+    ];
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string) =>
+      url === '/api/me' ? json({ user: { id: 'a', name: 'A', isSuperadmin: false, isAnonymous: false } }) : json({ members, anonymousCount: 0 })));
+    wrap(<MembersPanel slug="demo" />);
+    await screen.findByText('Iza');
+    const buttonsIn = (name: string) => [...(screen.getByText(name).closest('li') as HTMLElement).querySelectorAll('button')].map((b) => b.textContent);
+    expect(buttonsIn('Ola')).toEqual(['Usuń']);
+    expect(buttonsIn('Iza')).toEqual(['Ustaw nowe hasło', 'Usuń']);
   });
 });
 
@@ -178,7 +194,7 @@ describe('MembersPanel password reset', () => {
     const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
       if (url === '/api/me') return json({ user: { id: 'a', name: 'A', isSuperadmin: true, isAnonymous: false } });
       if (init?.method === 'PUT') return new Response(null, { status: 204 });
-      return json({ members: [{ userId: 'u1', name: 'Ola', isAnonymous: false, role: 'member' }, { userId: 'o', name: 'Owner', isAnonymous: false, role: 'owner' }], anonymousCount: 0 });
+      return json({ members: [{ userId: 'u1', name: 'Ola', isAnonymous: false, role: 'member', canReset: true }, { userId: 'o', name: 'Owner', isAnonymous: false, role: 'owner', canReset: false }], anonymousCount: 0 });
     });
     vi.stubGlobal('fetch', fetchMock);
     return fetchMock;

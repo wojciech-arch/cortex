@@ -24,6 +24,8 @@ export function errorText(t: CommonT, err: unknown): string {
     case 'unavailable': return t('errors.unavailable');
     case 'budget': return t('errors.budget');
     case 'owner': return t('errors.owner');
+    case 'admin-only': return t('errors.adminOnly');
+    case 'other-apps': return t('errors.otherApps');
     case 'already-member': return t('errors.alreadyMember');
     case 'email-taken': return t('errors.emailTaken');
     case 'not-member': case 'not-found': case 'unknown-app': case 'unknown-prompt': case 'unknown-version': return t('errors.notFoundItem');

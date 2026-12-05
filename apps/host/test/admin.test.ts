@@ -103,9 +103,9 @@ describe('admin API', () => {
     const chief = await signIn(app, 'chief@example.com', 'another long pass');
     const member = await chief.post('/api/admin/apps/good/accounts').send({ email: 'climber@example.com', name: 'Climber', password: 'another long pass', role: 'member' }).expect(201);
     const promote = await chief.patch(`/api/admin/apps/good/members/${member.body.userId}`).send({ role: 'admin' }).expect(403);
-    expect(promote.body).toMatchObject({ code: 'forbidden', message: expect.stringMatching(/superadmin/) });
+    expect(promote.body).toEqual({ code: 'admin-only', message: 'Only the superadmin can change or remove an app admin. Ask the superadmin.' });
     const demote = await chief.patch(`/api/admin/apps/good/members/${peer.body.userId}`).send({ role: 'member' }).expect(403);
-    expect(demote.body).toMatchObject({ code: 'forbidden', message: expect.stringMatching(/superadmin/) });
+    expect(demote.body).toEqual({ code: 'admin-only', message: 'Only the superadmin can change or remove an app admin. Ask the superadmin.' });
     const roleOf = (id: string) => main.db.prepare("SELECT m.role FROM member m JOIN organization o ON o.id = m.organizationId WHERE o.slug = 'good' AND m.userId = ?").pluck().get(id);
     expect(roleOf(member.body.userId)).toBe('member');
     expect(roleOf(peer.body.userId)).toBe('admin');
@@ -122,7 +122,7 @@ describe('admin API', () => {
     const isMember = (id: string) => main.db.prepare("SELECT count(*) FROM member m JOIN organization o ON o.id = m.organizationId WHERE o.slug = 'good' AND m.userId = ?").pluck().get(id) === 1;
     for (const id of [fellow.body.userId as string, ownerId]) {
       const denied = await warden.delete(`/api/admin/apps/good/members/${id}`).expect(403);
-      expect(denied.body).toEqual({ code: 'forbidden', message: 'Only the superadmin can remove an app admin. Ask the superadmin.' });
+      expect(denied.body).toEqual({ code: 'admin-only', message: 'Only the superadmin can change or remove an app admin. Ask the superadmin.' });
       expect(isMember(id)).toBe(true);
     }
     await warden.delete(`/api/admin/apps/good/members/${plain.body.userId}`).expect(204);
@@ -146,6 +146,21 @@ describe('admin API', () => {
     const ga = await signIn(app, 'goodadmin@example.com', 'another long pass');
     await ga.post('/api/admin/apps/other/accounts').send({ email: 'z@example.com', name: 'Z', password: 'another long pass', role: 'member' }).expect(403);
     await ga.post('/api/admin/apps/good/accounts').send({ email: 'shared@example.com', name: 'S', password: 'another long pass', role: 'admin' }).expect(403);
+  });
+  it('app admin cannot attach an existing account as admin: 403, and the membership stays as it was', async () => {
+    const s = await superadminAgent();
+    await s.post('/api/admin/apps/good/accounts').send({ email: 'gate@example.com', name: 'Gate', password: 'another long pass', role: 'admin' }).expect(201);
+    const elsewhere = await s.post('/api/admin/apps/other/accounts').send({ email: 'elsewhere@example.com', name: 'E', password: 'another long pass', role: 'member' }).expect(201);
+    const here = await s.post('/api/admin/apps/good/accounts').send({ email: 'here@example.com', name: 'H', password: 'another long pass', role: 'member' }).expect(201);
+    const gate = await signIn(app, 'gate@example.com', 'another long pass');
+    const roleIn = (slug: string, id: string) => main.db.prepare('SELECT m.role FROM member m JOIN organization o ON o.id = m.organizationId WHERE o.slug = ? AND m.userId = ?').pluck().get(slug, id) ?? null;
+    for (const email of ['elsewhere@example.com', 'here@example.com']) {
+      const denied = await gate.post('/api/admin/apps/good/accounts').send({ email, name: 'x', role: 'admin' }).expect(403);
+      expect(denied.body.code).toBe('forbidden');
+    }
+    expect(roleIn('good', elsewhere.body.userId)).toBeNull();
+    expect(roleIn('other', elsewhere.body.userId)).toBe('member');
+    expect(roleIn('good', here.body.userId)).toBe('member');
   });
   it('lists members with anonymous count and changes roles within meta.roles', async () => {
     const { agent } = await anonymousAgent();
@@ -196,7 +211,7 @@ describe('admin API edges', () => {
     await agent.get('/api/a/good/ping').expect(403);
     await s.delete(`/api/admin/apps/good/members/${id}`).expect(404);
     expect((await s.patch(`/api/admin/apps/good/members/${ownerId}`).send({ role: 'member' }).expect(403)).body.code).toBe('owner');
-    await s.delete(`/api/admin/apps/good/members/${ownerId}`).expect(403);
+    expect((await s.delete(`/api/admin/apps/good/members/${ownerId}`).expect(403)).body.code).toBe('owner');
   });
   it('account creation rejects an existing member with 409 and bad input with 400', async () => {
     const s = await superadminAgent();
@@ -330,7 +345,7 @@ describe('password reset route', () => {
     const ownerId = (await s.get('/api/me')).body.user.id as string;
     const leader = await signIn(app, 'leader@example.com', 'another long pass');
     await leader.put(`/api/admin/apps/good/members/${memberId}/password`).send({ password: NEW_PASSWORD }).expect(204);
-    await leader.put(`/api/admin/apps/good/members/${otherAdminId}/password`).send({ password: NEW_PASSWORD }).expect(403);
+    expect((await leader.put(`/api/admin/apps/good/members/${otherAdminId}/password`).send({ password: NEW_PASSWORD }).expect(403)).body).toEqual({ code: 'admin-only', message: 'Only the superadmin can change or remove an app admin. Ask the superadmin.' });
     await leader.put(`/api/admin/apps/good/members/${ownerId}/password`).send({ password: NEW_PASSWORD }).expect(403);
     await s.put(`/api/admin/apps/good/members/${ownerId}/password`).send({ password: NEW_PASSWORD }).expect(403);
     await s.put(`/api/admin/apps/good/members/${otherAdminId}/password`).send({ password: NEW_PASSWORD }).expect(204);
@@ -345,10 +360,30 @@ describe('password reset route', () => {
     const attachedBoth = await boss.post('/api/admin/apps/good/accounts').send({ email: 'both@example.com', name: 'x', role: 'member' }).expect(200);
     for (const id of [attached.body.userId, attachedBoth.body.userId]) {
       const res = await boss.put(`/api/admin/apps/good/members/${id}/password`).send({ password: NEW_PASSWORD }).expect(403);
-      expect(res.body).toEqual({ code: 'forbidden', message: 'This person also has access to other apps; ask the superadmin to reset the password.' });
+      expect(res.body).toEqual({ code: 'other-apps', message: 'This person also has access to other apps; ask the superadmin to reset the password.' });
     }
     expect([otherAdmin.body.userId, both.body.userId]).toEqual([attached.body.userId, attachedBoth.body.userId]);
     await s.put(`/api/admin/apps/good/members/${attached.body.userId}/password`).send({ password: NEW_PASSWORD }).expect(204);
+  });
+  it('marks on each member row whether the current actor may reset that password', async () => {
+    const h = await boot(healthyRegistry);
+    const s = await superadminOf(h);
+    const add = (slug: string, email: string, role: string) =>
+      s.post(`/api/admin/apps/${slug}/accounts`).send({ email, name: email, password: 'another long pass', role }).then((r) => r.body.userId as string);
+    const ownerId = (await s.get('/api/me')).body.user.id as string;
+    const adminId = await add('good', 'cr-admin@example.com', 'admin');
+    const memberId = await add('good', 'cr-member@example.com', 'member');
+    const sharedId = await add('other', 'cr-shared@example.com', 'member');
+    await s.post('/api/admin/apps/good/accounts').send({ email: 'cr-shared@example.com', role: 'member' }).expect(200);
+    const { agent: anon } = await anonymousOf(h);
+    const anonId = (await anon.get('/api/me')).body.user.id as string;
+    await s.patch(`/api/admin/apps/good/members/${anonId}`).send({ role: 'admin' }).expect(204);
+    const canReset = async (agent: typeof s) => Object.fromEntries(
+      ((await agent.get('/api/admin/apps/good/members').expect(200)).body.members as { userId: string; canReset: boolean }[]).map((m) => [m.userId, m.canReset]),
+    );
+    expect(await canReset(s)).toEqual({ [ownerId]: false, [adminId]: true, [memberId]: true, [sharedId]: true, [anonId]: false });
+    const admin = await signIn(h.app, 'cr-admin@example.com', 'another long pass');
+    expect(await canReset(admin)).toEqual({ [ownerId]: false, [adminId]: false, [memberId]: true, [sharedId]: false, [anonId]: false });
   });
   it('answers 400 for an anonymous user and for a short password, and 404 for a non-member', async () => {
     const { agent } = await anonymousAgent();
