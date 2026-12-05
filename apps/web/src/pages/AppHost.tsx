@@ -1,9 +1,12 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
-import { useLocation, useParams, useRoutes } from 'react-router-dom';
+import { Link, useLocation, useParams, useRoutes } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
 import { isLocale } from '@cortex/platform-core';
 import { addAppNamespace, useCommonT } from '@cortex/platform-i18n';
 import { Button, ErrorBoundary, Page, type AppWeb } from '@cortex/platform-ui';
+import { useMe } from '../useMe';
+import { fetchCatalogue, isAppAdmin } from './Catalogue';
 
 type Loader = () => Promise<{ default: AppWeb }>;
 
@@ -17,6 +20,9 @@ export function AppHost({ apps }: { apps: Readonly<Record<string, Loader>> }) {
   const { i18n } = useTranslation();
   const { pathname } = useLocation();
   const [attempt, setAttempt] = useState(0);
+  const signedIn = Boolean(useMe().data);
+  const catalogue = useQuery({ queryKey: ['catalogue'], queryFn: fetchCatalogue, enabled: signedIn });
+  const showAdmin = isAppAdmin(catalogue.data?.apps.find((a) => a.slug === slug)?.role);
   const loader = apps[slug];
   // Language switches are handled by setLocale, which reloads registered namespaces; the lazy must not depend on the language or the app would remount.
   const Lazy = useMemo(() => (loader ? lazy(async () => {
@@ -27,6 +33,12 @@ export function AppHost({ apps }: { apps: Readonly<Record<string, Loader>> }) {
 
   if (!Lazy) return <Page><p>{t('errors.notFound', { slug })}</p></Page>;
   return (
+    <>
+      {showAdmin && (
+        <div className="flex justify-end px-1 pt-1">
+          <Link to={`/${slug}/admin`} className="inline-flex min-h-11 min-w-11 items-center justify-center px-3 text-sm text-stone-600 underline hover:text-stone-900 focus-visible:outline focus-visible:outline-2">{t('nav.admin')}</Link>
+        </div>
+      )}
     <ErrorBoundary
       resetKey={`${pathname}#${attempt}`}
       fallback={() => (
@@ -40,5 +52,6 @@ export function AppHost({ apps }: { apps: Readonly<Record<string, Loader>> }) {
         <Lazy />
       </Suspense>
     </ErrorBoundary>
+    </>
   );
 }

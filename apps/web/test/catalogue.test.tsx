@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initI18n } from '@cortex/platform-i18n';
-import { Catalogue } from '../src/pages/Catalogue';
+import { Catalogue, isAppAdmin } from '../src/pages/Catalogue';
 
 beforeAll(async () => { await initI18n('pl'); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -22,6 +22,21 @@ describe('Catalogue', () => {
     renderCatalogue();
     const link = await screen.findByRole('link', { name: /Aporia/ });
     expect(link.getAttribute('href')).toBe('/aporia');
+  });
+
+  it.each([['admin', true], ['owner', true], ['member', false]])('shows the admin link for role %s: %s', async (role, shown) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      apps: [{ slug: 'aporia', name: { pl: 'Aporia', en: 'Aporia' }, description: { pl: 'Talia', en: 'Deck' }, icon: '/aporia/icon.svg', access: 'link-phrase', role }],
+    }), { status: 200 })));
+    renderCatalogue();
+    await screen.findByRole('link', { name: /Aporia/ });
+    const admin = screen.queryByRole('link', { name: 'Administracja' });
+    expect(Boolean(admin)).toBe(shown);
+    if (admin) expect(admin.getAttribute('href')).toBe('/aporia/admin');
+  });
+
+  it('isAppAdmin accepts only owner and admin', () => {
+    expect([isAppAdmin('owner'), isAppAdmin('admin'), isAppAdmin('member'), isAppAdmin(null), isAppAdmin(undefined)]).toEqual([true, true, false, false, false]);
   });
 
   it('shows localized text, never the server message, when loading fails', async () => {

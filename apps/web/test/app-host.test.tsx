@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi, beforeAll } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi, beforeAll } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initI18n } from '@cortex/platform-i18n';
 import type { AppWeb } from '@cortex/platform-ui';
 import { AppHost } from '../src/pages/AppHost';
 
 beforeAll(async () => { await initI18n('pl'); });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function Boom(): JSX.Element { throw new Error('kaput'); }
 function Counter() {
@@ -26,16 +27,37 @@ const appWeb: AppWeb = {
 };
 
 const future = { v7_startTransition: true, v7_relativeSplatPath: true } as const;
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+const stubApi = (role: string | null) => vi.stubGlobal('fetch', vi.fn(async (url: string) => (
+  url === '/api/me' ? json({ user: { id: 'u1', name: 'U', isSuperadmin: false, isAnonymous: false } })
+    : json({ apps: role ? [{ slug: 'demo', name: { pl: 'D', en: 'D' }, description: { pl: '', en: '' }, icon: '', access: 'open', role }] : [] })
+)));
 const renderAt = (path: string) => render(
-  <MemoryRouter initialEntries={[path]} future={future}>
-    <Routes>
-      <Route path="/:slug/*" element={<AppHost apps={{ demo: async () => ({ default: appWeb }) }} />} />
-    </Routes>
-    <Link to="/demo/other">leave</Link>
-  </MemoryRouter>,
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter initialEntries={[path]} future={future}>
+      <Routes>
+        <Route path="/:slug/*" element={<AppHost apps={{ demo: async () => ({ default: appWeb }) }} />} />
+      </Routes>
+      <Link to="/demo/other">leave</Link>
+    </MemoryRouter>
+  </QueryClientProvider>,
 );
 
 describe('AppHost', () => {
+  beforeEach(() => stubApi(null));
+  it('links admins to the app admin', async () => {
+    stubApi('admin');
+    renderAt('/demo');
+    const link = await screen.findByRole('link', { name: 'Administracja' });
+    expect(link.getAttribute('href')).toBe('/demo/admin');
+  });
+  it('hides the admin link from members', async () => {
+    stubApi('member');
+    renderAt('/demo');
+    await screen.findByText('home');
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(1));
+    expect(screen.queryByRole('link', { name: 'Administracja' })).toBeNull();
+  });
   it('lazy-loads the app and renders its route', async () => {
     renderAt('/demo');
     expect(await screen.findByText('home')).toBeTruthy();
