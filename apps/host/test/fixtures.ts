@@ -35,7 +35,7 @@ const goodModule = (slug: string, access: Access, onUserDeleted?: (userId: strin
       router,
       migrations: [{ id: '0001', description: 'note', up: (db) => db.exec('CREATE TABLE note (id INTEGER PRIMARY KEY)') }],
       prompts: { persona: 'P1' },
-      scenarios: [{ id: 's1', title: 'hello', task: 'echo', locale: 'pl', system: 'say hi', messages: [{ role: 'user', content: 'hi' }] }],
+      scenarios: [{ id: 's1', title: 'hello', task: 'echo', locale: 'pl', preamble: 'APP-SAFEGUARDS', system: 'say hi', messages: [{ role: 'user', content: 'hi' }] }],
       onUserDeleted: onUserDeleted ?? ((userId) => { deleted.push(`${slug}:${userId}`); }),
     };
   },

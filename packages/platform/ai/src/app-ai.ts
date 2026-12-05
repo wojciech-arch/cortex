@@ -12,6 +12,10 @@ export interface AiRunInput {
   locale: Locale;
   system: string;
   messages: AiMessage[];
+  /** App safeguards placed right after the platform safety rules and above the admin-editable persona. */
+  preamble?: string;
+  /** Text for the crisis check. Left out: the last user message. null: nothing new to classify, so no safety call. */
+  safetyText?: string | null;
   promptKey?: string;
   promptOverride?: string;
   maxOutputTokens?: number;
@@ -147,21 +151,24 @@ export function createAppAi(deps: AppAiDeps): AppAi {
         throw new AiError('unavailable', "AI task needs at least one user message; pass the user's text in messages.");
       }
       const deadline = clock() + TURN_DEADLINE_MS;
-      const safetyChoice = resolveModel(db, meta.slug, '_safety', 'trivial', env);
-      const { res: safetyRes, usage: safetyUsage } = await call('_safety', input.userId, safetyChoice, SAFETY_CHECK_SYSTEM, [{ role: 'user', content: `<message>${lastUser.content}</message>` }], SAFETY_MAX_OUTPUT_TOKENS, SAFETY_TIMEOUT_MS);
-      const verdict = parseSafetyVerdict(safetyRes.text);
-      if (verdict === null) {
-        recordUsage(db, { ...safetyUsage, outcome: 'error' });
-        throw new AiError('unavailable', 'Safety check gave an unexpected answer. Try again; if it repeats, switch the _safety model in Admin → AI.');
-      }
-      recordUsage(db, { ...safetyUsage, outcome: verdict === 'crisis' ? 'crisis' : 'ok' });
-      if (verdict === 'crisis') {
-        log.warn('crisis signal', { app: meta.slug, task });
-        return { kind: 'crisis' };
+      const safetyText = input.safetyText === undefined ? lastUser.content : input.safetyText;
+      if (safetyText !== null) {
+        const safetyChoice = resolveModel(db, meta.slug, '_safety', 'trivial', env);
+        const { res: safetyRes, usage: safetyUsage } = await call('_safety', input.userId, safetyChoice, SAFETY_CHECK_SYSTEM, [{ role: 'user', content: `<message>${safetyText}</message>` }], SAFETY_MAX_OUTPUT_TOKENS, SAFETY_TIMEOUT_MS);
+        const verdict = parseSafetyVerdict(safetyRes.text);
+        if (verdict === null) {
+          recordUsage(db, { ...safetyUsage, outcome: 'error' });
+          throw new AiError('unavailable', 'Safety check gave an unexpected answer. Try again; if it repeats, switch the _safety model in Admin → AI.');
+        }
+        recordUsage(db, { ...safetyUsage, outcome: verdict === 'crisis' ? 'crisis' : 'ok' });
+        if (verdict === 'crisis') {
+          log.warn('crisis signal', { app: meta.slug, task });
+          return { kind: 'crisis' };
+        }
       }
 
       const persona = input.promptOverride ?? (input.promptKey ? getActivePrompt(db, meta.slug, input.promptKey) : null);
-      const system = [SAFETY_RULES, persona, input.system, `Always reply in ${LANGUAGE_NAME[input.locale]}.`]
+      const system = [SAFETY_RULES, input.preamble, persona, input.system, `Always reply in ${LANGUAGE_NAME[input.locale]}.`]
         .filter((p): p is string => typeof p === 'string' && p.length > 0)
         .join('\n\n---\n\n');
       const choice = resolveModel(db, meta.slug, task, spec.tier, env);

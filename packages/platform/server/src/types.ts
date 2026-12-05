@@ -4,7 +4,8 @@ import type { Db, Migration } from '@cortex/platform-db';
 import type { AiMessage, AppAi } from '@cortex/platform-ai';
 
 export interface CortexUser { id: string; name: string; isSuperadmin: boolean; isAnonymous: boolean; appRole: string | null }
-export interface AiScenario { id: string; title: string; task: string; locale: Locale; system: string; messages: AiMessage[] }
+/** `preamble` is passed to `ai.run` like a real turn's, so a test run sees the same system-text order. */
+export interface AiScenario { id: string; title: string; task: string; locale: Locale; preamble?: string; system: string; messages: AiMessage[] }
 export interface AppServerContext {
   meta: AppMeta;
   db: Db;

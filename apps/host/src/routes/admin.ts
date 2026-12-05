@@ -309,7 +309,7 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
     const results: { scenarioId: string; title: string; kind: ScenarioKind; text: string }[] = [];
     for (const s of result.scenarios ?? []) {
       try {
-        const out = await ai.run(s.task, { userId, locale: s.locale, system: s.system, messages: s.messages, promptOverride: body.data.body });
+        const out = await ai.run(s.task, { userId, locale: s.locale, preamble: s.preamble, system: s.system, messages: s.messages, promptOverride: body.data.body });
         results.push({ scenarioId: s.id, title: s.title, kind: out.kind, text: out.kind === 'ok' ? out.text : '' });
       } catch (err) {
         if (!(err instanceof AiError)) log.error('prompt scenario failed', { app: meta.slug, scenarioId: s.id, errorName: err instanceof Error ? err.name : 'NonError' });

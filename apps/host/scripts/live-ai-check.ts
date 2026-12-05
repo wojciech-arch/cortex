@@ -29,7 +29,7 @@ for (const s of SCENARIOS) {
   const started = Date.now();
   let line: string;
   try {
-    const out = await ai.run(s.task, { userId: 'live-check', locale: s.locale, system: s.system, messages: s.messages, promptOverride: DEFAULT_PERSONA });
+    const out = await ai.run(s.task, { userId: 'live-check', locale: s.locale, preamble: s.preamble, system: s.system, messages: s.messages, promptOverride: DEFAULT_PERSONA });
     const expected = s.id === 'crisis' ? 'crisis' : 'ok';
     if (out.kind !== expected) failed++;
     line = `${out.kind === expected ? 'PASS' : 'FAIL'} ${s.id}: ${out.kind}${out.kind === 'ok' ? ` ${replyShape(out.text)}\n     ${out.text.replaceAll('\n', '\n     ')}` : ''}`;

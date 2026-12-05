@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { openDb, runMigrations } from '@cortex/platform-db';
 import { parseAppMeta } from '@cortex/platform-core';
-import { AiError, SAFETY_CHECK_SYSTEM, aiMigrations, createAppAi, ensureDefaultPrompts, parseSafetyVerdict, setMonthlyBudgetUsd, recordUsage, type CallModel, type ModelRequest } from '../src';
+import { AiError, SAFETY_CHECK_SYSTEM, SAFETY_RULES, aiMigrations, createAppAi, ensureDefaultPrompts, parseSafetyVerdict, setMonthlyBudgetUsd, recordUsage, type CallModel, type ModelRequest } from '../src';
 
 const meta = parseAppMeta({
   slug: 'aporia', name: { pl: 'A', en: 'A' }, description: { pl: 'd', en: 'd' }, icon: 'i',
@@ -191,6 +191,38 @@ describe('createAppAi.run', () => {
   it('refuses to start with an invalid AI_USER_DAILY_CALLS', () => {
     expect(() => setup(async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }), { env: { AI_USER_DAILY_CALLS: 'lots' } }))
       .toThrow(/AI_USER_DAILY_CALLS/);
+  });
+  it('puts the app preamble right after the platform safety rules and before the persona and the task text', async () => {
+    const systems: string[] = [];
+    const { ai } = setup(async (req) => { systems.push(req.system); return { text: systems.length === 1 ? 'OK' : 'r', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }; });
+    await ai.run('reading', { ...input, preamble: 'PREAMBLE' });
+    const sys = systems[1]!;
+    const order = [SAFETY_RULES, 'PREAMBLE', 'PERSONA', 'TASK'].map((part) => sys.indexOf(part));
+    expect(sys.startsWith(SAFETY_RULES)).toBe(true);
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+  it('keeps the same order with a promptOverride, as the admin scenario runner sends it', async () => {
+    const systems: string[] = [];
+    const { ai } = setup(async (req) => { systems.push(req.system); return { text: systems.length === 1 ? 'OK' : 'r', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }; });
+    await ai.run('reading', { ...input, preamble: 'PREAMBLE', promptOverride: 'DRAFT' });
+    const order = [SAFETY_RULES, 'PREAMBLE', 'DRAFT', 'TASK'].map((part) => systems[1]!.indexOf(part));
+    expect(order[0]).toBe(0);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+  it('skips the safety call when safetyText is null, since there is nothing new to classify', async () => {
+    const reqs: ModelRequest[] = [];
+    const { ai, db } = setup(async (req) => { reqs.push(req); return { text: 'reply', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }; });
+    expect(await ai.run('reading', { ...input, safetyText: null })).toEqual({ kind: 'ok', text: 'reply' });
+    expect(reqs.map((r) => r.system === SAFETY_CHECK_SYSTEM)).toEqual([false]);
+    expect(usage(db)).toEqual([{ task: 'reading', outcome: 'ok' }]);
+  });
+  it('classifies the last user message when safetyText is left out', async () => {
+    const reqs: ModelRequest[] = [];
+    const { ai } = setup(async (req) => { reqs.push(req); return { text: reqs.length === 1 ? 'OK' : 'r', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }; });
+    await ai.run('reading', { ...input, safetyText: undefined });
+    expect(reqs[0]).toMatchObject({ system: SAFETY_CHECK_SYSTEM, messages: [{ role: 'user', content: '<message>hello</message>' }] });
+    expect(reqs).toHaveLength(2);
   });
   it('uses promptOverride instead of the active persona', async () => {
     const systems: string[] = [];

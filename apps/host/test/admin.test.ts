@@ -5,7 +5,7 @@ import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openDb, runMigrations, type Db } from '@cortex/platform-db';
-import { aiMigrations, type CallModel } from '@cortex/platform-ai';
+import { SAFETY_RULES, aiMigrations, type CallModel } from '@cortex/platform-ai';
 import { createAuth, createShareLink, createSuperadmin, migratePlatformAuth } from '@cortex/platform-auth';
 import type { RegistryEntry } from '@cortex/platform-server';
 import { createHost } from '../src/create-host';
@@ -233,6 +233,19 @@ describe('admin API edges', () => {
     await s.post('/api/admin/apps/good/prompts/nope').send({ body: 'x' }).expect(404);
     await s.post('/api/admin/apps/good/prompts/nope/test').send({ body: 'x' }).expect(404);
     await s.post('/api/admin/apps/good/prompts/persona/activate').send({ version: 99 }).expect(404);
+  });
+});
+
+describe('prompt scenario runner', () => {
+  it('sends the scenario preamble between the platform safety rules and the draft persona, as a real turn does', async () => {
+    const systems: string[] = [];
+    const h = await boot(healthyRegistry, async (req) => { systems.push(req.system); return { text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }; });
+    const s = await superadminOf(h);
+    await s.post('/api/admin/apps/good/prompts/persona/test').send({ body: 'DRAFT-PERSONA' }).expect(200);
+    const task = systems.find((sys) => sys.includes('say hi')) ?? '';
+    const order = [SAFETY_RULES, 'APP-SAFEGUARDS', 'DRAFT-PERSONA', 'say hi'].map((part) => task.indexOf(part));
+    expect(order[0]).toBe(0);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 });
 
