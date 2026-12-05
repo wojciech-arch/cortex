@@ -6,18 +6,20 @@ export const aporiaPl = {
     sessionsLeft_few: 'Dziś możesz rozpocząć jeszcze {{count}} sesje', sessionsLeft_many: 'Dziś możesz rozpocząć jeszcze {{count}} sesji',
     sessionsLeft_other: 'Dziś możesz rozpocząć jeszcze {{count}} sesji', noSessionsLeft: 'Na dziś wystarczy. Wróć jutro albo przeczytaj dziennik.',
     deckNotReady: 'Talia nie jest jeszcze gotowa w tym języku.',
+    needInvitation: 'Aby korzystać z APORII, potrzebujesz linku z zaproszeniem. Otwórz go, a wrócisz tutaj.',
+    loading: 'Wczytywanie…', retry: 'Spróbuj ponownie',
   },
   checkin: { title: 'Co się wydarzyło?', move: 'Ruch, który przyjąłeś(-aś)', note: 'Krótka notatka', save: 'Zapisz', dismiss: 'Pomiń' },
   start: {
     situationLabel: 'Sytuacja, decyzja, relacja, myśl, która powraca…', situationHint: 'Od 20 do 2000 znaków.',
-    spread: 'Wybierz rozkład', draw: 'Wylosuj karty', notEnough: 'W talii jest za mało kart na ten rozkład.',
+    counter: '{{count}} / 2000', spread: 'Wybierz rozkład', draw: 'Wylosuj karty', notEnough: 'W talii jest za mało kart na ten rozkład.',
   },
   card: { reveal: 'Odkryj kartę', potential: 'Potencjał', shadow: 'Cień', question: 'Pytanie konfrontacyjne', move: 'Ruch', position: 'Pozycja {{n}}' },
   dialog: {
     you: 'Ty', guide: 'Aporia', placeholder: 'Twoja odpowiedź…', send: 'Wyślij', thinking: 'Aporia zastanawia się…',
     turnsLeft: 'Pozostałe pytania przewodnika: {{n}} z {{total}}', capReached: 'Ta karta wyczerpała pytania. Zapisz swój wgląd.',
     insightLabel: 'Twój wgląd (jedno zdanie, Twoimi słowami)', acceptMove: 'Przyjmuję ruch jako eksperyment',
-    next: 'Następna karta', finish: 'Zakończ sesję', endedCrisis: 'Sesja została zakończona.',
+    retryOpen: 'Spróbuj ponownie rozpocząć rozmowę', next: 'Następna karta', finish: 'Zakończ sesję', endedCrisis: 'Sesja została zakończona.',
   },
   journal: {
     title: 'Dziennik', empty: 'Dziennik jest pusty.', export: 'Pobierz dziennik (JSON)', deleteSession: 'Usuń tę sesję',

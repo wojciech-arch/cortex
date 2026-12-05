@@ -8,18 +8,20 @@ export const aporiaEn: AporiaResources = {
     sessionsLeft_few: 'You can start {{count}} more sessions today', sessionsLeft_many: 'You can start {{count}} more sessions today',
     sessionsLeft_other: 'You can start {{count}} more sessions today', noSessionsLeft: "That's enough for today. Come back tomorrow, or reread your journal.",
     deckNotReady: 'The deck is not ready in this language yet.',
+    needInvitation: 'You need an invitation link to use APORIA. Open it and you will land back here.',
+    loading: 'Loading…', retry: 'Try again',
   },
   checkin: { title: 'What happened?', move: 'The move you accepted', note: 'Short note', save: 'Save', dismiss: 'Skip' },
   start: {
     situationLabel: 'A situation, a decision, a relationship, a thought that keeps coming back…', situationHint: '20 to 2000 characters.',
-    spread: 'Choose a spread', draw: 'Draw the cards', notEnough: 'The deck has too few cards for this spread.',
+    counter: '{{count}} / 2000', spread: 'Choose a spread', draw: 'Draw the cards', notEnough: 'The deck has too few cards for this spread.',
   },
   card: { reveal: 'Reveal the card', potential: 'Potential', shadow: 'Shadow', question: 'Confronting question', move: 'Move', position: 'Position {{n}}' },
   dialog: {
     you: 'You', guide: 'Aporia', placeholder: 'Your answer…', send: 'Send', thinking: 'Aporia is thinking…',
     turnsLeft: 'Guide questions left: {{n}} of {{total}}', capReached: 'This card has used all its questions. Write your insight.',
     insightLabel: 'Your insight (one sentence, in your own words)', acceptMove: 'I accept the move as an experiment',
-    next: 'Next card', finish: 'End session', endedCrisis: 'The session has ended.',
+    retryOpen: 'Try starting the conversation again', next: 'Next card', finish: 'End session', endedCrisis: 'The session has ended.',
   },
   journal: {
     title: 'Journal', empty: 'The journal is empty.', export: 'Download journal (JSON)', deleteSession: 'Delete this session',
