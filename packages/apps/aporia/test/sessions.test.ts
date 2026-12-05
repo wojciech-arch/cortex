@@ -12,6 +12,11 @@ const later = (h: number) => new Date(T0.getTime() + h * 3600_000);
 const situation = 'Od miesięcy analizuję, czy zmienić pracę, i nie podejmuję decyzji.';
 const start = (db: ReturnType<typeof freshDb>, userId = 'u1', at = T0) =>
   createSession(db, { userId, locale: 'pl', situation, spreadSlug: 'pojedynczy-wglad' }, at);
+const startRevealed = (db: ReturnType<typeof freshDb>, userId = 'u1') => {
+  const s = start(db, userId);
+  revealCard(db, userId, s.id, 0, T0);
+  return s;
+};
 
 describe('createSession', () => {
   it('draws the spread and stores the situation', () => {
@@ -70,7 +75,7 @@ describe('ownership', () => {
 describe('journal and check-ins', () => {
   it('accepting a move schedules a check-in after the configured days', () => {
     const db = freshDb();
-    const { id } = start(db);
+    const { id } = startRevealed(db);
     updateCard(db, 'u1', id, 0, { insight: 'Szukam pewności, której nie będzie.', moveAccepted: true }, T0);
     closeSession(db, 'u1', id, T0);
     expect(dueCheckins(db, 'u1', later(71), 'pl')).toEqual([]);
@@ -83,7 +88,7 @@ describe('journal and check-ins', () => {
   });
   it('dismissing a check-in stores no note but clears it', () => {
     const db = freshDb();
-    const { id } = start(db);
+    const { id } = startRevealed(db);
     updateCard(db, 'u1', id, 0, { moveAccepted: true }, T0);
     answerCheckin(db, 'u1', id, 0, null, later(100));
     expect(dueCheckins(db, 'u1', later(101), 'pl')).toEqual([]);
@@ -136,7 +141,7 @@ describe('export and delete', () => {
 describe('text limits', () => {
   it('rejects an over-long insight and check-in note with bad-request', () => {
     const db = freshDb();
-    const { id } = start(db);
+    const { id } = startRevealed(db);
     expect(() => updateCard(db, 'u1', id, 0, { insight: 'x'.repeat(301) }, T0)).toThrow(expect.objectContaining({ code: 'bad-request' }));
     updateCard(db, 'u1', id, 0, { moveAccepted: true }, T0);
     expect(() => answerCheckin(db, 'u1', id, 0, 'x'.repeat(2001), later(100))).toThrow(expect.objectContaining({ code: 'bad-request' }));
@@ -149,7 +154,7 @@ describe('text limits', () => {
   });
   it("hides another user's check-ins and rejects their answers", () => {
     const db = freshDb();
-    const { id } = start(db, 'u1');
+    const { id } = startRevealed(db, 'u1');
     updateCard(db, 'u1', id, 0, { moveAccepted: true }, T0);
     expect(dueCheckins(db, 'u2', later(100), 'pl')).toEqual([]);
     expect(() => answerCheckin(db, 'u2', id, 0, 'x', later(100))).toThrow(expect.objectContaining({ code: 'not-found' }));
@@ -192,14 +197,14 @@ describe('fix round', () => {
   });
   it('re-accepting a move does not postpone the check-in', () => {
     const db = freshDb();
-    const { id } = start(db);
+    const { id } = startRevealed(db);
     updateCard(db, 'u1', id, 0, { moveAccepted: true }, T0);
     updateCard(db, 'u1', id, 0, { moveAccepted: true }, later(48));
     expect(dueCheckins(db, 'u1', later(72), 'pl')).toHaveLength(1);
   });
   it('un-accepting clears the check-in so re-accepting re-arms a fresh one', () => {
     const db = freshDb();
-    const { id } = start(db);
+    const { id } = startRevealed(db);
     updateCard(db, 'u1', id, 0, { moveAccepted: true }, T0);
     answerCheckin(db, 'u1', id, 0, 'note', later(73));
     updateCard(db, 'u1', id, 0, { moveAccepted: false }, later(74));
@@ -210,7 +215,7 @@ describe('fix round', () => {
   });
   it('answering a check-in twice is rejected', () => {
     const db = freshDb();
-    const { id } = start(db);
+    const { id } = startRevealed(db);
     updateCard(db, 'u1', id, 0, { moveAccepted: true }, T0);
     answerCheckin(db, 'u1', id, 0, 'first', later(73));
     expect(() => answerCheckin(db, 'u1', id, 0, 'second', later(74))).toThrow(expect.objectContaining({ code: 'bad-position' }));
@@ -255,10 +260,26 @@ describe('reveal', () => {
   });
 });
 
+describe('updating a hidden card', () => {
+  it.each([
+    ['an insight', { insight: 'Za wcześnie.' }],
+    ['a rejection', { rejected: true }],
+    ['an accepted move', { moveAccepted: true }],
+  ])('refuses %s before the card is revealed and stores nothing', (_label, patch) => {
+    const db = freshDb();
+    const { id } = start(db);
+    expect(() => updateCard(db, 'u1', id, 0, patch, T0))
+      .toThrow(expect.objectContaining({ code: 'not-revealed', message: 'Odkryj kartę, zanim ją opiszesz.' }));
+    expect(getSessionDetail(db, 'u1', id).cards[0]).toMatchObject({ insight: null, rejected: false, moveAccepted: false, checkinDueAt: null });
+    revealCard(db, 'u1', id, 0, T0);
+    expect(() => updateCard(db, 'u1', id, 0, patch, T0)).not.toThrow();
+  });
+});
+
 describe('card rejection and moves', () => {
   it('rejected round-trips through updateCard and getSessionDetail', () => {
     const db = freshDb();
-    const { id } = start(db);
+    const { id } = startRevealed(db);
     updateCard(db, 'u1', id, 0, { rejected: true }, T0);
     expect(getSessionDetail(db, 'u1', id).cards[0]!.rejected).toBe(true);
     updateCard(db, 'u1', id, 0, { insight: 'Nadal coś w tym jest.' }, T0);
@@ -269,7 +290,7 @@ describe('card rejection and moves', () => {
   it('rejects accepting the move of a card that has none', () => {
     const db = fullDeckDb();
     db.prepare(`UPDATE card SET status = 'draft' WHERE id != 'axiom-czas'`).run();
-    const { id } = start(db);
+    const { id } = startRevealed(db);
     expect(() => updateCard(db, 'u1', id, 0, { moveAccepted: true }, T0))
       .toThrow(expect.objectContaining({ code: 'invalid', message: 'This card has no move to accept.' }));
     expect(getSessionDetail(db, 'u1', id).cards[0]).toMatchObject({ moveAccepted: false, checkinDueAt: null });

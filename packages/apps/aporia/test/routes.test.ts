@@ -218,10 +218,19 @@ describe('user routes', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it('PATCH on a hidden card answers 409 not-revealed', async () => {
+    const { app } = testApp(ok);
+    const u = (r: request.Test) => r.set('x-test-user', 'u1');
+    const { body: created } = await u(request(app).post('/sessions')).send(body).expect(201);
+    const res = await u(request(app).patch(`/sessions/${created.id}/cards/0`)).send({ insight: 'Za wcześnie.' }).expect(409);
+    expect(res.body).toEqual({ code: 'not-revealed', message: 'Odkryj kartę, zanim ją opiszesz.' });
+  });
+
   it('rejected round-trips through PATCH and GET', async () => {
     const { app } = testApp(ok);
     const u = (r: request.Test) => r.set('x-test-user', 'u1');
     const { body: created } = await u(request(app).post('/sessions')).send(body).expect(201);
+    await u(request(app).post(reveal(created.id))).expect(204);
     await u(request(app).patch(`/sessions/${created.id}/cards/0`)).send({ rejected: true }).expect(204);
     expect((await u(request(app).get(`/sessions/${created.id}`)).expect(200)).body.cards[0].rejected).toBe(true);
     await u(request(app).patch(`/sessions/${created.id}/cards/0`)).send({ rejected: false }).expect(204);
@@ -244,6 +253,7 @@ describe('user routes', () => {
     db.prepare(`UPDATE card SET status = 'draft' WHERE id != 'axiom-czas'`).run();
     const u = (r: request.Test) => r.set('x-test-user', 'u1');
     const { body: created } = await u(request(app).post('/sessions')).send(body).expect(201);
+    await u(request(app).post(reveal(created.id))).expect(204);
     const res = await u(request(app).patch(`/sessions/${created.id}/cards/0`)).send({ moveAccepted: true }).expect(400);
     expect(res.body).toEqual({ code: 'invalid', message: 'This card has no move to accept.' });
   });

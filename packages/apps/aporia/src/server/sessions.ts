@@ -113,10 +113,9 @@ export interface CardPatch { insight?: string | null; moveAccepted?: boolean; re
 
 export function updateCard(db: Db, userId: string, sessionId: string, positionIdx: number, patch: CardPatch, now: Date): void {
   const { locale } = assertOpenPosition(db, userId, sessionId, positionIdx);
-  if (patch.moveAccepted === true) {
-    const cardId = db.prepare('SELECT card_id FROM session_card WHERE session_id = ? AND position_idx = ?').pluck().get(sessionId, positionIdx) as string;
-    if (!getCardView(db, cardId, locale)?.move) throw new SessionError('invalid', 'This card has no move to accept.');
-  }
+  const card = db.prepare('SELECT card_id, revealed_at FROM session_card WHERE session_id = ? AND position_idx = ?').get(sessionId, positionIdx) as { card_id: string; revealed_at: string | null };
+  if (card.revealed_at === null) throw new SessionError('not-revealed', 'Odkryj kartę, zanim ją opiszesz.');
+  if (patch.moveAccepted === true && !getCardView(db, card.card_id, locale)?.move) throw new SessionError('invalid', 'This card has no move to accept.');
   if (patch.insight !== undefined) {
     const insight = patch.insight?.trim() || null;
     if (insight && insight.length > 300) throw new SessionError('bad-request', 'Keep the insight under 300 characters.');
