@@ -54,20 +54,39 @@ describe('createAppAi.run', () => {
     expect((err as AiError).message).toMatch(/Admin → AI/);
     expect(usage(db)).toEqual([{ task: '_safety', outcome: 'error' }]);
   });
-  it('logs only name, message and status code of a provider error, never its body', async () => {
+  it('never puts the provider message or body in logs or the AiError', async () => {
     log.error.mockClear();
     class FakeApiError extends Error {
       statusCode = 429;
+      isRetryable = true;
       requestBodyValues = { messages: [{ content: 'SECRET USER TEXT' }] };
       responseBody = 'echo SECRET USER TEXT';
     }
-    const { ai } = setup(async () => { throw new FakeApiError('rate limited'); });
-    await ai.run('reading', input).catch(() => undefined);
+    const { ai } = setup(async () => { throw new FakeApiError('Text: SECRET USER TEXT'); });
+    const err = await ai.run('reading', input).catch((e: unknown) => e);
     const logged = JSON.stringify(log.error.mock.calls);
     expect(logged).not.toContain('SECRET USER TEXT');
-    expect(logged).toContain('rate limited');
+    expect((err as AiError).message).not.toContain('SECRET USER TEXT');
     expect(logged).toContain('429');
-    expect(logged).toContain('Error');
+    expect(logged).toContain('isRetryable');
+    expect((err as AiError).message).toMatch(/rate limited/);
+  });
+  it('maps 401 to an API key hint', async () => {
+    const { ai } = setup(async () => { throw Object.assign(new Error('x'), { statusCode: 401 }); });
+    await expect(ai.run('reading', input)).rejects.toThrow(/API key in \.env/);
+  });
+  it('fails closed when there is no user text, without calling the model', async () => {
+    const callModel = vi.fn<CallModel>().mockResolvedValue({ text: 'OK', inputTokens: 1, outputTokens: 1 });
+    const { ai } = setup(callModel);
+    await expect(ai.run('reading', { ...input, messages: [] })).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(ai.run('reading', { ...input, messages: [{ role: 'user', content: '  \n' }] })).rejects.toMatchObject({ code: 'unavailable' });
+    expect(callModel).not.toHaveBeenCalled();
+  });
+  it('sends the classifier the user text wrapped in <message> tags', async () => {
+    const msgs: string[] = [];
+    const { ai } = setup(async (req) => { msgs.push(req.messages[0]!.content); return { text: 'OK', inputTokens: 1, outputTokens: 1 }; });
+    await ai.run('reading', input);
+    expect(msgs[0]).toBe('<message>hello</message>');
   });
   it('rejects undeclared tasks', async () => {
     const { ai } = setup(async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1 }));
@@ -85,5 +104,6 @@ describe('createAppAi.run', () => {
     await ai.run('reading', { ...input, promptOverride: 'DRAFT' });
     expect(systems[1]).toMatch(/DRAFT/);
     expect(systems[1]).not.toMatch(/PERSONA/);
+    expect(systems[1]).toMatch(/Never diagnose/);
   });
 });

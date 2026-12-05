@@ -42,16 +42,24 @@ export interface AppAiDeps {
 
 const LANGUAGE_NAME: Record<Locale, string> = { pl: 'Polish', en: 'English' };
 
-// Provider errors (e.g. AI SDK APICallError) carry requestBodyValues and responseBody,
-// which contain user text. Only these three fields may ever reach a log line.
-function safeErrorFields(err: unknown): { errorName: string; errorMessage: string; statusCode?: number } {
-  if (!(err instanceof Error)) return { errorName: 'NonError', errorMessage: 'Non-error value thrown by provider call' };
-  const status: unknown = (err as { statusCode?: unknown }).statusCode;
+// Provider error messages can echo user text (AI SDK JSONParseError and TypeValidationError embed
+// the response or value), so neither the message nor the raw error may reach a log line or an AiError.
+interface SafeErrorFields { errorName: string; statusCode?: number; isRetryable?: boolean }
+
+function safeErrorFields(err: unknown): SafeErrorFields {
+  if (!(err instanceof Error)) return { errorName: 'NonError' };
+  const { statusCode, isRetryable } = err as { statusCode?: unknown; isRetryable?: unknown };
   return {
     errorName: err.name,
-    errorMessage: err.message,
-    ...(typeof status === 'number' ? { statusCode: status } : {}),
+    ...(typeof statusCode === 'number' ? { statusCode } : {}),
+    ...(typeof isRetryable === 'boolean' ? { isRetryable } : {}),
   };
+}
+
+function remediationHint(statusCode: number | undefined): string {
+  if (statusCode === 401 || statusCode === 403) return 'check the API key in .env';
+  if (statusCode === 429) return 'rate limited; try again in a moment';
+  return 'try again; if it repeats, switch the model in Admin → AI';
 }
 
 export function createAppAi(deps: AppAiDeps): AppAi {
@@ -71,7 +79,7 @@ export function createAppAi(deps: AppAiDeps): AppAi {
       const fields = safeErrorFields(err);
       recordUsage(db, { ...base, inputTokens: 0, outputTokens: 0, costUsd: 0, durationMs: Date.now() - started, outcome: 'error' });
       log.error('ai call failed', { task, provider: choice.provider, model: choice.modelId, ...fields });
-      throw new AiError('unavailable', `AI provider ${choice.provider} (${choice.modelId}) failed: ${fields.errorMessage}. Check the API key in .env or switch the model in Admin → AI.`);
+      throw new AiError('unavailable', `AI provider ${choice.provider} (${choice.modelId}) failed (${fields.statusCode ?? fields.errorName}): ${remediationHint(fields.statusCode)}.`);
     }
   }
 
@@ -86,19 +94,20 @@ export function createAppAi(deps: AppAiDeps): AppAi {
       }
 
       const lastUser = [...input.messages].reverse().find((m) => m.role === 'user');
-      if (lastUser) {
-        const choice = resolveModel(db, meta.slug, '_safety', 'trivial', env);
-        const { res, usage } = await call('_safety', input.userId, choice, SAFETY_CHECK_SYSTEM, [{ role: 'user', content: lastUser.content }], 5);
-        const verdict = parseSafetyVerdict(res.text);
-        if (verdict === null) {
-          recordUsage(db, { ...usage, outcome: 'error' });
-          throw new AiError('unavailable', 'Safety check gave an unexpected answer. Try again; if it repeats, switch the _safety model in Admin → AI.');
-        }
-        recordUsage(db, { ...usage, outcome: verdict === 'crisis' ? 'crisis' : 'ok' });
-        if (verdict === 'crisis') {
-          log.warn('crisis signal', { app: meta.slug, task });
-          return { kind: 'crisis' };
-        }
+      if (!lastUser || lastUser.content.trim().length === 0) {
+        throw new AiError('unavailable', "AI task needs at least one user message; pass the user's text in messages.");
+      }
+      const safetyChoice = resolveModel(db, meta.slug, '_safety', 'trivial', env);
+      const { res: safetyRes, usage: safetyUsage } = await call('_safety', input.userId, safetyChoice, SAFETY_CHECK_SYSTEM, [{ role: 'user', content: `<message>${lastUser.content}</message>` }], 5);
+      const verdict = parseSafetyVerdict(safetyRes.text);
+      if (verdict === null) {
+        recordUsage(db, { ...safetyUsage, outcome: 'error' });
+        throw new AiError('unavailable', 'Safety check gave an unexpected answer. Try again; if it repeats, switch the _safety model in Admin → AI.');
+      }
+      recordUsage(db, { ...safetyUsage, outcome: verdict === 'crisis' ? 'crisis' : 'ok' });
+      if (verdict === 'crisis') {
+        log.warn('crisis signal', { app: meta.slug, task });
+        return { kind: 'crisis' };
       }
 
       const persona = input.promptOverride ?? (input.promptKey ? getActivePrompt(db, meta.slug, input.promptKey) : null);
