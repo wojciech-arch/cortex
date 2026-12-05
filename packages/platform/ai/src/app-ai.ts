@@ -1,0 +1,114 @@
+import type { AppMeta, Locale, Logger } from '@cortex/platform-core';
+import type { Db } from '@cortex/platform-db';
+import { estimateCostUsd } from './prices';
+import { getActivePrompt } from './prompts';
+import { resolveModel, type ModelChoice } from './provider';
+import { SAFETY_CHECK_SYSTEM, SAFETY_RULES, parseSafetyVerdict } from './safety';
+import type { AiMessage, CallModel, ModelResponse } from './types';
+import { getMonthlyBudgetUsd, monthSpendUsd, recordUsage, type UsageRow } from './usage';
+
+export interface AiRunInput {
+  userId: string;
+  locale: Locale;
+  system: string;
+  messages: AiMessage[];
+  promptKey?: string;
+  promptOverride?: string;
+  maxOutputTokens?: number;
+}
+
+export type AiRunResult = { kind: 'ok'; text: string } | { kind: 'crisis' };
+export type AiErrorCode = 'unknown-task' | 'budget' | 'unavailable';
+
+export class AiError extends Error {
+  constructor(readonly code: AiErrorCode, message: string) {
+    super(message);
+    this.name = 'AiError';
+  }
+}
+
+export interface AppAi {
+  run(task: string, input: AiRunInput): Promise<AiRunResult>;
+}
+
+export interface AppAiDeps {
+  platformDb: Db;
+  meta: AppMeta;
+  callModel: CallModel;
+  log: Logger;
+  now?: () => Date;
+  env?: Record<string, string | undefined>;
+}
+
+const LANGUAGE_NAME: Record<Locale, string> = { pl: 'Polish', en: 'English' };
+
+// Provider errors (e.g. AI SDK APICallError) carry requestBodyValues and responseBody,
+// which contain user text. Only these three fields may ever reach a log line.
+function safeErrorFields(err: unknown): { errorName: string; errorMessage: string; statusCode?: number } {
+  if (!(err instanceof Error)) return { errorName: 'NonError', errorMessage: 'Non-error value thrown by provider call' };
+  const status: unknown = (err as { statusCode?: unknown }).statusCode;
+  return {
+    errorName: err.name,
+    errorMessage: err.message,
+    ...(typeof status === 'number' ? { statusCode: status } : {}),
+  };
+}
+
+export function createAppAi(deps: AppAiDeps): AppAi {
+  const { platformDb: db, meta, callModel, log } = deps;
+  const now = deps.now ?? (() => new Date());
+  const env = deps.env ?? process.env;
+
+  async function call(task: string, userId: string, choice: ModelChoice, system: string, messages: AiMessage[], maxOutputTokens: number): Promise<{ res: ModelResponse; usage: UsageRow }> {
+    const started = Date.now();
+    const base = { app: meta.slug, userId, task, provider: choice.provider, model: choice.modelId, createdAt: now() };
+    try {
+      const res = await callModel({ provider: choice.provider, modelId: choice.modelId, system, messages, maxOutputTokens });
+      const usage: UsageRow = { ...base, inputTokens: res.inputTokens, outputTokens: res.outputTokens,
+        costUsd: estimateCostUsd(choice.modelId, res.inputTokens, res.outputTokens), durationMs: Date.now() - started, outcome: 'ok' };
+      return { res, usage };
+    } catch (err) {
+      const fields = safeErrorFields(err);
+      recordUsage(db, { ...base, inputTokens: 0, outputTokens: 0, costUsd: 0, durationMs: Date.now() - started, outcome: 'error' });
+      log.error('ai call failed', { task, provider: choice.provider, model: choice.modelId, ...fields });
+      throw new AiError('unavailable', `AI provider ${choice.provider} (${choice.modelId}) failed: ${fields.errorMessage}. Check the API key in .env or switch the model in Admin → AI.`);
+    }
+  }
+
+  return {
+    async run(task, input) {
+      const spec = meta.aiTasks[task];
+      if (!spec) throw new AiError('unknown-task', `Task "${task}" is not declared in ${meta.slug} meta.aiTasks. Add it to meta.ts.`);
+
+      const budget = getMonthlyBudgetUsd(db, meta.slug, env);
+      if (monthSpendUsd(db, meta.slug, now()) >= budget) {
+        throw new AiError('budget', `AI budget for ${meta.slug} reached ($${budget}/month). An app admin can raise it in Admin → AI.`);
+      }
+
+      const lastUser = [...input.messages].reverse().find((m) => m.role === 'user');
+      if (lastUser) {
+        const choice = resolveModel(db, meta.slug, '_safety', 'trivial', env);
+        const { res, usage } = await call('_safety', input.userId, choice, SAFETY_CHECK_SYSTEM, [{ role: 'user', content: lastUser.content }], 5);
+        const verdict = parseSafetyVerdict(res.text);
+        if (verdict === null) {
+          recordUsage(db, { ...usage, outcome: 'error' });
+          throw new AiError('unavailable', 'Safety check gave an unexpected answer. Try again; if it repeats, switch the _safety model in Admin → AI.');
+        }
+        recordUsage(db, { ...usage, outcome: verdict === 'crisis' ? 'crisis' : 'ok' });
+        if (verdict === 'crisis') {
+          log.warn('crisis signal', { app: meta.slug, task });
+          return { kind: 'crisis' };
+        }
+      }
+
+      const persona = input.promptOverride ?? (input.promptKey ? getActivePrompt(db, meta.slug, input.promptKey) : null);
+      const system = [SAFETY_RULES, persona, input.system, `Always reply in ${LANGUAGE_NAME[input.locale]}.`]
+        .filter((p): p is string => typeof p === 'string' && p.length > 0)
+        .join('\n\n---\n\n');
+      const choice = resolveModel(db, meta.slug, task, spec.tier, env);
+      const { res, usage } = await call(task, input.userId, choice, system, input.messages, input.maxOutputTokens ?? 600);
+      recordUsage(db, usage);
+      return { kind: 'ok', text: res.text };
+    },
+  };
+}
