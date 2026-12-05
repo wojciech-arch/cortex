@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { cpSync, readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderRegistries, type AppPkg } from './registry';
 
@@ -34,6 +34,10 @@ for (const app of candidates) {
 const { host, web } = renderRegistries(passed);
 writeFileSync(join(root, 'apps/host/src/registry.generated.ts'), host);
 writeFileSync(join(root, 'apps/web/src/registry.generated.ts'), web);
+for (const app of passed) {
+  const src = join(appsDir, app.slug, 'public');
+  if (existsSync(src)) cpSync(src, join(root, 'apps/web/public/apps', app.slug), { recursive: true });
+}
 
 if (!run(['--filter', '@cortex/host', 'build']) || !run(['--filter', '@cortex/web', 'build'])) {
   console.error('[build] Platform build failed. The deploy stops here; fix the error above.');

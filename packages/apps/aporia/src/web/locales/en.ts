@@ -1,0 +1,63 @@
+import type { AporiaResources } from './pl';
+
+export const aporiaEn: AporiaResources = {
+  home: {
+    tagline: "The cards don't know. Neither do you. That's where we begin.",
+    start: 'What are you bringing today?', continue: 'Back to your open session', journal: 'Journal',
+    haveJournal: 'I already have a journal', sessionsLeft_one: 'You can start {{count}} more session today',
+    sessionsLeft_few: 'You can start {{count}} more sessions today', sessionsLeft_many: 'You can start {{count}} more sessions today',
+    sessionsLeft_other: 'You can start {{count}} more sessions today', noSessionsLeft: "That's enough for today. Come back tomorrow, or reread your journal.",
+    deckNotReady: 'The deck is not ready in this language yet.',
+  },
+  checkin: { title: 'What happened?', move: 'The move you accepted', note: 'Short note', save: 'Save', dismiss: 'Skip' },
+  start: {
+    situationLabel: 'A situation, a decision, a relationship, a thought that keeps coming back…', situationHint: '20 to 2000 characters.',
+    spread: 'Choose a spread', draw: 'Draw the cards', notEnough: 'The deck has too few cards for this spread.',
+  },
+  card: { reveal: 'Reveal the card', potential: 'Potential', shadow: 'Shadow', question: 'Confronting question', move: 'Move', position: 'Position {{n}}' },
+  dialog: {
+    you: 'You', guide: 'Aporia', placeholder: 'Your answer…', send: 'Send', thinking: 'Aporia is thinking…',
+    turnsLeft: 'Guide questions left: {{n}} of {{total}}', capReached: 'This card has used all its questions. Write your insight.',
+    insightLabel: 'Your insight (one sentence, in your own words)', acceptMove: 'I accept the move as an experiment',
+    next: 'Next card', finish: 'End session', endedCrisis: 'The session has ended.',
+  },
+  journal: {
+    title: 'Journal', empty: 'The journal is empty.', export: 'Download journal (JSON)', deleteSession: 'Delete this session',
+    deleteAll: 'Delete the whole journal', deleteAllConfirm: 'Type your phrase to permanently delete the journal and the account.',
+    confirmDelete: 'Delete forever', statusOpen: 'open', statusClosed: 'closed', statusCrisis: 'stopped',
+  },
+  welcome: {
+    what: 'APORIA is a deck for analytical insight. It does not predict the future or diagnose anything — it asks questions.',
+    ai: 'What you write in a session is sent to an AI provider so the guide can reply. The journal is not sent to the AI.',
+    data: 'We do not collect your name or email.',
+  },
+  admin: {
+    cards: 'Cards', spreads: 'Spreads', settings: 'Settings', stats: 'Stats',
+    major: 'Major Arcana: {{published}} / {{target}} published', newCard: 'New card', id: 'Id', group: 'Group',
+    number: 'Number', status: 'Status', publish: 'Publish', unpublish: 'Unpublish', save: 'Save', name: 'Name', subtitle: 'Subtitle',
+    purpose: 'Purpose', label: 'Label', meaning: 'Meaning', sessionsPerDay: 'Sessions per person per day', turnsPerCard: 'AI questions per card',
+    checkinDays: 'Check-in after (days)', completion: 'Completed sessions', checkinsDue: 'Check-ins due', checkinsAnswered: 'Check-ins with a note',
+    groups: { major: 'Major Arcana', water: 'Water', air: 'Air', fire: 'Fire', earth: 'Earth' },
+  },
+  errors: {
+    generic: 'Something went wrong. Try again.',
+    network: 'No connection. Check your internet and try again.',
+    notFound: "We couldn't find that. Refresh the page.",
+    dailyLimit: "That's enough for today. Come back tomorrow.",
+    situationLength: 'Describe the situation in 20 to 2000 characters.',
+    badPosition: 'That position does not exist in this spread.',
+    badRequest: 'Check what you entered and try again.',
+    closed: 'This session has already ended.',
+    turnLimit: 'This card has used all its guide questions.',
+    busy: 'The guide is still replying. Wait a moment.',
+    notEnoughCards: 'The deck has too few cards for this spread.',
+    spreadUnavailable: 'This spread is unavailable.',
+    aiBudget: "The guide's limit for this month has been reached.",
+    aiUnavailable: 'The guide is unavailable right now. Try again in a moment.',
+    internal: 'Something went wrong on our side. Try again shortly.',
+    forbidden: "You don't have access to this.",
+    signedOut: 'Your session expired. Sign in again.',
+    invalid: 'Fill in every field correctly.',
+    precondition: 'Complete the required fields first.',
+  },
+};

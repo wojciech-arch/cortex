@@ -1,0 +1,25 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { initI18n, addAppNamespace } from '@cortex/platform-i18n';
+import { aporiaPl } from '../../src/web/locales/pl';
+import { aporiaEn } from '../../src/web/locales/en';
+import { RevealCard } from '../../src/web/components/RevealCard';
+
+const card = { id: 'architekt', group: 'major' as const, number: null, name: 'Architekt', subtitle: 'Konstrukcja', potential: 'P', shadow: 'S', question: 'Q?', move: 'M' };
+
+beforeAll(async () => {
+  await initI18n('pl');
+  await addAppNamespace('aporia', { pl: async () => aporiaPl, en: async () => aporiaEn }, 'pl');
+});
+
+describe('RevealCard', () => {
+  it('shows a reveal button, then the four labelled sections', () => {
+    let revealed = false;
+    const { rerender } = render(<RevealCard card={card} revealed={revealed} onReveal={() => { revealed = true; }} />);
+    expect(screen.queryByText('Q?')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Odkryj kartę/ }));
+    rerender(<RevealCard card={card} revealed={revealed} onReveal={() => {}} />);
+    for (const label of ['Potencjał', 'Cień', 'Pytanie konfrontacyjne', 'Ruch']) expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Architekt/ })).toBeTruthy();
+  });
+});
