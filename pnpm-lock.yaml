@@ -137,6 +137,76 @@ importers:
         specifier: ^2.1.9
         version: 2.1.9(@types/node@22.20.7)(jsdom@25.0.1)
 
+  packages/apps/aporia:
+    dependencies:
+      '@cortex/platform-ai':
+        specifier: workspace:*
+        version: link:../../platform/ai
+      '@cortex/platform-core':
+        specifier: workspace:*
+        version: link:../../platform/core
+      '@cortex/platform-db':
+        specifier: workspace:*
+        version: link:../../platform/db
+      '@cortex/platform-i18n':
+        specifier: workspace:*
+        version: link:../../platform/i18n
+      '@cortex/platform-server':
+        specifier: workspace:*
+        version: link:../../platform/server
+      '@cortex/platform-ui':
+        specifier: workspace:*
+        version: link:../../platform/ui
+      '@tanstack/react-query':
+        specifier: ^5.20.0
+        version: 5.108.4(@types/react@18.3.32)(react@18.3.1)
+      express:
+        specifier: ^5
+        version: 5.3.0
+      react:
+        specifier: ^18.3.0
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.3.0
+        version: 18.3.1(react@18.3.1)
+      react-i18next:
+        specifier: ^14.1.0
+        version: 14.1.3(i18next@23.16.8)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      react-router-dom:
+        specifier: ^6.22.0
+        version: 6.30.6(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      zod:
+        specifier: ^3.22.0
+        version: 3.25.76
+    devDependencies:
+      '@testing-library/react':
+        specifier: ^16.0.0
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@types/express':
+        specifier: ^5
+        version: 5.0.6
+      '@types/react':
+        specifier: ^18.3.0
+        version: 18.3.32
+      '@types/react-dom':
+        specifier: ^18.3.0
+        version: 18.3.7(@types/react@18.3.32)
+      '@types/supertest':
+        specifier: ^6.0.0
+        version: 6.0.3
+      jsdom:
+        specifier: ^25.0.0
+        version: 25.0.1
+      supertest:
+        specifier: ^7.0.0
+        version: 7.3.2
+      typescript:
+        specifier: ^5.4.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.9
+        version: 2.1.9(@types/node@26.6.11)(jsdom@25.0.1)
+
   packages/platform/ai:
     dependencies:
       '@ai-sdk/amazon-bedrock':
