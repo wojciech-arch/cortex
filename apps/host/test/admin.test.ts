@@ -96,6 +96,22 @@ describe('admin API', () => {
     expect(denied.body.message).toMatch(/superadmin/);
     expect(main.db.prepare("SELECT count(*) FROM user WHERE email = 'sneaky@example.com'").pluck().get()).toBe(0);
   });
+  it('app admin cannot promote a member to admin or change another admin\'s role; the superadmin can', async () => {
+    const s = await superadminAgent();
+    await s.post('/api/admin/apps/good/accounts').send({ email: 'chief@example.com', name: 'Chief', password: 'another long pass', role: 'admin' }).expect(201);
+    const peer = await s.post('/api/admin/apps/good/accounts').send({ email: 'peer@example.com', name: 'Peer', password: 'another long pass', role: 'admin' }).expect(201);
+    const chief = await signIn(app, 'chief@example.com', 'another long pass');
+    const member = await chief.post('/api/admin/apps/good/accounts').send({ email: 'climber@example.com', name: 'Climber', password: 'another long pass', role: 'member' }).expect(201);
+    const promote = await chief.patch(`/api/admin/apps/good/members/${member.body.userId}`).send({ role: 'admin' }).expect(403);
+    expect(promote.body).toMatchObject({ code: 'forbidden', message: expect.stringMatching(/superadmin/) });
+    const demote = await chief.patch(`/api/admin/apps/good/members/${peer.body.userId}`).send({ role: 'member' }).expect(403);
+    expect(demote.body).toMatchObject({ code: 'forbidden', message: expect.stringMatching(/superadmin/) });
+    const roleOf = (id: string) => main.db.prepare("SELECT m.role FROM member m JOIN organization o ON o.id = m.organizationId WHERE o.slug = 'good' AND m.userId = ?").pluck().get(id);
+    expect(roleOf(member.body.userId)).toBe('member');
+    expect(roleOf(peer.body.userId)).toBe('admin');
+    await s.patch(`/api/admin/apps/good/members/${member.body.userId}`).send({ role: 'admin' }).expect(204);
+    expect(roleOf(member.body.userId)).toBe('admin');
+  });
   it('attaches an existing email to a second app, keeping its password, and answers 409 when already a member', async () => {
     const s = await superadminAgent();
     await s.post('/api/admin/apps/good/accounts').send({ email: 'shared@example.com', name: 'Shared', password: 'another long pass', role: 'member' }).expect(201);

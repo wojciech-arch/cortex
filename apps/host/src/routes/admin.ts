@@ -130,6 +130,9 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
     const current = getAppRole(db, meta.slug, params.data.userId);
     if (current === null) return fail(res, 404, 'not-member', 'That user is not a member of this app. Reload the member list.');
     if (current === 'owner') return fail(res, 403, 'owner', 'The owner membership belongs to the superadmin and cannot be changed. Pick another member.');
+    if (!isSuperadmin(actor(res)) && (body.data.role !== 'member' || current !== 'member')) {
+      return fail(res, 403, 'forbidden', 'Only the superadmin grants or removes the admin role. Ask the superadmin to change it.');
+    }
     db.prepare('UPDATE member SET role = ? WHERE organizationId = ? AND userId = ?').run(body.data.role, organizationOf(meta.slug), params.data.userId);
     res.status(204).end();
   });

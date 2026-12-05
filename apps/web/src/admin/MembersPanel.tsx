@@ -104,7 +104,7 @@ export function MembersPanel({ slug }: { slug: string }) {
           <li key={m.userId} className="grid gap-2 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>{m.name}</span>
-              {m.role === 'owner' ? <span>owner</span> : (
+              {m.role === 'owner' || !isSuperadmin ? <span>{m.role}</span> : (
                 <select aria-label={`${t('admin.role')}: ${m.name}`} value={m.role} disabled={busy} onChange={(e) => setRole.mutate({ userId: m.userId, role: e.target.value })} className="min-h-11 rounded border p-1 text-base">
                   {[...new Set([...ASSIGNABLE_ROLES, m.role])].map((r) => <option key={r} value={r}>{r}</option>)}
                 </select>)}

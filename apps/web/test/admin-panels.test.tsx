@@ -26,6 +26,21 @@ describe('MembersPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Potwierdź usunięcie' }));
     await waitFor(() => expect(fetchMock.mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === 'DELETE')).toBe(true));
   });
+  it('shows app admins each role as text, since only the superadmin changes roles', async () => {
+    const members = [{ userId: 'u1', name: 'Ola', isAnonymous: false, role: 'member' }, { userId: 'u2', name: 'Ewa', isAnonymous: false, role: 'admin' }];
+    const stubAs = (isSuperadmin: boolean) => vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string) =>
+      url === '/api/me' ? json({ user: { id: 'a', name: 'A', isSuperadmin, isAnonymous: false } }) : json({ members, anonymousCount: 0 })));
+    stubAs(false);
+    wrap(<MembersPanel slug="demo" />);
+    await screen.findByText('Ewa');
+    expect(screen.queryByLabelText('Rola: Ola')).toBeNull();
+    expect(screen.queryByLabelText('Rola: Ewa')).toBeNull();
+    expect(screen.getByText('admin')).toBeTruthy();
+    cleanup();
+    stubAs(true);
+    wrap(<MembersPanel slug="demo" />);
+    expect(await screen.findByLabelText('Rola: Ola')).toBeTruthy();
+  });
 });
 
 describe('MembersPanel add-account form', () => {
