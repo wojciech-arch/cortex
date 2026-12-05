@@ -11,7 +11,7 @@ beforeEach(() => { vi.stubGlobal('localStorage', { getItem: () => null, setItem:
 afterEach(async () => { cleanup(); await setLocale('pl'); vi.unstubAllGlobals(); });
 
 function renderHeader(me: { isAnonymous: boolean } | null) {
-  const qc = new QueryClient();
+  const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   qc.setQueryData(['me'], me);
   render(
     <QueryClientProvider client={qc}>
@@ -36,7 +36,8 @@ describe('Header', () => {
     const qc = renderHeader({ isAnonymous: false });
     fireEvent.click(screen.getByRole('button', { name: 'Wyloguj' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/auth/sign-out', expect.objectContaining({ method: 'POST' })));
-    await waitFor(() => expect(qc.getQueryData(['me'])).toBeUndefined());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Wyloguj' })).toBeNull());
+    expect(qc.getQueryData(['me'])).toBeNull();
   });
 
   it('asks an anonymous user to keep the phrase before signing out', async () => {

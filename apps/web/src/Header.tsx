@@ -6,14 +6,14 @@ import { LOCALES, isLocale, type Locale } from '@cortex/platform-core';
 import { apiFetch, Button } from '@cortex/platform-ui';
 import { setLocale, useCommonT } from '@cortex/platform-i18n';
 import { errorText, isAbort } from './errorText';
-import type { Me } from './useMe';
+import { useMe } from './useMe';
 
 export function Header() {
   const t = useCommonT();
   const { i18n } = useTranslation();
   const nav = useNavigate();
   const qc = useQueryClient();
-  const me = qc.getQueryData<Me | null>(['me']);
+  const me = useMe().data;
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const current: Locale = isLocale(i18n.language) ? i18n.language : 'pl';
@@ -28,8 +28,9 @@ export function Header() {
     try {
       await apiFetch('/api/auth/sign-out', { method: 'POST', json: {} });
       setConfirming(false);
-      qc.clear();
-      nav('/');
+      qc.setQueryData(['me'], null);
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
+      nav('/', { replace: true });
     } catch (err) {
       if (!isAbort(err)) setError(errorText(t, err));
     }

@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initI18n } from '@cortex/platform-i18n';
@@ -39,6 +39,22 @@ function renderWelcome(entry = '/demo/welcome?t=tok12345', me: { isAnonymous: bo
 const phraseResponse = () => new Response(JSON.stringify({ phrase: 'alfa-beta-gamma-delta-omega', app: 'demo' }), { status: 200 });
 
 describe('Welcome', () => {
+  it('asks before unloading while the phrase is unconfirmed and stops after confirming', async () => {
+    const add = vi.spyOn(window, 'addEventListener');
+    const remove = vi.spyOn(window, 'removeEventListener');
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => phraseResponse()));
+    renderWelcome();
+    await screen.findByText('alfa · beta · gamma · delta · omega');
+    const guard = add.mock.calls.filter(([type]) => type === 'beforeunload').at(-1)?.[1] as EventListener;
+    expect(guard).toBeTypeOf('function');
+    const ev = new Event('beforeunload', { cancelable: true });
+    guard(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Wpisz ostatnie słowo/), { target: { value: 'omega' } });
+    fireEvent.click(screen.getByRole('button', { name: /Zapisałem/ }));
+    await waitFor(() => expect(remove.mock.calls.some(([type, fn]) => type === 'beforeunload' && fn === guard)).toBe(true));
+  });
+
   it('joins exactly once under StrictMode, strips the token from the URL, and keeps the phrase out of storage and console', async () => {
     const local = memoryStorage();
     const session = memoryStorage();

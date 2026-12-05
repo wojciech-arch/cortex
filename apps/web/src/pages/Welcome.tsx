@@ -19,6 +19,7 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
   const [joinedApp, setJoinedApp] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [Notice, setNotice] = useState<AppWeb['welcomeNotice']>();
+  const [confirmed, setConfirmed] = useState(false);
   const started = useRef(false);
   const noticeSlug = joinedApp ?? slug;
 
@@ -55,10 +56,18 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
       });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (!phrase || confirmed) return;
+    const guard = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', guard);
+    return () => window.removeEventListener('beforeunload', guard);
+  }, [phrase, confirmed]);
+
   async function confirm(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const typed = String(new FormData(e.currentTarget).get('last') ?? '').trim().normalize('NFC').toLowerCase();
     if (phrase && typed === phrase.normalize('NFC').split('-').at(-1)) {
+      setConfirmed(true);
       await qc.invalidateQueries({ queryKey: ['me'] });
       nav(`/${noticeSlug}`, { replace: true });
     } else {
