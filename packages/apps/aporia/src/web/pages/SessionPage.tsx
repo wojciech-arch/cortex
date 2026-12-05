@@ -28,7 +28,7 @@ function SessionView({ id }: { id: string }) {
 
   const open = useMutation({ mutationFn: (pos: number) => api.openCard(id, pos), onSuccess: refreshAfter, onSettled: refresh });
   const send = useMutation({ mutationFn: (v: { pos: number; text: string }) => api.sendMessage(id, v.pos, v.text), onSuccess: refreshAfter, onSettled: refresh });
-  const patch = useMutation({ mutationFn: (v: { pos: number; insight?: string | null; moveAccepted?: boolean }) => api.patchCard(id, v.pos, v), onSettled: refresh });
+  const patch = useMutation({ mutationFn: (v: { pos: number; insight?: string | null; moveAccepted?: boolean }) => api.patchCard(id, v.pos, { insight: v.insight, moveAccepted: v.moveAccepted }), onSettled: refresh });
   const close = useMutation({
     mutationFn: () => api.closeSession(id),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['aporia', 'home'] }); nav('/aporia/journal'); },

@@ -25,7 +25,7 @@ const detail = (over: Record<string, unknown> = {}, cardOver: Record<string, unk
 });
 const wrap = (path: string, route: string, element: JSX.Element) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes><Route path={route} element={element} /></Routes></MemoryRouter>
+    <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes><Route path={route} element={element} /><Route path="*" element={<p>elsewhere</p>} /></Routes></MemoryRouter>
   </QueryClientProvider>,
 );
 const mount = () => wrap('/s/s1', '/s/:id', <SessionPage />);
