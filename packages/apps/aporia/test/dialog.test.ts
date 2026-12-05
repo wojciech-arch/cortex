@@ -273,6 +273,14 @@ describe('dialogTurn', () => {
     await dialogTurn(db, ai, 'u1', id, 'situation', null, T0);
     expect(ai.run).toHaveBeenCalledWith('reading', expect.objectContaining({ promptKey: 'persona', userId: 'u1', locale: 'pl', maxOutputTokens: 4000 }));
   });
+  it('asks for Polish replies in a session started with the English UI, since the deck and persona are Polish only', async () => {
+    const db = freshDb();
+    const { id } = createSession(db, { userId: 'u1', locale: 'en', situation, spreadSlug: 'pojedynczy-wglad' }, T0);
+    revealAll(db, id);
+    const { ai } = fakeAi();
+    await dialogTurn(db, ai, 'u1', id, 'self', null, T0);
+    expect(ai.run).toHaveBeenCalledWith('reading', expect.objectContaining({ locale: 'pl' }));
+  });
   it('rejects a closed session with closed', async () => {
     const { db, id } = single();
     closeSession(db, 'u1', id, T0);

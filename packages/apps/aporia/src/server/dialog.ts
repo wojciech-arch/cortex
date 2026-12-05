@@ -1,7 +1,7 @@
 import type { Locale } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
 import type { AiMessage, AppAi } from '@cortex/platform-ai';
-import type { CardView } from './deck';
+import { CONTENT_LOCALE, type CardView } from './deck';
 import { closeSession, getSessionDetail, SessionError, type SessionDetail } from './sessions';
 import { SAFEGUARDS_BLOCK, loadRulesBlock } from './rules';
 import { getSettings } from './settings';
@@ -93,7 +93,8 @@ function dialogMessages(input: DialogContextInput): AiMessage[] {
 
 function toDialogInput(s: SessionDetail, mode: DialogMode, rulesBlock: string): DialogContextInput {
   return {
-    locale: s.locale,
+    // Replies follow the deck and persona, which are Polish only, not the UI language the session started in.
+    locale: CONTENT_LOCALE,
     situation: s.situation,
     spread: { name: s.spread.name, cardCount: s.spread.cardCount },
     cards: s.cards.map((c) => {
