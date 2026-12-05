@@ -17,6 +17,9 @@ importers:
 
   apps/host:
     dependencies:
+      '@cortex/app-aporia':
+        specifier: workspace:*
+        version: link:../../packages/apps/aporia
       '@cortex/platform-ai':
         specifier: workspace:*
         version: link:../../packages/platform/ai
@@ -72,6 +75,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@cortex/app-aporia':
+        specifier: workspace:*
+        version: link:../../packages/apps/aporia
       '@cortex/platform-core':
         specifier: workspace:*
         version: link:../../packages/platform/core

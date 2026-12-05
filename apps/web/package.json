@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@cortex/app-aporia": "workspace:*",
     "@cortex/platform-core": "workspace:*",
     "@cortex/platform-i18n": "workspace:*",
     "@cortex/platform-ui": "workspace:*",
