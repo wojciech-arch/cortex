@@ -7,8 +7,16 @@ import type { Paths } from './typed';
 
 const STORAGE_KEY = 'cortex.locale';
 
+function readStored(): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function getInitialLocale(): Locale {
-  const stored = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
+  const stored = readStored();
   if (isLocale(stored)) return stored;
   const nav = typeof navigator !== 'undefined' ? navigator.language.slice(0, 2) : '';
   return isLocale(nav) ? nav : DEFAULT_LOCALE;
@@ -27,7 +35,11 @@ export async function initI18n(locale: Locale): Promise<i18n> {
 }
 
 export async function setLocale(locale: Locale): Promise<void> {
-  if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, locale);
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, locale);
+  } catch {
+    // Blocked storage only loses persistence; the in-memory locale still changes.
+  }
   await i18next.changeLanguage(locale);
 }
 

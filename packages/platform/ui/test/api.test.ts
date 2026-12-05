@@ -36,3 +36,37 @@ describe('apiFetch', () => {
     await expect(apiFetch('/api/x')).rejects.toMatchObject({ status: 200, code: 'invalid-response' });
   });
 });
+
+describe('apiFetch hardening', () => {
+  it('rethrows aborts unchanged', async () => {
+    const abort = new DOMException('aborted', 'AbortError');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(abort));
+    await expect(apiFetch('/api/x', { signal: AbortSignal.abort() })).rejects.toBe(abort);
+  });
+  it('keeps the cause on network errors', async () => {
+    const cause = new TypeError('Failed to fetch');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(cause));
+    await expect(apiFetch('/api/x')).rejects.toMatchObject({ code: 'network', cause });
+  });
+  it('preserves Headers instances and tuple arrays', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await apiFetch('/api/x', { json: {}, headers: new Headers({ 'x-a': '1' }) });
+    await apiFetch('/api/x', { json: {}, headers: [['x-b', '2']] });
+    const h1 = new Headers(fetchMock.mock.calls[0]![1].headers);
+    const h2 = new Headers(fetchMock.mock.calls[1]![1].headers);
+    expect(h1.get('x-a')).toBe('1');
+    expect(h1.get('content-type')).toBe('application/json');
+    expect(h2.get('x-b')).toBe('2');
+  });
+  it('does not duplicate a caller Content-Type', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await apiFetch('/api/x', { json: {}, headers: { 'Content-Type': 'application/vnd.api+json' } });
+    expect(new Headers(fetchMock.mock.calls[0]![1].headers).get('content-type')).toBe('application/vnd.api+json');
+  });
+  it('keeps the code when message is not a string', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify({ code: 'forbidden', message: 42 }), { status: 403 })));
+    await expect(apiFetch('/api/x')).rejects.toMatchObject({ code: 'forbidden' });
+  });
+});
