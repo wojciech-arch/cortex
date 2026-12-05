@@ -62,6 +62,7 @@ export const aporiaEn: AporiaResources = {
     spreadUnavailable: 'This spread is unavailable.',
     aiBudget: "The guide's limit for this month has been reached.",
     aiUnavailable: 'The guide is unavailable right now. Try again in a moment.',
+    aiUserQuota: "You have used today's replies from the guide. Come back tomorrow — your journal will be here.",
     internal: 'Something went wrong on our side. Try again shortly.',
     forbidden: "You don't have access to this.",
     signedOut: 'Your session expired. Sign in again.',

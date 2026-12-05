@@ -17,6 +17,7 @@ export const KEY_BY_CODE: Record<string, ErrorKey> = {
   'spread-unavailable': 'errors.spreadUnavailable',
   'ai-budget': 'errors.aiBudget',
   'ai-unavailable': 'errors.aiUnavailable',
+  'ai-user-quota': 'errors.aiUserQuota',
   internal: 'errors.internal',
   forbidden: 'errors.forbidden',
   'signed-out': 'errors.signedOut',

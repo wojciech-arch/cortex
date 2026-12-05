@@ -168,6 +168,15 @@ describe('user routes', () => {
     expect(detail.body.status).toBe('crisis');
   });
 
+  it('maps the per-user daily AI cap to 429 ai-user-quota without the server message', async () => {
+    const quota: AppAi = { run: async () => { throw new AiError('user-quota', 'This user reached 80 AI calls today; AI_USER_DAILY_CALLS'); } };
+    const { app } = testApp(quota);
+    const { body: created } = await request(app).post('/sessions').set('x-test-user', 'u1').send(body);
+    const res = await request(app).post(`/sessions/${created.id}/cards/0/open`).set('x-test-user', 'u1').expect(429);
+    expect(res.body.code).toBe('ai-user-quota');
+    expect(JSON.stringify(res.body)).not.toContain('AI_USER_DAILY_CALLS');
+  });
+
   it('maps AI budget and outage to 503 codes', async () => {
     const budget: AppAi = { run: async () => { throw new AiError('budget', 'AI budget for aporia reached'); } };
     const { app } = testApp(budget);

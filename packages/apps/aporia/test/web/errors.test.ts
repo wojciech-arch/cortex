@@ -15,6 +15,12 @@ describe('errorKey', () => {
     }
   });
 
+  it('maps the per-user AI cap to a calm come-back-tomorrow message', () => {
+    expect(errorKey(new ApiError(429, 'ai-user-quota', 'raw'))).toBe('errors.aiUserQuota');
+    expect(aporiaPl.errors.aiUserQuota).toMatch(/jutro/);
+    expect(aporiaEn.errors.aiUserQuota).toMatch(/tomorrow/);
+  });
+
   it('falls back to generic for unknown codes, prototype names and non-API errors', () => {
     for (const code of ['http-502', 'invalid-response', 'constructor', 'toString', '__proto__', 'nope']) {
       expect(errorKey(new ApiError(500, code, 'raw')), code).toBe('errors.generic');

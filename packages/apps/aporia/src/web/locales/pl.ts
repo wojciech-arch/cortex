@@ -60,6 +60,7 @@ export const aporiaPl = {
     spreadUnavailable: 'Ten rozkład jest niedostępny.',
     aiBudget: 'Limit przewodnika na ten miesiąc został wyczerpany.',
     aiUnavailable: 'Przewodnik jest chwilowo niedostępny. Spróbuj za chwilę.',
+    aiUserQuota: 'Na dziś odpowiedzi przewodnika zostały już wykorzystane. Wróć jutro — Twój dziennik czeka.',
     internal: 'Błąd po naszej stronie. Spróbuj za chwilę.',
     forbidden: 'Nie masz do tego dostępu.',
     signedOut: 'Sesja wygasła. Zaloguj się ponownie.',

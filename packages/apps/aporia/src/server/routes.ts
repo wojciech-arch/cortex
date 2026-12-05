@@ -108,6 +108,10 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
       res.status(503).json({ code: 'ai-budget', message: err.message });
       return;
     }
+    if (err instanceof AiError && err.code === 'user-quota') {
+      res.status(429).json({ code: 'ai-user-quota', message: "You have used today's guide replies. Come back tomorrow." });
+      return;
+    }
     if (err instanceof AiError && err.code === 'unavailable') {
       res.status(503).json({ code: 'ai-unavailable', message: 'The guide is unavailable right now. Try again in a moment.' });
       return;

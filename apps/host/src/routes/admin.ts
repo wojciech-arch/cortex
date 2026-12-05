@@ -41,6 +41,7 @@ const VersionBody = z.object({ version: z.number().int().min(1) });
 const SCENARIO_ERROR_TEXT: Record<AiErrorCode | 'internal', string> = {
   'unknown-task': 'This scenario uses a task the app does not declare in meta.aiTasks. Fix the scenario in the app code.',
   budget: 'The AI budget for this app is used up. Raise it in Admin → AI, then run the test again.',
+  'user-quota': 'You reached today\'s AI call cap for this app. Try again after 00:00 UTC, or raise AI_USER_DAILY_CALLS in .env.',
   unavailable: 'The AI call failed. Try again; if it repeats, switch the model in Admin → AI.',
   internal: 'The scenario failed on the server. Try again; if it repeats, check the server logs.',
 };
