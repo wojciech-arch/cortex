@@ -31,19 +31,22 @@ pnpm dev:web
 pnpm deploy:remote
 ```
 
-This SSHes to the server and runs `pnpm run deploy` there: backup, `git pull --ff-only`, install, build, `pm2 startOrReload`, health check. (`pnpm deploy` alone is a pnpm built-in, hence `pnpm run deploy`.) Backups: `pnpm backup:db`. Logs: `pnpm logs:remote`.
+This SSHes to the server and runs `pnpm run deploy` there: backup, `git pull --ff-only`, install, build, `pm2 startOrReload`, health check. The deploy fails if any app reports a status other than `ok`; the new code is live by then, so check `pm2 logs cortex`. (`pnpm deploy` alone is a pnpm built-in, hence `pnpm run deploy`.) Backups: `pnpm backup:db`. Logs: `pnpm logs:remote`.
 
 ## Server one-time setup
 
 Host `wm@skravki.eu` (enki), domain `cortex.enki.machineriot.io`.
 
-- Apache reverse proxy vhost with a Let's Encrypt certificate is already installed; it proxies to `127.0.0.1:3102`. Port 3101 is taken on that server, so Cortex uses 3102.
-- `~/cortex` is a symlink to `/var/www/html/cortex`.
-- In `~/cortex`, `cp .env.example .env` and set `PORT=3102` and `CORTEX_BASE_URL=https://cortex.enki.machineriot.io`. Generate `BETTER_AUTH_SECRET` and `PHRASE_PEPPER` with `openssl rand -base64 48`.
+- Apache reverse proxy vhost with a Let's Encrypt certificate is already installed; it proxies to `127.0.0.1:3102`. Port 3101 is taken on that server, so Cortex uses 3102. The host listens on `HOST` (default `127.0.0.1`) and the pm2 ecosystem pins `PORT=3102`, which wins over `.env`.
+- Clone the repository to `~/cortex` as a real directory, outside `/var/www/html` or any other web root, so Apache can never serve `.env`, `data/`, `backups/` or `.git/` as static files.
+- If a checkout ever has to live under a web root, deny it in the Apache config: `<Directory /var/www/html/cortex> Require all denied </Directory>`.
+- Work under `umask 077` in the shell that creates the files and starts pm2 (the pm2 daemon inherits it), so `data/` and the databases are owner-only. `scripts/backup.sh` sets `umask 077` itself.
+- In `~/cortex`, `cp .env.example .env`, then `chmod 600 .env`, and set `CORTEX_BASE_URL=https://cortex.enki.machineriot.io`. Generate `BETTER_AUTH_SECRET` and `PHRASE_PEPPER` with `openssl rand -base64 48`.
 - Back up `PHRASE_PEPPER` outside the server (password manager). Losing it invalidates every phrase.
 - Then:
 
 ```bash
+umask 077
 pnpm install && pnpm build && pm2 start ecosystem.config.cjs && pm2 save
 read -s P && echo "$P" | pnpm create:superadmin you@example.com "Name"
 pm2 restart cortex
