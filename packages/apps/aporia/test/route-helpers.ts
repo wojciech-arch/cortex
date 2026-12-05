@@ -1,0 +1,33 @@
+import express, { type RequestHandler } from 'express';
+import type { AppAi } from '@cortex/platform-ai';
+import type { AppServerContext, CortexUser } from '@cortex/platform-server';
+import { META } from '../src/meta';
+import { userRouter } from '../src/server/routes';
+import { freshDb } from './helpers';
+
+export interface LogEntry { level: 'info' | 'warn' | 'error'; msg: string; fields?: Record<string, unknown> }
+
+export function testApp(ai: AppAi, now = () => new Date('2026-12-05T10:00:00Z')) {
+  const db = freshDb();
+  const logs: LogEntry[] = [];
+  const requireRole = (): RequestHandler => (req, res, next) => {
+    const id = req.header('x-test-user');
+    if (!id) { res.status(401).json({ code: 'signed-out', message: 'Sign in first.' }); return; }
+    res.locals['cortexUser'] = { id, name: id, isSuperadmin: false, isAnonymous: true, appRole: 'member' } satisfies CortexUser;
+    next();
+  };
+  const ctx: AppServerContext = {
+    meta: META, db, ai, requireRole,
+    currentUser: (res) => res.locals['cortexUser'] as CortexUser,
+    users: { lookup: () => [] },
+    log: {
+      info: (msg, fields) => { logs.push({ level: 'info', msg, fields }); },
+      warn: (msg, fields) => { logs.push({ level: 'warn', msg, fields }); },
+      error: (msg, fields) => { logs.push({ level: 'error', msg, fields }); },
+    },
+  };
+  const app = express();
+  app.use(express.json());
+  app.use(userRouter(ctx, now));
+  return { app, db, ctx, logs };
+}
