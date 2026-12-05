@@ -293,7 +293,7 @@ describe('dialogTurn', () => {
     const one = single();
     const { ai } = fakeAi();
     await expect(dialogTurn(one.db, ai, 'u1', one.id, 'spread', null, T0))
-      .rejects.toMatchObject({ code: 'bad-request', message: 'Analiza rozkładu wymaga co najmniej dwóch kart.' });
+      .rejects.toMatchObject({ code: 'spread-needs-two', message: 'Analiza rozkładu wymaga co najmniej dwóch kart. Wybierz inny tryb.' });
     expect(ai.run).not.toHaveBeenCalled();
     const three = triple();
     await expect(dialogTurn(three.db, ai, 'u1', three.id, 'spread', null, T0)).resolves.toMatchObject({ kind: 'reply' });

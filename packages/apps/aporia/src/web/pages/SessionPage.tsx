@@ -106,7 +106,7 @@ function SessionView({ id }: { id: string }) {
           );
         })}
       </ol>
-      {!legacy && allRevealed ? <DialogPanel session={s} onCrisis={() => setCrisis(true)} /> : null}
+      {!legacy && allRevealed && (isOpen || s.dialog.length > 0) ? <DialogPanel session={s} onCrisis={() => setCrisis(true)} /> : null}
       {close.error ? <p role="alert" className="mt-6 text-base text-red-700">{errorText(close.error, t)}</p> : null}
       {isOpen ? (
         <div className="mt-12">

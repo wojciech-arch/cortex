@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@cortex/platform-ui';
 import { aporiaPl } from '../../src/web/locales/pl';
 import { aporiaEn } from '../../src/web/locales/en';
-import { KEY_BY_CODE, dialogErrorKey, errorKey } from '../../src/web/errors';
+import { KEY_BY_CODE, errorKey } from '../../src/web/errors';
 import { api } from '../../src/web/api';
 
 const text = (res: typeof aporiaPl, key: string): unknown => res.errors[key.slice('errors.'.length) as keyof typeof res.errors];
@@ -29,12 +29,10 @@ describe('errorKey', () => {
     for (const code of ['turn-limit', 'busy', 'ai-unavailable', 'ai-user-quota']) expect(errorKey(new ApiError(409, code, 'raw')), code).not.toBe('errors.generic');
   });
 
-  it('reads a bad request for spread analysis as the two-card rule, and leaves other modes alone', () => {
-    const bad = new ApiError(400, 'bad-request', 'raw');
-    expect(aporiaPl.errors[dialogErrorKey(bad, 'spread').slice(7) as keyof typeof aporiaPl.errors])
+  it('maps the one-card spread refusal to the two-card rule with a way forward', () => {
+    expect(aporiaPl.errors[errorKey(new ApiError(400, 'spread-needs-two', 'raw')).slice(7) as keyof typeof aporiaPl.errors])
       .toBe('Analiza rozkładu wymaga co najmniej dwóch kart. Wybierz inny tryb.');
-    expect(dialogErrorKey(bad, 'self')).toBe('errors.badRequest');
-    expect(dialogErrorKey(new ApiError(409, 'busy', 'raw'), 'spread')).toBe('errors.busy');
+    expect(errorKey(new ApiError(400, 'bad-request', 'raw'))).toBe('errors.badRequest');
   });
 
   it('falls back to generic for unknown codes, prototype names and non-API errors', () => {

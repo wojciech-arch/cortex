@@ -1,14 +1,13 @@
-import { Fragment, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiError, Button } from '@cortex/platform-ui';
 import { api, type DialogMode, type SessionDetail } from '../api';
-import { dialogErrorKey } from '../errors';
 import { useAporiaT } from '../t';
+import { errorText } from '../useLocale';
 import { AiText } from './AiText';
 import { TurnMeter } from './TurnMeter';
 
 const MODES: readonly DialogMode[] = ['self', 'spread', 'confront', 'situation'];
-const VESICA = '/apps/aporia/cards/arcana-21.svg';
 
 const ICON_PATHS: Record<DialogMode, ReactNode> = {
   self: <path d="M12 4c4.4 0 8 2.9 8 6.5S16.4 17 12 17c-1 0-2-.1-2.9-.4L5 18.5l1.2-3.4C4.8 13.9 4 12.3 4 10.5 4 6.9 7.6 4 12 4z" />,
@@ -31,6 +30,18 @@ const ICON_PATHS: Record<DialogMode, ReactNode> = {
     </>
   ),
 };
+
+function Vesica() {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 64 40" className="h-10 w-16">
+      <path d="M32 7.88A14 14 0 0 1 32 32.12 14 14 0 0 1 32 7.88z" fill="#9E4C3B" />
+      <circle cx="25" cy="20" r="14" fill="none" stroke="var(--aporia-ivory)" strokeWidth="1" />
+      <circle cx="39" cy="20" r="14" fill="none" stroke="var(--aporia-ivory)" strokeWidth="1" />
+      <path d="M32 2v36" stroke="var(--aporia-ivory)" strokeWidth="0.6" strokeDasharray="1.5 1.5" opacity="0.6" />
+      <circle cx="32" cy="20" r="1.6" fill="var(--aporia-ivory)" />
+    </svg>
+  );
+}
 
 function ModeIcon({ mode }: { mode: DialogMode }) {
   return (
@@ -59,6 +70,7 @@ export function DialogPanel({ session, onCrisis }: DialogPanelProps) {
   const box = useRef<HTMLTextAreaElement>(null);
   const [expanded, setExpanded] = useState(session.dialog.length > 0);
   const [text, setText] = useState('');
+  const focusBoxAfterRender = useRef(false);
   const turn = useMutation({
     mutationFn: (v: { mode: DialogMode; text?: string }) => api.dialog(session.id, v.mode, v.text),
     onSuccess: async (result, v) => {
@@ -72,6 +84,14 @@ export function DialogPanel({ session, onCrisis }: DialogPanelProps) {
     },
   });
 
+  // A mode choice unmounts the list row or disables the chip that holds focus; hand focus to the message box instead.
+  useEffect(() => {
+    if (focusBoxAfterRender.current && box.current) {
+      focusBoxAfterRender.current = false;
+      box.current.focus();
+    }
+  });
+
   const modes = MODES.filter((m) => m !== 'spread' || session.spread.cardCount >= 2);
   const thread = session.dialog;
   const pending = turn.isPending;
@@ -83,6 +103,7 @@ export function DialogPanel({ session, onCrisis }: DialogPanelProps) {
 
   function choose(mode: DialogMode) {
     if (locked || pending || mode === thread.at(-1)?.mode) return;
+    focusBoxAfterRender.current = true;
     turn.mutate({ mode });
   }
   function submit(e?: FormEvent) {
@@ -96,9 +117,7 @@ export function DialogPanel({ session, onCrisis }: DialogPanelProps) {
   return (
     <section aria-labelledby={titleId} className="mt-12 space-y-6">
       <header className="flex flex-col items-center rounded-2xl bg-white/5 px-4 py-8 text-center">
-        <span className="rounded-full bg-[color:var(--aporia-ivory)] p-3">
-          <img src={VESICA} alt="" className="h-24 max-w-full" />
-        </span>
+        <Vesica />
         <h2 id={titleId} className="mt-6 text-4xl font-medium tracking-wide">{t('dialog.title')}</h2>
         <p className="mt-2 text-base tracking-wide text-stone-600">{t('dialog.subtitle')}</p>
       </header>
@@ -166,8 +185,8 @@ export function DialogPanel({ session, onCrisis }: DialogPanelProps) {
               ))}
             </ul>
           )}
-          {turn.error && turn.variables ? (
-            <p role="alert" className="text-base text-red-700">{t(dialogErrorKey(turn.error, turn.variables.mode))}</p>
+          {turn.error ? (
+            <p role="alert" className="text-base text-red-700">{errorText(turn.error, t)}</p>
           ) : null}
           <TurnMeter used={session.dialogTurnsUsed} total={session.dialogTurns} />
         </div>

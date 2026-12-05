@@ -7,7 +7,7 @@ import { getSettings } from './settings';
 
 export type SessionErrorCode =
   | 'not-found' | 'daily-limit' | 'situation-length' | 'closed' | 'turn-limit' | 'bad-position' | 'bad-request' | 'busy'
-  | 'not-revealed' | 'invalid' | 'same-mode';
+  | 'not-revealed' | 'invalid' | 'same-mode' | 'spread-needs-two';
 export class SessionError extends Error {
   constructor(readonly code: SessionErrorCode, message: string) {
     super(message);

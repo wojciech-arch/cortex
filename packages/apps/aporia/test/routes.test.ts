@@ -149,7 +149,7 @@ describe('user routes', () => {
     expect(hidden.body).toEqual({ code: 'not-revealed', message: 'Odkryj wszystkie karty, zanim zaczniesz dialog.' });
     await u(request(app).post(reveal(created.id))).expect(204);
     const spread = await u(request(app).post(dialog(created.id))).send({ mode: 'spread' }).expect(400);
-    expect(spread.body).toEqual({ code: 'bad-request', message: 'Analiza rozkładu wymaga co najmniej dwóch kart.' });
+    expect(spread.body).toEqual({ code: 'spread-needs-two', message: 'Analiza rozkładu wymaga co najmniej dwóch kart. Wybierz inny tryb.' });
     await u(request(app).post(`/sessions/${created.id}/close`)).expect(204);
     const closed = await u(request(app).post(dialog(created.id))).send({ mode: 'self' }).expect(409);
     expect(closed.body.code).toBe('closed');

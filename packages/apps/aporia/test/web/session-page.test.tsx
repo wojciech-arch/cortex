@@ -241,6 +241,11 @@ describe('SessionPage — DIALOG panel', () => {
     await reveal();
     expect(await screen.findByRole('heading', { level: 2, name: 'DIALOG' })).toBeTruthy();
     expect(screen.getByText('APORIA / PARTNER REFLEKSJI')).toBeTruthy();
+    const header = screen.getByRole('region', { name: 'DIALOG' }).querySelector('header') as HTMLElement;
+    expect(header.querySelector('img')).toBeNull();
+    const vesica = header.querySelector('svg') as SVGElement;
+    expect(vesica.getAttribute('aria-hidden')).toBe('true');
+    expect(vesica.querySelectorAll('circle').length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText(MODE_LABELS[0] as string)).toBeNull();
     await openPanel();
     expect(screen.getByText(INTRO)).toBeTruthy();
@@ -334,11 +339,37 @@ describe('SessionPage — DIALOG panel', () => {
   });
 
   it('explains a refused spread analysis with a remediation hint', async () => {
-    fakeServer(detail(3), { dialog: () => json({ code: 'bad-request', message: 'RAW' }, 400) });
+    fakeServer(detail(3), { dialog: () => json({ code: 'spread-needs-two', message: 'RAW' }, 400) });
     mount();
     await openPanel();
     fireEvent.click(screen.getByRole('button', { name: /Analiza rozkładu/ }));
     expect(await screen.findByText('Analiza rozkładu wymaga co najmniej dwóch kart. Wybierz inny tryb.')).toBeTruthy();
+  });
+
+  it('moves focus to the message box after the first mode choice and after a chip switch', async () => {
+    fakeServer(detail(3));
+    mount();
+    await openPanel();
+    fireEvent.click(screen.getByRole('button', { name: /Konfrontacja/ }));
+    await screen.findByRole('button', { name: 'Konfrontacja', pressed: true });
+    await waitFor(() => expect(document.activeElement).toBe(textbox()));
+    const chip = screen.getByRole('button', { name: 'Samodzielna refleksja', pressed: false });
+    chip.focus();
+    fireEvent.click(chip);
+    await screen.findByRole('button', { name: 'Samodzielna refleksja', pressed: true });
+    await waitFor(() => expect(document.activeElement).toBe(textbox()));
+  });
+
+  it('shows no panel for a closed session without a dialog, and a closed thread read-only', async () => {
+    fakeServer(detail(1, { status: 'closed' }));
+    const first = mount();
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByText('DIALOG')).toBeNull();
+    first.unmount();
+    fakeServer(detail(1, { status: 'closed', dialog: [{ mode: 'self', role: 'ai', body: 'Zamknięte pytanie?', createdAt: REVEALED }], dialogTurnsUsed: 1 }));
+    mount();
+    expect(await screen.findByText('Zamknięte pytanie?')).toBeTruthy();
+    expect(textbox().disabled).toBe(true);
   });
 
   it('fits a 375 px phone: full-width rows, 44 px targets, 16 px text', async () => {

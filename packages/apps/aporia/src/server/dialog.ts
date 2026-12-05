@@ -161,7 +161,7 @@ export async function dialogTurn(db: Db, ai: AppAi, userId: string, sessionId: s
   const body = text === null ? null : text.trim();
   if (body !== null && (body.length === 0 || body.length > 2000)) throw new SessionError('bad-request', 'Write a message of 1 to 2000 characters.');
   if (s.cards.some((c) => c.revealedAt === null)) throw new SessionError('not-revealed', 'Odkryj wszystkie karty, zanim zaczniesz dialog.');
-  if (mode === 'spread' && s.spread.cardCount < 2) throw new SessionError('bad-request', 'Analiza rozkładu wymaga co najmniej dwóch kart.');
+  if (mode === 'spread' && s.spread.cardCount < 2) throw new SessionError('spread-needs-two', 'Analiza rozkładu wymaga co najmniej dwóch kart. Wybierz inny tryb.');
   if (body === null && s.dialog.at(-1)?.mode === mode) throw new SessionError('same-mode', 'Ten tryb jest już aktywny. Napisz wiadomość albo wybierz inny tryb.');
   if (s.dialogTurnsUsed >= s.dialogTurns) throw new SessionError('turn-limit', TURN_LIMIT_MESSAGE);
   if (inFlight.has(sessionId)) throw new SessionError('busy', 'Wait for the current reply before sending another message.');
