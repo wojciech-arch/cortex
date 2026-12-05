@@ -10,9 +10,12 @@ export function Login() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    setPending(true);
+    setError(null);
     try {
       await apiFetch('/api/auth/sign-in/email', { method: 'POST', json: { email: f.get('email'), password: f.get('password') } });
       await qc.invalidateQueries({ queryKey: ['me'] });
@@ -21,6 +24,8 @@ export function Login() {
       if (isAbort(err)) return;
       const rejected = err instanceof ApiError && (err.status === 400 || err.status === 401);
       setError(rejected ? t('auth.failed') : errorText(t, err));
+    } finally {
+      setPending(false);
     }
   }
   return (
@@ -29,7 +34,7 @@ export function Login() {
         <label className="block">{t('auth.email')}<input name="email" type="email" required autoComplete="username" className="mt-1 w-full rounded border p-2" /></label>
         <label className="block">{t('auth.password')}<input name="password" type="password" required autoComplete="current-password" className="mt-1 w-full rounded border p-2" /></label>
         {error ? <p role="alert" className="text-red-700">{error}</p> : null}
-        <Button type="submit">{t('auth.submit')}</Button>
+        <Button type="submit" disabled={pending}>{t('auth.submit')}</Button>
       </form>
     </Page>
   );

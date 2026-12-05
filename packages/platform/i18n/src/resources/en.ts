@@ -1,7 +1,9 @@
 import type { CommonResources } from './pl';
 
 export const commonEn: CommonResources = {
-  nav: { catalogue: 'Apps', admin: 'Administration', signOut: 'Sign out', language: 'Language' },
+  nav: { catalogue: 'Apps', admin: 'Administration', signOut: 'Sign out', language: 'Language',
+    signOutConfirm: 'Keep your phrase — you need it to come back.', signOutAnyway: 'Sign out anyway', stay: 'Stay',
+  },
   auth: {
     title: 'Administrator sign-in', email: 'Email', password: 'Password', submit: 'Sign in',
     failed: 'Incorrect email or password.', noAccess: 'You need an invitation link to enter the apps.',
@@ -19,6 +21,7 @@ export const commonEn: CommonResources = {
   },
   errors: {
     generic: 'Something went wrong. Please try again.', appFailed: 'This app hit an error. The other apps work normally.',
+    retry: 'Try again',
     network: 'Cannot reach the server. Check your connection and try again.',
     signedOut: 'Your session has expired. Sign in again or open your invitation link.',
     forbidden: 'You do not have access to this action.',

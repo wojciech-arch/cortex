@@ -3,48 +3,64 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { isLocale } from '@cortex/platform-core';
-import { apiFetch, Button, Page, type AppWeb } from '@cortex/platform-ui';
+import { apiFetch, ApiError, Button, ErrorBoundary, Page, type AppWeb } from '@cortex/platform-ui';
 import { addAppNamespace, useCommonT } from '@cortex/platform-i18n';
 import { errorText, isAbort } from '../errorText';
+import type { Me } from '../useMe';
 
 export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<{ default: AppWeb }>>> }) {
   const { slug = '' } = useParams();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const t = useCommonT();
   const { i18n } = useTranslation();
   const nav = useNavigate();
   const qc = useQueryClient();
   const [phrase, setPhrase] = useState<string | null>(null);
+  const [joinedApp, setJoinedApp] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [Notice, setNotice] = useState<AppWeb['welcomeNotice']>();
   const started = useRef(false);
+  const noticeSlug = joinedApp ?? slug;
 
   useEffect(() => {
-    const load = apps[slug];
+    const load = apps[noticeSlug];
     if (!load) return;
     // The notice renders with the app's namespace, so the namespace must be loaded first.
     void load()
       .then(async (m) => {
-        await addAppNamespace(slug, m.default.locales, isLocale(i18n.language) ? i18n.language : 'pl');
+        await addAppNamespace(noticeSlug, m.default.locales, isLocale(i18n.language) ? i18n.language : 'pl');
         setNotice(() => m.default.welcomeNotice);
       })
       .catch(() => setNotice(undefined));
-  }, [apps, slug, i18n.language]);
+  }, [apps, noticeSlug, i18n.language]);
+
+  // Mount-only: the single-use token is read once and removed from the URL before the request, so reload/Back can never re-join.
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const token = params.get('t') ?? '';
-    apiFetch<{ phrase: string }>('/api/auth/phrase/join', { method: 'POST', json: { token, locale: isLocale(i18n.language) ? i18n.language : 'pl' } })
-      .then((r) => setPhrase(r.phrase))
-      .catch((e: unknown) => { if (!isAbort(e)) setError(errorText(t, e)); });
-  }, [params, i18n.language, t]);
+    const token = params.get('t');
+    if (!token) {
+      const me = qc.getQueryData<Me | null>(['me']);
+      if (me?.isAnonymous) nav(`/${slug}`, { replace: true });
+      else setError(t('phrase.linkInvalid'));
+      return;
+    }
+    setParams({}, { replace: true });
+    apiFetch<{ phrase: string; app: string }>('/api/auth/phrase/join', { method: 'POST', json: { token, locale: isLocale(i18n.language) ? i18n.language : 'pl' } })
+      .then((r) => { setJoinedApp(r.app); setPhrase(r.phrase); })
+      .catch((e: unknown) => {
+        if (isAbort(e)) return;
+        if (e instanceof ApiError && e.code === 'already-joined') nav(`/${slug}`, { replace: true });
+        else setError(errorText(t, e));
+      });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function confirm(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const typed = String(new FormData(e.currentTarget).get('last') ?? '').trim().toLowerCase();
-    if (phrase && typed === phrase.split('-').at(-1)) {
+    const typed = String(new FormData(e.currentTarget).get('last') ?? '').trim().normalize('NFC').toLowerCase();
+    if (phrase && typed === phrase.normalize('NFC').split('-').at(-1)) {
       await qc.invalidateQueries({ queryKey: ['me'] });
-      nav(`/${slug}`);
+      nav(`/${noticeSlug}`, { replace: true });
     } else {
       setError(t('phrase.confirmMismatch'));
     }
@@ -52,7 +68,7 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
 
   return (
     <Page title={t('phrase.welcomeTitle')}>
-      {Notice ? <div className="mb-6"><Notice /></div> : null}
+      {Notice ? <div className="mb-6"><ErrorBoundary fallback={() => null}><Notice /></ErrorBoundary></div> : null}
       {error ? <p role="alert">{error}</p> : null}
       {phrase ? (
         <form onSubmit={confirm} className="space-y-4">

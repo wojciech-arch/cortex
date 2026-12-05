@@ -31,6 +31,19 @@ describe('setLocale', () => {
   });
 });
 
+describe('setLocale with a failing app loader', () => {
+  it('still switches language and persists it', async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
+    const i18n = await initI18n('pl');
+    await addAppNamespace('flaky', { pl: async () => ({ hi: 'cześć' }), en: async () => { throw new Error('chunk failed'); } }, 'pl');
+    await setLocale('en');
+    expect(i18n.language).toBe('en');
+    expect(store.get('cortex.locale')).toBe('en');
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('getInitialLocale', () => {
   const setNav = (language: string) => vi.stubGlobal('navigator', { language });
   const store = new Map<string, string>();

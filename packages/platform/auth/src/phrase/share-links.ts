@@ -27,6 +27,12 @@ export function createShareLink(
   return { id, token };
 }
 
+/** The app a token belongs to, whatever its state; does not count as a use. */
+export function peekShareLinkApp(db: Db, token: string): string | null {
+  const v = db.prepare('SELECT app FROM share_link WHERE token_hash = ?').pluck().get(hashToken(token));
+  return typeof v === 'string' ? v : null;
+}
+
 export type ConsumeShareLinkResult = { ok: true; app: string } | { ok: false; reason: 'invalid' | 'expired' | 'revoked' | 'exhausted' };
 
 interface ShareLinkRow { id: string; app: string; expires_at: string | null; revoked_at: string | null }

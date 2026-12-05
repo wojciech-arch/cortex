@@ -1,5 +1,7 @@
 export const commonPl = {
-  nav: { catalogue: 'Aplikacje', admin: 'Administracja', signOut: 'Wyloguj', language: 'Język' },
+  nav: { catalogue: 'Aplikacje', admin: 'Administracja', signOut: 'Wyloguj', language: 'Język',
+    signOutConfirm: 'Zachowaj swoją frazę — będzie potrzebna, aby tu wrócić.', signOutAnyway: 'Wyloguj mimo to', stay: 'Zostań',
+  },
   auth: {
     title: 'Logowanie administratora', email: 'E-mail', password: 'Hasło', submit: 'Zaloguj',
     failed: 'Nieprawidłowy e-mail lub hasło.', noAccess: 'Potrzebujesz linku zaproszenia, aby wejść do aplikacji.',
@@ -17,6 +19,7 @@ export const commonPl = {
   },
   errors: {
     generic: 'Coś poszło nie tak. Spróbuj ponownie.', appFailed: 'Ta aplikacja napotkała błąd. Pozostałe działają normalnie.',
+    retry: 'Spróbuj ponownie',
     network: 'Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.',
     signedOut: 'Sesja wygasła. Zaloguj się ponownie lub otwórz link zaproszenia.',
     forbidden: 'Nie masz dostępu do tej akcji.',

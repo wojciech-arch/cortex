@@ -1,6 +1,7 @@
+import { StrictMode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initI18n } from '@cortex/platform-i18n';
 import { Welcome } from '../src/pages/Welcome';
@@ -13,27 +14,68 @@ const memoryStorage = () => {
   return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
 };
 
-const renderWelcome = () => render(
-  <QueryClientProvider client={new QueryClient()}>
-    <MemoryRouter initialEntries={['/demo/welcome?t=tok']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <Routes><Route path="/:slug/welcome" element={<Welcome apps={{}} />} /></Routes>
-    </MemoryRouter>
-  </QueryClientProvider>,
-);
+function Where() {
+  const l = useLocation();
+  return <p data-testid="where">{l.pathname}{l.search}</p>;
+}
+
+const future = { v7_startTransition: true, v7_relativeSplatPath: true } as const;
+function renderWelcome(entry = '/demo/welcome?t=tok12345', me: { isAnonymous: boolean } | null = null) {
+  const qc = new QueryClient();
+  qc.setQueryData(['me'], me);
+  return render(
+    <StrictMode>
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={[entry]} future={future}>
+          <Routes>
+            <Route path="/:slug/welcome" element={<><Welcome apps={{}} /><Where /></>} />
+            <Route path="/:slug" element={<Where />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+}
+const phraseResponse = () => new Response(JSON.stringify({ phrase: 'alfa-beta-gamma-delta-omega', app: 'demo' }), { status: 200 });
 
 describe('Welcome', () => {
-  it('shows the phrase once and keeps it out of web storage and the console', async () => {
+  it('joins exactly once under StrictMode, strips the token from the URL, and keeps the phrase out of storage and console', async () => {
     const local = memoryStorage();
     const session = memoryStorage();
     vi.stubGlobal('localStorage', local);
     vi.stubGlobal('sessionStorage', session);
-    const log = vi.spyOn(console, 'log');
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ phrase: 'alfa-beta-gamma-delta-omega' }), { status: 200 })));
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m));
+    const fetchMock = vi.fn().mockImplementation(async () => phraseResponse());
+    vi.stubGlobal('fetch', fetchMock);
     renderWelcome();
     expect(await screen.findByText('alfa · beta · gamma · delta · omega')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('where').textContent).toBe('/demo/welcome');
     expect(JSON.stringify([...local.data])).not.toContain('omega');
     expect(JSON.stringify([...session.data])).not.toContain('omega');
-    expect(log).not.toHaveBeenCalled();
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('never posts when the page opens without a token, and shows the invalid-link text', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    renderWelcome('/demo/welcome');
+    expect(await screen.findByText(/Ten link nie działa/)).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('sends an anonymous visitor without a token to the app instead of re-joining', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    renderWelcome('/demo/welcome', { isAnonymous: true });
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/demo'));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('treats an already-joined answer as "go to the app"', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 'already-joined', message: 'SERVER TEXT' }), { status: 409 })));
+    renderWelcome();
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/demo'));
   });
 
   it('shows localized text for an expired link, not the server message', async () => {

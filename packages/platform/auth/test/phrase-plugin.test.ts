@@ -11,10 +11,10 @@ async function setup() {
   await createSuperadmin(auth, db, { email: 'w@example.com', name: 'W', password: 'correct horse battery' });
   await ensureAppOrganizations(auth, db, [{ slug: 'aporia', name: 'Aporia' }]);
   const { token } = createShareLink(db, { app: 'aporia', label: 'beta', maxUses: 2, expiresAt: null, createdBy: 'w' });
-  const post = (path: string, body: unknown, ip = '1.1.1.1') =>
+  const post = (path: string, body: unknown, ip = '1.1.1.1', cookie?: string) =>
     auth.handler(new Request(`${BASE_ORIGIN}/api/auth${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', origin: BASE_ORIGIN, [CLIENT_IP_HEADER]: ip },
+      headers: { 'content-type': 'application/json', origin: BASE_ORIGIN, [CLIENT_IP_HEADER]: ip, ...(cookie ? { cookie } : {}) },
       body: JSON.stringify(body),
     }));
   return { auth, db, token, post };
@@ -32,6 +32,16 @@ describe('phrase plugin', () => {
     const userId = db.prepare('SELECT user_id FROM phrase_credential').pluck().get() as string;
     expect(isAnonymousUser(db, userId)).toBe(true);
     expect(getAppRole(db, 'aporia', userId)).toBe('member');
+  });
+  it('join with a session that already belongs to the link app answers 409 without consuming the link', async () => {
+    const { db, token, post } = await setup();
+    const first = await post('/phrase/join', { token, locale: 'pl' });
+    const cookie = first.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+    const again = await post('/phrase/join', { token, locale: 'pl' }, '1.1.1.1', cookie);
+    expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject({ code: 'already-joined' });
+    expect(db.prepare('SELECT uses FROM share_link').pluck().get()).toBe(1);
+    expect(db.prepare('SELECT COUNT(*) FROM phrase_credential').pluck().get()).toBe(1);
   });
   it('stores only the HMAC lookup, never the phrase', async () => {
     const { db, token, post } = await setup();

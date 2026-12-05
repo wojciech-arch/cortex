@@ -11,4 +11,17 @@ describe('ErrorBoundary', () => {
     expect(screen.getByText('outside')).toBeTruthy();
     expect(screen.getByText('failed: kaput')).toBeTruthy();
   });
+
+  it('clears the error when resetKey changes, and keeps children state otherwise', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const view = (k: string, bad: boolean) => (
+      <ErrorBoundary resetKey={k} fallback={() => <p>failed</p>}>{bad ? <Boom /> : <p>ok</p>}</ErrorBoundary>
+    );
+    const { rerender } = render(view('a', true));
+    expect(screen.getByText('failed')).toBeTruthy();
+    rerender(view('a', false));
+    expect(screen.getByText('failed')).toBeTruthy();
+    rerender(view('b', false));
+    expect(screen.getByText('ok')).toBeTruthy();
+  });
 });

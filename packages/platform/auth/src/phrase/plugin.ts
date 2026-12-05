@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { BetterAuthPlugin } from 'better-auth';
-import { APIError, createAuthEndpoint } from 'better-auth/api';
+import { APIError, createAuthEndpoint, getSessionFromCtx } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import { z } from 'zod';
 import { LOCALES, type Locale } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
 import { createFailureLimiter } from './rate-limit';
-import { consumeShareLink } from './share-links';
+import { consumeShareLink, peekShareLinkApp } from './share-links';
 import { generatePhrase, normalizePhrase, phraseLookup } from './words';
 
 export interface PhraseAccessOptions {
@@ -31,6 +31,17 @@ export const phraseAccess = (opts: PhraseAccessOptions) => {
       phraseJoin: createAuthEndpoint('/phrase/join', { method: 'POST' }, async (ctx) => {
         const body = JoinBody.safeParse(ctx.body);
         if (!body.success) throw APIError.from('BAD_REQUEST', { code: 'bad-request', message: 'Send { token, locale } with locale "pl" or "en".' });
+
+        const linkApp = peekShareLinkApp(opts.db, body.data.token);
+        if (linkApp) {
+          const existing = await getSessionFromCtx(ctx);
+          const alreadyMember = existing && opts.db.prepare('SELECT 1 FROM member m JOIN organization o ON o.id = m.organizationId WHERE o.slug = ? AND m.userId = ?')
+            .pluck().get(linkApp, existing.user.id) !== undefined;
+          const anonymous = existing && opts.db.prepare('SELECT 1 FROM phrase_credential WHERE user_id = ?').pluck().get(existing.user.id) !== undefined;
+          if (alreadyMember && anonymous) {
+            throw APIError.from('CONFLICT', { code: 'already-joined', message: 'You are already in this app. Open it directly instead of using the invitation link again.' });
+          }
+        }
 
         const link = consumeShareLink(opts.db, body.data.token, new Date());
         if (!link.ok) throw APIError.from('BAD_REQUEST', { code: `link-${link.reason}`, message: 'This link cannot be used. Ask the person who sent it for a new one.' });

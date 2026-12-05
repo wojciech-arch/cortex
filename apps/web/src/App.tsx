@@ -1,5 +1,9 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { ApiError, Button, ErrorBoundary, Page } from '@cortex/platform-ui';
+import { useCommonT } from '@cortex/platform-i18n';
 import { AdminShell } from './admin/AdminShell';
+import { errorText } from './errorText';
+import { Header } from './Header';
 import { Catalogue } from './pages/Catalogue';
 import { AppHost } from './pages/AppHost';
 import { Login } from './pages/Login';
@@ -10,18 +14,31 @@ import { webApps } from './registry.generated';
 import { useMe } from './useMe';
 
 export function App() {
+  const t = useCommonT();
   const me = useMe();
   if (me.isLoading) return null;
+  const signedOut = me.error instanceof ApiError && (me.error.code === 'signed-out' || me.error.status === 401);
+  if (me.isError && !signedOut) {
+    return (
+      <Page>
+        <p role="alert" className="mb-4">{errorText(t, me.error)}</p>
+        <Button onClick={() => void me.refetch()}>{t('errors.retry')}</Button>
+      </Page>
+    );
+  }
   const signedIn = Boolean(me.data);
   return (
-    <Routes>
-      <Route path="/" element={signedIn ? <Catalogue /> : <Navigate to="/no-access" replace />} />
-      <Route path="/login" element={<Login />} />
-      <Route path="/no-access" element={<NoAccess />} />
-      <Route path="/:slug/welcome" element={<Welcome apps={webApps} />} />
-      <Route path="/:slug/restore" element={<Restore />} />
-      <Route path="/:slug/admin/*" element={signedIn ? <AdminShell apps={webApps} /> : <Navigate to="/login" replace />} />
-      <Route path="/:slug/*" element={<AppHost apps={webApps} />} />
-    </Routes>
+    <ErrorBoundary fallback={() => <Page><p role="alert">{t('errors.generic')}</p></Page>}>
+      <Header />
+      <Routes>
+        <Route path="/" element={signedIn ? <Catalogue /> : <Navigate to="/no-access" replace />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/no-access" element={<NoAccess />} />
+        <Route path="/:slug/welcome" element={<Welcome apps={webApps} />} />
+        <Route path="/:slug/restore" element={<Restore />} />
+        <Route path="/:slug/admin/*" element={signedIn ? <AdminShell apps={webApps} /> : <Navigate to="/login" replace />} />
+        <Route path="/:slug/*" element={<AppHost apps={webApps} />} />
+      </Routes>
+    </ErrorBoundary>
   );
 }

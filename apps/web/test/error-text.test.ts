@@ -1,15 +1,18 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import i18next from 'i18next';
+import { renderHook } from '@testing-library/react';
 import { ApiError } from '@cortex/platform-ui';
-import { initI18n } from '@cortex/platform-i18n';
+import { initI18n, useCommonT } from '@cortex/platform-i18n';
 import { errorText, isAbort } from '../src/errorText';
 
-const t = (key: string): string => i18next.t(`common:${key}`);
+let t: ReturnType<typeof useCommonT>;
 
-beforeAll(async () => { await initI18n('pl'); });
+beforeAll(async () => {
+  await initI18n('pl');
+  t = renderHook(() => useCommonT()).result.current;
+});
 
 describe('errorText', () => {
-  const cases: Array<[ApiError, string]> = [
+  const cases: Array<[ApiError, Parameters<typeof t>[0]]> = [
     [new ApiError(0, 'network', 'RAW'), 'errors.network'],
     [new ApiError(401, 'signed-out', 'RAW'), 'errors.signedOut'],
     [new ApiError(403, 'forbidden', 'RAW'), 'errors.forbidden'],
@@ -21,12 +24,12 @@ describe('errorText', () => {
     [new ApiError(500, 'server-error', 'RAW'), 'errors.generic'],
   ];
   it.each(cases)('maps %j to a localized string, never the raw message', (err, key) => {
-    const text = errorText(t as never, err);
+    const text = errorText(t, err);
     expect(text).toBe(t(key));
     expect(text).not.toContain('RAW');
   });
   it('falls back to generic for non-API errors', () => {
-    expect(errorText(t as never, new Error('boom'))).toBe(t('errors.generic'));
+    expect(errorText(t, new Error('boom'))).toBe(t('errors.generic'));
   });
   it('recognises aborts', () => {
     expect(isAbort(new DOMException('x', 'AbortError'))).toBe(true);

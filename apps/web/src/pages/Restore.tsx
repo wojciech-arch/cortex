@@ -11,14 +11,19 @@ export function Restore() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setPending(true);
+    setError(null);
     try {
       await apiFetch('/api/auth/phrase/restore', { method: 'POST', json: { phrase: String(new FormData(e.currentTarget).get('phrase') ?? '') } });
       await qc.invalidateQueries({ queryKey: ['me'] });
       nav(`/${slug}`);
     } catch (err) {
       if (!isAbort(err)) setError(errorText(t, err));
+    } finally {
+      setPending(false);
     }
   }
   return (
@@ -26,7 +31,7 @@ export function Restore() {
       <form onSubmit={submit} className="max-w-md space-y-4">
         <label className="block">{t('phrase.restoreLabel')}<input name="phrase" required autoComplete="off" autoCapitalize="none" spellCheck={false} className="mt-1 w-full rounded border p-2 font-mono" /></label>
         {error ? <p role="alert" className="text-red-700">{error}</p> : null}
-        <Button type="submit">{t('phrase.restore')}</Button>
+        <Button type="submit" disabled={pending}>{t('phrase.restore')}</Button>
       </form>
     </Page>
   );

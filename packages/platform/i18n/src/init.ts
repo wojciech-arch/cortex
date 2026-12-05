@@ -42,13 +42,14 @@ async function loadBundle(ns: string, loaders: NamespaceLoaders, locale: Locale)
 }
 
 export async function setLocale(locale: Locale): Promise<void> {
+  // A namespace that fails to load falls back to the default locale; it must not block the switch.
+  await Promise.allSettled([...appNamespaces].map(([ns, loaders]) => loadBundle(ns, loaders, locale)));
+  await i18next.changeLanguage(locale);
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, locale);
   } catch {
-    // Blocked storage only loses persistence; the in-memory locale still changes.
+    // Blocked storage only loses persistence; the in-memory locale still changed.
   }
-  await Promise.all([...appNamespaces].map(([ns, loaders]) => loadBundle(ns, loaders, locale)));
-  await i18next.changeLanguage(locale);
 }
 
 export async function addAppNamespace(ns: string, resources: NamespaceLoaders, locale: Locale): Promise<void> {
