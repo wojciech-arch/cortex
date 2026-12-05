@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createMemberAccount, createSuperadmin, ensureAppOrganizations, findSuperadminId, getAppRole, getOrganizationId, roleSatisfies, deleteUserEverywhere } from '../src';
+import { addExistingUserToApp, createMemberAccount, createSuperadmin, ensureAppOrganizations, findSuperadminId, getAppRole, getOrganizationId, roleSatisfies, deleteUserEverywhere } from '../src';
 import { httpRequest, makeAuth, sessionCookie } from './helpers';
 
 describe('superadmin and organizations', () => {
@@ -112,6 +112,30 @@ describe('organization HTTP routes', () => {
     expect((await httpRequest(auth, '/get-session', { cookie })).status).toBe(200);
     const full = await auth.api.getFullOrganization({ query: { organizationId }, headers: new Headers({ cookie }) });
     expect(full?.slug).toBe('aporia');
+  });
+});
+
+describe('addExistingUserToApp', () => {
+  async function withTwoApps() {
+    const { auth, db } = await makeAuth();
+    await createSuperadmin(auth, db, { email: 'w@example.com', name: 'W', password: 'correct horse battery' });
+    await ensureAppOrganizations(auth, db, [{ slug: 'aporia', name: 'Aporia' }, { slug: 'other', name: 'Other' }]);
+    const { userId } = await createMemberAccount(auth, db, { email: 'author@example.com', name: 'Author', password: 'another long pass', appSlug: 'aporia', role: 'member' });
+    return { db, userId };
+  }
+  it('attaches an existing user (case-insensitive email) with the given role', async () => {
+    const { db, userId } = await withTwoApps();
+    expect(await addExistingUserToApp(db, { email: 'AUTHOR@example.com', appSlug: 'other', role: 'member' })).toEqual({ userId, created: false });
+    expect(getAppRole(db, 'other', userId)).toBe('member');
+  });
+  it('refuses a user who is already a member, naming the app', async () => {
+    const { db } = await withTwoApps();
+    await expect(addExistingUserToApp(db, { email: 'author@example.com', appSlug: 'aporia', role: 'member' })).rejects.toThrow(/already a member of aporia/);
+  });
+  it('refuses an app without an organization and an unknown email', async () => {
+    const { db } = await withTwoApps();
+    await expect(addExistingUserToApp(db, { email: 'author@example.com', appSlug: 'nope', role: 'member' })).rejects.toThrow(/No organization/);
+    await expect(addExistingUserToApp(db, { email: 'ghost@example.com', appSlug: 'other', role: 'member' })).rejects.toThrow(/No user/);
   });
 });
 

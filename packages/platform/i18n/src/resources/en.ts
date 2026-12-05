@@ -30,6 +30,7 @@ export const commonEn: CommonResources = {
     unavailable: 'The assistant is temporarily unavailable. Try again in a moment.', budget: "This app's AI limit for the month has been used up.",
     owner: 'The owner membership cannot be changed or removed. Pick another member.',
     emailTaken: 'An account with this email already exists. Use a different email.',
+    alreadyMember: 'This person is already a member of this app. Change their role from the member list.',
     notFoundItem: 'That item was not found. Reload the list and try again.',
     badRequest: 'Check the values you entered and try again.',
     noAdminAccess: 'You do not have admin access to this app. Ask the superadmin for the admin role.',
@@ -53,5 +54,7 @@ export const commonEn: CommonResources = {
     loading: 'loading', saved: 'Saved', confirmRemove: 'Confirm removal',
     copy: 'Copy', copied: 'Copied', copyFailed: 'Could not copy — select the link and copy it manually.',
     email: 'Email', name: 'Name', password: 'Password (min. 12 characters)',
+    passwordConfirm: 'Repeat password', passwordMismatch: 'The passwords do not match. Type the same password in both fields.',
+    attached: 'This person already has an account, so they were added to the app. They keep their current password; it is not changed.',
   },
 };

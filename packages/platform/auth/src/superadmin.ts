@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Db } from '@cortex/platform-db';
 import type { CortexAuth } from './auth';
-import { findSuperadminId, getOrganizationId } from './app-roles';
+import { findSuperadminId, getAppRole, getOrganizationId } from './app-roles';
 
 interface AccountInput { email: string; name: string; password: string }
 
@@ -61,6 +62,20 @@ export async function createMemberAccount(
   const ctx = await auth.$context;
   await ctx.adapter.create({ model: 'member', data: { organizationId, userId, role, createdAt: new Date() } });
   return { userId };
+}
+
+export async function addExistingUserToApp(
+  db: Db, input: { email: string; appSlug: string; role: string },
+): Promise<{ userId: string; created: false }> {
+  const role = parseOrThrow(appRoleSchema, input.role);
+  const organizationId = getOrganizationId(db, input.appSlug);
+  if (!organizationId) throw new Error(`No organization for app "${input.appSlug}". Restart the host after creating the superadmin.`);
+  const userId = db.prepare('SELECT id FROM user WHERE lower(email) = lower(?)').pluck().get(input.email);
+  if (typeof userId !== 'string') throw new Error(`No user with email ${input.email}. Create the account instead.`);
+  if (getAppRole(db, input.appSlug, userId) !== null) throw new Error(`${input.email} is already a member of ${input.appSlug}. Change their role from the member list instead.`);
+  db.prepare('INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?, ?, ?, ?, ?)')
+    .run(randomUUID(), organizationId, userId, role, new Date().toISOString());
+  return { userId, created: false };
 }
 
 export async function deleteUserEverywhere(auth: CortexAuth, db: Db, userId: string): Promise<void> {

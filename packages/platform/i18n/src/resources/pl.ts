@@ -28,6 +28,7 @@ export const commonPl = {
     unavailable: 'Asystent jest chwilowo niedostępny. Spróbuj za chwilę.', budget: 'Limit AI tej aplikacji na ten miesiąc został wyczerpany.',
     owner: 'Członkostwa właściciela nie można zmienić ani usunąć. Wybierz innego członka.',
     emailTaken: 'Konto z tym adresem e-mail już istnieje. Użyj innego adresu.',
+    alreadyMember: 'Ta osoba jest już członkiem tej aplikacji. Zmień jej rolę na liście członków.',
     notFoundItem: 'Nie znaleziono tego elementu. Odśwież listę i spróbuj ponownie.',
     badRequest: 'Sprawdź wpisane dane i spróbuj ponownie.',
     noAdminAccess: 'Nie masz dostępu do administracji tej aplikacji. Poproś superadministratora o rolę administratora.',
@@ -51,6 +52,8 @@ export const commonPl = {
     loading: 'ładowanie', saved: 'Zapisano', confirmRemove: 'Potwierdź usunięcie',
     copy: 'Kopiuj', copied: 'Skopiowano', copyFailed: 'Nie udało się skopiować — zaznacz link i skopiuj go ręcznie.',
     email: 'E-mail', name: 'Imię', password: 'Hasło (min. 12 znaków)',
+    passwordConfirm: 'Powtórz hasło', passwordMismatch: 'Hasła nie są takie same. Wpisz to samo hasło w obu polach.',
+    attached: 'Ta osoba ma już konto, więc dodano ją do aplikacji. Zachowuje obecne hasło; nie zmieniamy go.',
   },
 };
 export type CommonResources = typeof commonPl;

@@ -6,7 +6,7 @@ import {
   listPromptVersions, monthSpendUsd, resolveModel, setModelOverride, setMonthlyBudgetUsd, usageSummary, type AiErrorCode,
 } from '@cortex/platform-ai';
 import {
-  createMemberAccount, createShareLink, getAppRole, getOrganizationId, listShareLinks, revokeShareLink, roleSatisfies,
+  addExistingUserToApp, createMemberAccount, createShareLink, getAppRole, getOrganizationId, listShareLinks, revokeShareLink, roleSatisfies,
 } from '@cortex/platform-auth';
 import type { AppServerResult } from '@cortex/platform-server';
 import type { HostDeps } from '../create-host';
@@ -26,7 +26,8 @@ const PathParam = z.string().min(1).max(200);
 const UserIdParam = z.object({ userId: z.string().min(1).max(200) });
 const ShareLinkIdParam = z.object({ id: z.string().uuid() });
 const RoleBody = z.object({ role: z.string() });
-const AccountBody = z.object({
+const AccountBody = z.object({ email: z.string().email(), role: z.string(), name: z.string().optional(), password: z.string().optional() });
+const NewAccountBody = z.object({
   email: z.string().email(), name: z.string().trim().min(1).max(100), password: z.string().min(12).max(200), role: z.string(),
 });
 const ShareLinkBody = z.object({
@@ -138,17 +139,27 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
   });
 
   r.post('/apps/:slug/accounts', appAdmin, async (req, res) => {
-    if (!isSuperadmin(actor(res))) return fail(res, 403, 'forbidden', 'Only the superadmin creates accounts. Ask them to add this person.');
     const { meta } = appOf(req);
     const assignable = meta.roles.filter((role) => role !== 'owner');
     const body = AccountBody.safeParse(req.body);
     if (!body.success || !assignable.includes(body.data.role)) {
-      return bad(res, `Send email, name, a password of 12+ characters and a role from: ${assignable.join(', ')}.`);
+      return bad(res, `Send email, a role from: ${assignable.join(', ')}, and for a new person a name and a password of 12+ characters.`);
+    }
+    if (!isSuperadmin(actor(res)) && body.data.role !== 'member') {
+      return fail(res, 403, 'forbidden', 'Only the superadmin grants the admin role. Create the account as member, or ask the superadmin.');
     }
     if (db.prepare('SELECT 1 FROM user WHERE lower(email) = lower(?)').pluck().get(body.data.email) !== undefined) {
-      return fail(res, 409, 'email-taken', 'A user with this email already exists. Use a different email or delete that user first.');
+      try {
+        const { userId } = await addExistingUserToApp(db, { email: body.data.email, appSlug: meta.slug, role: body.data.role });
+        return void res.json({ userId, attached: true });
+      } catch (err) {
+        if (err instanceof Error && /already a member/.test(err.message)) return fail(res, 409, 'already-member', err.message);
+        throw err;
+      }
     }
-    const { userId } = await createMemberAccount(deps.auth, db, { ...body.data, appSlug: meta.slug });
+    const created = NewAccountBody.safeParse(body.data);
+    if (!created.success) return bad(res, 'Send a name and a password of 12+ characters for a new account.');
+    const { userId } = await createMemberAccount(deps.auth, db, { ...created.data, appSlug: meta.slug });
     res.status(201).json({ userId });
   });
 

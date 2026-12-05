@@ -28,6 +28,60 @@ describe('MembersPanel', () => {
   });
 });
 
+describe('MembersPanel add-account form', () => {
+  const stub = (isSuperadmin: boolean, accountResponse: () => Response = () => json({ userId: 'n' }, 201)) => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/me') return json({ user: { id: 'a', name: 'A', isSuperadmin, isAnonymous: false } });
+      if (init?.method === 'POST') return accountResponse();
+      return json({ members: [], anonymousCount: 0 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+  const posts = (m: ReturnType<typeof stub>) => m.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.method === 'POST');
+  const fill = (password: string, confirm: string) => {
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'n@example.com' } });
+    fireEvent.change(screen.getByLabelText('Imię'), { target: { value: 'N' } });
+    fireEvent.change(screen.getByLabelText('Hasło (min. 12 znaków)'), { target: { value: password } });
+    fireEvent.change(screen.getByLabelText('Powtórz hasło'), { target: { value: confirm } });
+  };
+
+  it('shows app admins the form with the member role only, and touch-sized phone-first fields', async () => {
+    stub(false);
+    wrap(<MembersPanel slug="demo" />);
+    const role = await screen.findByLabelText('Rola') as HTMLSelectElement;
+    expect([...role.options].map((o) => o.value)).toEqual(['member']);
+    for (const label of ['E-mail', 'Imię', 'Hasło (min. 12 znaków)', 'Powtórz hasło']) {
+      expect(screen.getByLabelText(label).className).toMatch(/\bmin-h-11\b.*\btext-base\b|\btext-base\b.*\bmin-h-11\b/);
+    }
+    expect(screen.getByRole('button', { name: 'Dodaj konto' }).className).toMatch(/min-h-11/);
+  });
+  it('offers the admin role to the superadmin', async () => {
+    stub(true);
+    wrap(<MembersPanel slug="demo" />);
+    const role = await screen.findByLabelText('Rola') as HTMLSelectElement;
+    expect([...role.options].map((o) => o.value)).toEqual(['admin', 'member']);
+  });
+  it('blocks a mismatched confirmation and sends nothing', async () => {
+    const m = stub(false);
+    wrap(<MembersPanel slug="demo" />);
+    await screen.findByLabelText('Rola');
+    fill('another long pass', 'another long pasS');
+    fireEvent.click(screen.getByRole('button', { name: 'Dodaj konto' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/nie są takie same/);
+    expect(posts(m)).toHaveLength(0);
+  });
+  it('submits a matching password and tells the admin when an existing person was attached', async () => {
+    const m = stub(false, () => json({ userId: 'n', attached: true }));
+    wrap(<MembersPanel slug="demo" />);
+    await screen.findByLabelText('Rola');
+    fill('another long pass', 'another long pass');
+    fireEvent.click(screen.getByRole('button', { name: 'Dodaj konto' }));
+    expect((await screen.findByRole('status')).textContent).toMatch(/obecne hasło/);
+    expect(JSON.parse((posts(m)[0]![1] as RequestInit).body as string)).toEqual({ email: 'n@example.com', name: 'N', password: 'another long pass', role: 'member' });
+  });
+});
+
 const ai = { tasks: [{ task: 'chat', tier: 'fast', description: 'd', provider: 'ollama', modelId: 'm', source: 'override' }], budgetUsd: 5, spentUsd: 0, usage: [] };
 
 describe('AiPanel', () => {

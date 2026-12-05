@@ -78,14 +78,40 @@ describe('admin API', () => {
     await agent.get('/api/admin/apps/good/members').expect(403);
     await agent.post('/api/admin/apps/good/share-links').send({ label: 'x', maxUses: 1, expiresAt: null }).expect(403);
   });
-  it('superadmin creates an app admin who can manage links but not create accounts', async () => {
+  it('superadmin creates an app admin who can manage links and add members', async () => {
     const s = await superadminAgent();
     await s.post('/api/admin/apps/good/accounts').send({ email: 'author@example.com', name: 'Author', password: 'another long pass', role: 'admin' }).expect(201);
     const author = await signIn(app, 'author@example.com', 'another long pass');
     const created = await author.post('/api/admin/apps/good/share-links').send({ label: 'beta', maxUses: 30, expiresAt: null }).expect(201);
     expect(created.body.url).toMatch(/\/good\/welcome#t=[^?]+$/);
-    await author.post('/api/admin/apps/good/accounts').send({ email: 'x@example.com', name: 'X', password: 'another long pass', role: 'member' }).expect(403);
     await author.get('/api/admin/apps/other/members').expect(403);
+  });
+  it('app admin creates a member account but cannot grant the admin role', async () => {
+    const s = await superadminAgent();
+    await s.post('/api/admin/apps/good/accounts').send({ email: 'lead@example.com', name: 'Lead', password: 'another long pass', role: 'admin' }).expect(201);
+    const lead = await signIn(app, 'lead@example.com', 'another long pass');
+    await lead.post('/api/admin/apps/good/accounts').send({ email: 'newbie@example.com', name: 'Newbie', password: 'another long pass', role: 'member' }).expect(201);
+    const denied = await lead.post('/api/admin/apps/good/accounts').send({ email: 'sneaky@example.com', name: 'Sneaky', password: 'another long pass', role: 'admin' }).expect(403);
+    expect(denied.body.code).toBe('forbidden');
+    expect(denied.body.message).toMatch(/superadmin/);
+    expect(main.db.prepare("SELECT count(*) FROM user WHERE email = 'sneaky@example.com'").pluck().get()).toBe(0);
+  });
+  it('attaches an existing email to a second app, keeping its password, and answers 409 when already a member', async () => {
+    const s = await superadminAgent();
+    await s.post('/api/admin/apps/good/accounts').send({ email: 'shared@example.com', name: 'Shared', password: 'another long pass', role: 'member' }).expect(201);
+    const attached = await s.post('/api/admin/apps/other/accounts').send({ email: 'Shared@Example.com', name: 'Ignored', password: 'a different password', role: 'member' }).expect(200);
+    expect(attached.body).toMatchObject({ attached: true, userId: expect.any(String) });
+    const user = await signIn(app, 'shared@example.com', 'another long pass');
+    await user.get('/api/a/other/ping').expect(200);
+    const again = await s.post('/api/admin/apps/other/accounts').send({ email: 'shared@example.com', name: 'Shared', password: 'another long pass', role: 'member' }).expect(409);
+    expect(again.body.code).toBe('already-member');
+  });
+  it('app admin of one app cannot add accounts to another app, and cannot attach with the admin role', async () => {
+    const s = await superadminAgent();
+    await s.post('/api/admin/apps/good/accounts').send({ email: 'goodadmin@example.com', name: 'GA', password: 'another long pass', role: 'admin' }).expect(201);
+    const ga = await signIn(app, 'goodadmin@example.com', 'another long pass');
+    await ga.post('/api/admin/apps/other/accounts').send({ email: 'z@example.com', name: 'Z', password: 'another long pass', role: 'member' }).expect(403);
+    await ga.post('/api/admin/apps/good/accounts').send({ email: 'shared@example.com', name: 'S', password: 'another long pass', role: 'admin' }).expect(403);
   });
   it('lists members with anonymous count and changes roles within meta.roles', async () => {
     const { agent } = await anonymousAgent();
@@ -138,10 +164,10 @@ describe('admin API edges', () => {
     expect((await s.patch(`/api/admin/apps/good/members/${ownerId}`).send({ role: 'member' }).expect(403)).body.code).toBe('owner');
     await s.delete(`/api/admin/apps/good/members/${ownerId}`).expect(403);
   });
-  it('account creation rejects a taken email with 409 and bad input with 400', async () => {
+  it('account creation rejects an existing member with 409 and bad input with 400', async () => {
     const s = await superadminAgent();
     const taken = await s.post('/api/admin/apps/good/accounts').send({ email: 'W@example.com', name: 'Dup', password: 'another long pass', role: 'member' }).expect(409);
-    expect(taken.body.message).toMatch(/different email/);
+    expect(taken.body.code).toBe('already-member');
     await s.post('/api/admin/apps/good/accounts').send({ email: 'short@example.com', name: 'S', password: 'short', role: 'member' }).expect(400);
   });
   it('share links: list, revoke, and refuse invite-only apps', async () => {
