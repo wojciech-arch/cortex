@@ -1,5 +1,6 @@
 import type { AppMeta, Locale, Logger } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
+import { MODEL_CALL_TIMEOUT_MS } from './call-model';
 import { estimateCostUsd } from './prices';
 import { getActivePrompt } from './prompts';
 import { resolveModel, type ModelChoice } from './provider';
@@ -38,6 +39,7 @@ export interface AppAiDeps {
   log: Logger;
   now?: () => Date;
   env?: Record<string, string | undefined>;
+  callTimeoutMs?: number;
 }
 
 // Thinking tokens count toward the output limit and current Claude models think by default, so the
@@ -59,7 +61,32 @@ function safeErrorFields(err: unknown): SafeErrorFields {
   };
 }
 
-function remediationHint(statusCode: number | undefined): string {
+// Backstop above the SDK's own abort: a callModel that ignores its abort still cannot hold a caller's lock.
+const CALL_BACKSTOP_MS = MODEL_CALL_TIMEOUT_MS + 5_000;
+const TIMEOUT_ERROR_NAMES = new Set(['TimeoutError', 'AbortError']);
+
+class CallTimeoutError extends Error {
+  constructor(ms: number) {
+    super(`model call exceeded ${ms} ms`);
+    this.name = 'TimeoutError';
+  }
+}
+
+async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new CallTimeoutError(ms)), ms);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function remediationHint(fields: SafeErrorFields): string {
+  if (TIMEOUT_ERROR_NAMES.has(fields.errorName)) return 'the model took too long; try again, and if it repeats, switch to a faster model in Admin → AI';
+  const { statusCode } = fields;
   if (statusCode === 401 || statusCode === 403) return 'check the API key in .env';
   if (statusCode === 429) return 'rate limited; try again in a moment';
   return 'try again; if it repeats, switch the model in Admin → AI';
@@ -69,18 +96,19 @@ export function createAppAi(deps: AppAiDeps): AppAi {
   const { platformDb: db, meta, callModel, log } = deps;
   const now = deps.now ?? (() => new Date());
   const env = deps.env ?? process.env;
+  const callTimeoutMs = deps.callTimeoutMs ?? CALL_BACKSTOP_MS;
 
   async function call(task: string, userId: string, choice: ModelChoice, system: string, messages: AiMessage[], maxOutputTokens: number): Promise<{ res: ModelResponse; usage: UsageRow }> {
     const started = Date.now();
     const base = { app: meta.slug, userId, task, provider: choice.provider, model: choice.modelId, createdAt: now() };
     let res: ModelResponse;
     try {
-      res = await callModel({ provider: choice.provider, modelId: choice.modelId, system, messages, maxOutputTokens });
+      res = await withTimeout(callModel({ provider: choice.provider, modelId: choice.modelId, system, messages, maxOutputTokens }), callTimeoutMs);
     } catch (err) {
       const fields = safeErrorFields(err);
       recordUsage(db, { ...base, inputTokens: 0, outputTokens: 0, costUsd: 0, durationMs: Date.now() - started, outcome: 'error' });
       log.error('ai call failed', { task, provider: choice.provider, model: choice.modelId, ...fields });
-      throw new AiError('unavailable', `AI provider ${choice.provider} (${choice.modelId}) failed (${fields.statusCode ?? fields.errorName}): ${remediationHint(fields.statusCode)}.`);
+      throw new AiError('unavailable', `AI provider ${choice.provider} (${choice.modelId}) failed (${fields.statusCode ?? fields.errorName}): ${remediationHint(fields)}.`);
     }
     const usage: UsageRow = { ...base, inputTokens: res.inputTokens, outputTokens: res.outputTokens,
       costUsd: estimateCostUsd(choice.modelId, res.inputTokens, res.outputTokens), durationMs: Date.now() - started, outcome: 'ok' };

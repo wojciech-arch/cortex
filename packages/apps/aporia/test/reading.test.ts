@@ -21,11 +21,11 @@ function fakeAi(reply: (input: AiRunInput) => string | 'CRISIS' = () => 'Czy to 
   };
   return { ai, calls };
 }
-function realAi(callModel: CallModel): AppAi {
+function realAi(callModel: CallModel, callTimeoutMs?: number): AppAi {
   const platformDb = openDb(':memory:');
   runMigrations(platformDb, aiMigrations);
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  return createAppAi({ platformDb, meta: META, callModel, log, env: { AI_PROVIDER: 'anthropic' } });
+  return createAppAi({ platformDb, meta: META, callModel, log, env: { AI_PROVIDER: 'anthropic' }, ...(callTimeoutMs ? { callTimeoutMs } : {}) });
 }
 const safetyOk = (req: ModelRequest) => req.system === SAFETY_CHECK_SYSTEM;
 const setup = () => {
@@ -206,5 +206,14 @@ describe('dialog', () => {
     const card = getSessionDetail(db, 'u1', id).cards[0]!;
     expect(card.messages).toHaveLength(1);
     expect(card.aiTurns).toBe(1);
+  });
+  it('a model call that never settles times out and releases the card lock', async () => {
+    const { db, id } = setup();
+    await openReading(db, fakeAi().ai, 'u1', id, 0, T0);
+    const hung = realAi((req) => (safetyOk(req)
+      ? Promise.resolve({ text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' })
+      : new Promise(() => {})), 20);
+    await expect(replyToCard(db, hung, 'u1', id, 0, 'halo', T0)).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(replyToCard(db, fakeAi().ai, 'u1', id, 0, 'halo', T0)).resolves.toMatchObject({ kind: 'reply', aiTurns: 2 });
   });
 });

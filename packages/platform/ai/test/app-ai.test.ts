@@ -10,11 +10,11 @@ const meta = parseAppMeta({
 const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 const input = { userId: 'u1', locale: 'pl' as const, system: 'TASK', messages: [{ role: 'user' as const, content: 'hello' }], promptKey: 'persona' };
 
-function setup(callModel: CallModel) {
+function setup(callModel: CallModel, extra: { callTimeoutMs?: number } = {}) {
   const db = openDb(':memory:');
   runMigrations(db, aiMigrations);
   ensureDefaultPrompts(db, 'aporia', { persona: 'PERSONA' });
-  const ai = createAppAi({ platformDb: db, meta, callModel, log, env: { AI_PROVIDER: 'anthropic' }, now: () => new Date('2026-12-05T10:00:00Z') });
+  const ai = createAppAi({ platformDb: db, meta, callModel, log, env: { AI_PROVIDER: 'anthropic' }, now: () => new Date('2026-12-05T10:00:00Z'), ...extra });
   return { db, ai };
 }
 const usage = (db: ReturnType<typeof openDb>) =>
@@ -124,6 +124,15 @@ describe('createAppAi.run', () => {
     const { ai, db } = setup(async () => ({ text: 'OK', inputTokens: 5, outputTokens: 1024, finishReason: 'length' }));
     await expect(ai.run('reading', input)).rejects.toMatchObject({ code: 'unavailable' });
     expect(usage(db)).toEqual([{ task: '_safety', outcome: 'error' }]);
+  });
+  it('gives up on a model call that never settles: unavailable with a timeout hint, logged as error', async () => {
+    const { ai, db } = setup((req) => (req.system === SAFETY_CHECK_SYSTEM
+      ? Promise.resolve({ text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' })
+      : new Promise(() => {})), { callTimeoutMs: 20 });
+    const err = await ai.run('reading', input).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'unavailable' });
+    expect((err as AiError).message).toMatch(/took too long/);
+    expect(usage(db)).toEqual([{ task: '_safety', outcome: 'ok' }, { task: 'reading', outcome: 'error' }]);
   });
   it('rejects undeclared tasks', async () => {
     const { ai } = setup(async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }));
