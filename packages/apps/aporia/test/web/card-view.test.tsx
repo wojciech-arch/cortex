@@ -31,4 +31,9 @@ describe('RevealCard', () => {
     rerender(<RevealCard card={card} revealed onReveal={() => {}} />);
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: /Architekt/ }).closest('[tabindex="-1"]'));
   });
+
+  it('does not take focus when it mounts already revealed', () => {
+    render(<RevealCard card={card} revealed onReveal={() => {}} />);
+    expect(document.activeElement).toBe(document.body);
+  });
 });

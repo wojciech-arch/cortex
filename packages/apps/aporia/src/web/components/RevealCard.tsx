@@ -6,7 +6,11 @@ import { CardView } from './CardView';
 export function RevealCard({ card, revealed, onReveal }: { card: Card; revealed: boolean; onReveal: () => void }) {
   const t = useAporiaT();
   const shown = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (revealed) shown.current?.focus(); }, [revealed]);
+  const wasRevealed = useRef(revealed);
+  useEffect(() => {
+    if (revealed && !wasRevealed.current) shown.current?.focus();
+    wasRevealed.current = revealed;
+  }, [revealed]);
   if (!revealed) {
     return (
       <button type="button" onClick={onReveal}
