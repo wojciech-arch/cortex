@@ -12,10 +12,16 @@ export const commonPl = {
     restoreTitle: 'Mam już dziennik', restoreLabel: 'Twoja fraza (5 słów)', restore: 'Otwórz dziennik',
     unknown: 'Żaden dziennik nie pasuje do tej frazy. Sprawdź słowa i ich kolejność.',
     tooMany: 'Zbyt wiele prób. Spróbuj ponownie za 15 minut.',
+    confirmMismatch: 'To nie jest ostatnie słowo frazy. Sprawdź zapisaną frazę i spróbuj ponownie.',
     linkInvalid: 'Ten link nie działa. Poproś osobę, która go wysłała, o nowy.',
   },
   errors: {
     generic: 'Coś poszło nie tak. Spróbuj ponownie.', appFailed: 'Ta aplikacja napotkała błąd. Pozostałe działają normalnie.',
+    network: 'Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.',
+    signedOut: 'Sesja wygasła. Zaloguj się ponownie lub otwórz link zaproszenia.',
+    forbidden: 'Nie masz dostępu do tej akcji.',
+    rateLimited: 'Zbyt wiele żądań. Odczekaj chwilę i spróbuj ponownie.',
+    notFound: 'Nie znaleziono aplikacji „{{slug}}”.',
     unavailable: 'Asystent jest chwilowo niedostępny. Spróbuj za chwilę.', budget: 'Limit AI tej aplikacji na ten miesiąc został wyczerpany.',
   },
   crisis: {

@@ -21,6 +21,16 @@ describe('common resources', () => {
   });
 });
 
+describe('setLocale', () => {
+  it('loads already-added app namespaces for the new locale', async () => {
+    const i18n = await initI18n('pl');
+    await addAppNamespace('demo2', { pl: async () => ({ hi: 'cześć' }), en: async () => ({ hi: 'hello' }) }, 'pl');
+    expect(i18n.t('demo2:hi')).toBe('cześć');
+    await setLocale('en');
+    expect(i18n.t('demo2:hi')).toBe('hello');
+  });
+});
+
 describe('getInitialLocale', () => {
   const setNav = (language: string) => vi.stubGlobal('navigator', { language });
   const store = new Map<string, string>();

@@ -14,10 +14,16 @@ export const commonEn: CommonResources = {
     restoreTitle: 'I already have a journal', restoreLabel: 'Your phrase (5 words)', restore: 'Open journal',
     unknown: 'No journal matches this phrase. Check the words and their order.',
     tooMany: 'Too many attempts. Try again in 15 minutes.',
+    confirmMismatch: 'That is not the last word of the phrase. Check the phrase you wrote down and try again.',
     linkInvalid: 'This link does not work. Ask the person who sent it for a new one.',
   },
   errors: {
     generic: 'Something went wrong. Please try again.', appFailed: 'This app hit an error. The other apps work normally.',
+    network: 'Cannot reach the server. Check your connection and try again.',
+    signedOut: 'Your session has expired. Sign in again or open your invitation link.',
+    forbidden: 'You do not have access to this action.',
+    rateLimited: 'Too many requests. Wait a moment and try again.',
+    notFound: 'App "{{slug}}" was not found.',
     unavailable: 'The assistant is temporarily unavailable. Try again in a moment.', budget: "This app's AI limit for the month has been used up.",
   },
   crisis: {

@@ -34,19 +34,26 @@ export async function initI18n(locale: Locale): Promise<i18n> {
   return i18next;
 }
 
+type NamespaceLoaders = Record<Locale, () => Promise<Record<string, unknown>>>;
+const appNamespaces = new Map<string, NamespaceLoaders>();
+
+async function loadBundle(ns: string, loaders: NamespaceLoaders, locale: Locale): Promise<void> {
+  if (!i18next.hasResourceBundle(locale, ns)) i18next.addResourceBundle(locale, ns, await loaders[locale]());
+}
+
 export async function setLocale(locale: Locale): Promise<void> {
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, locale);
   } catch {
     // Blocked storage only loses persistence; the in-memory locale still changes.
   }
+  await Promise.all([...appNamespaces].map(([ns, loaders]) => loadBundle(ns, loaders, locale)));
   await i18next.changeLanguage(locale);
 }
 
-export async function addAppNamespace(ns: string, resources: Record<Locale, () => Promise<Record<string, unknown>>>, locale: Locale): Promise<void> {
-  for (const l of [locale, DEFAULT_LOCALE] as const) {
-    if (!i18next.hasResourceBundle(l, ns)) i18next.addResourceBundle(l, ns, await resources[l]());
-  }
+export async function addAppNamespace(ns: string, resources: NamespaceLoaders, locale: Locale): Promise<void> {
+  appNamespaces.set(ns, resources);
+  for (const l of new Set([locale, DEFAULT_LOCALE])) await loadBundle(ns, resources, l);
 }
 
 export function createNamespaceHook<R>(ns: string) {
