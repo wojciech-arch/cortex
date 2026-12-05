@@ -165,7 +165,7 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
       app: meta.slug, label: body.data.label, maxUses: body.data.maxUses,
       expiresAt: body.data.expiresAt ? new Date(body.data.expiresAt) : null, createdBy: actor(res).id,
     });
-    res.status(201).json({ id, url: `${deps.baseURL.replace(/\/$/, '')}/${meta.slug}/welcome?t=${token}` });
+    res.status(201).json({ id, url: `${deps.baseURL.replace(/\/$/, '')}/${meta.slug}/welcome#t=${token}` });
   });
 
   r.delete('/apps/:slug/share-links/:id', appAdmin, (req, res) => {

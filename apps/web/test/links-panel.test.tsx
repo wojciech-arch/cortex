@@ -14,14 +14,14 @@ describe('LinksPanel', () => {
   it('creates a link and shows its URL once with a copy warning', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(json({ links: [] }))
-      .mockResolvedValueOnce(json({ id: 'l1', url: 'https://x/aporia/welcome?t=abc' }, 201))
+      .mockResolvedValueOnce(json({ id: 'l1', url: 'https://x/aporia/welcome#t=abc' }, 201))
       .mockResolvedValue(json({ links: [{ id: 'l1', label: 'beta', maxUses: 30, uses: 0, expiresAt: null, revokedAt: null, createdAt: '2026-12-05T00:00:00Z' }] }));
     vi.stubGlobal('fetch', fetchMock);
     render(<QueryClientProvider client={client()}><LinksPanel slug="aporia" /></QueryClientProvider>);
     fireEvent.change(await screen.findByLabelText('Etykieta'), { target: { value: 'beta' } });
     fireEvent.change(screen.getByLabelText('Maks. użyć'), { target: { value: '30' } });
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz link' }));
-    expect(await screen.findByText('https://x/aporia/welcome?t=abc')).toBeTruthy();
+    expect(await screen.findByText('https://x/aporia/welcome#t=abc')).toBeTruthy();
     expect(screen.getByText(/nie pokażemy go ponownie/)).toBeTruthy();
     expect(JSON.parse(fetchMock.mock.calls[1]![1].body as string)).toEqual({ label: 'beta', maxUses: 30, expiresAt: null });
   });

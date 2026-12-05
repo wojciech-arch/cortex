@@ -16,11 +16,11 @@ const memoryStorage = () => {
 
 function Where() {
   const l = useLocation();
-  return <p data-testid="where">{l.pathname}{l.search}</p>;
+  return <p data-testid="where">{l.pathname}{l.search}{l.hash}</p>;
 }
 
 const future = { v7_startTransition: true, v7_relativeSplatPath: true } as const;
-function renderWelcome(entry = '/demo/welcome?t=tok12345', me: { isAnonymous: boolean } | null = null) {
+function renderWelcome(entry = '/demo/welcome#t=tok12345', me: { isAnonymous: boolean } | null = null) {
   const qc = new QueryClient();
   qc.setQueryData(['me'], me);
   return render(
@@ -89,6 +89,24 @@ describe('Welcome', () => {
     expect(JSON.stringify([...local.data])).not.toContain('omega');
     expect(JSON.stringify([...session.data])).not.toContain('omega');
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('reads the token from the URL fragment and posts it', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => phraseResponse());
+    vi.stubGlobal('fetch', fetchMock);
+    renderWelcome('/demo/welcome#t=frag12345');
+    await screen.findByText('alfa · beta · gamma · delta · omega');
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as [unknown, RequestInit])[1].body))).toMatchObject({ token: 'frag12345' });
+    expect(screen.getByTestId('where').textContent).toBe('/demo/welcome');
+  });
+
+  it('still accepts an older ?t= link and strips it from the URL', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => phraseResponse());
+    vi.stubGlobal('fetch', fetchMock);
+    renderWelcome('/demo/welcome?t=query12345');
+    await screen.findByText('alfa · beta · gamma · delta · omega');
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as [unknown, RequestInit])[1].body))).toMatchObject({ token: 'query12345' });
+    expect(screen.getByTestId('where').textContent).toBe('/demo/welcome');
   });
 
   it('never posts when the page opens without a token, and shows the invalid-link text', async () => {

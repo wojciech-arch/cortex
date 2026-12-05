@@ -83,7 +83,7 @@ describe('admin API', () => {
     await s.post('/api/admin/apps/good/accounts').send({ email: 'author@example.com', name: 'Author', password: 'another long pass', role: 'admin' }).expect(201);
     const author = await signIn(app, 'author@example.com', 'another long pass');
     const created = await author.post('/api/admin/apps/good/share-links').send({ label: 'beta', maxUses: 30, expiresAt: null }).expect(201);
-    expect(created.body.url).toMatch(/\/good\/welcome\?t=/);
+    expect(created.body.url).toMatch(/\/good\/welcome#t=[^?]+$/);
     await author.post('/api/admin/apps/good/accounts').send({ email: 'x@example.com', name: 'X', password: 'another long pass', role: 'member' }).expect(403);
     await author.get('/api/admin/apps/other/members').expect(403);
   });

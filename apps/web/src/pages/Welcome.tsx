@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { isLocale } from '@cortex/platform-core';
@@ -15,7 +15,7 @@ function foldWord(word: string): string {
 
 export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<{ default: AppWeb }>>> }) {
   const { slug = '' } = useParams();
-  const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const t = useCommonT();
   const { i18n } = useTranslation();
   const nav = useNavigate();
@@ -41,17 +41,18 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
   }, [apps, noticeSlug, i18n.language]);
 
   // Mount-only: the single-use token is read once and removed from the URL before the request, so reload/Back can never re-join.
+  // Links carry it in the fragment (#t=), which never reaches server logs; ?t= is read for links issued before that.
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const token = params.get('t');
+    const token = new URLSearchParams(location.hash.slice(1)).get('t') ?? new URLSearchParams(location.search).get('t');
     if (!token) {
       const me = qc.getQueryData<Me | null>(['me']);
       if (me?.isAnonymous) nav(`/${slug}`, { replace: true });
       else setError(t('phrase.linkInvalid'));
       return;
     }
-    setParams({}, { replace: true });
+    nav({ pathname: location.pathname, search: '', hash: '' }, { replace: true });
     apiFetch<{ phrase: string; app: string }>('/api/auth/phrase/join', { method: 'POST', json: { token, locale: isLocale(i18n.language) ? i18n.language : 'pl' } })
       .then((r) => { setJoinedApp(r.app); setPhrase(r.phrase); })
       .catch((e: unknown) => {
