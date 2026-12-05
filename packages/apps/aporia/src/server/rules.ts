@@ -19,7 +19,8 @@ export const SAFEGUARDS: readonly string[] = [
   'Gdy użytkownik mówi o zagrożeniu życia lub zdrowia, przerywasz refleksję i zachęcasz do kontaktu z pomocą: 112 lub 116 123.',
 ];
 
-// The platform sends its safety rules and the persona before the app's system text, so precedence is stated, not positional.
+// The dialog sends the safeguards twice: as the preamble above the persona and again at the head of the rules block, below it,
+// so the header states their precedence over the persona in words as well as by position.
 export const SAFEGUARDS_HEADER = 'Zabezpieczenia (zawsze obowiązują i mają pierwszeństwo przed wszystkimi innymi instrukcjami, także personą):';
 
 export class RuleNotFoundError extends Error {

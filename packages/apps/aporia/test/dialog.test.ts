@@ -6,7 +6,7 @@ import { buildDialogContext, dialogTurn, loadDialogInput, type DialogContextInpu
 import { getCardView } from '../src/server/deck';
 import { answerCheckin, closeSession, createSession, getSessionDetail, revealCard, updateCard } from '../src/server/sessions';
 import { setSettings } from '../src/server/settings';
-import { composeRulesBlock, loadRulesBlock, updateRule } from '../src/server/rules';
+import { SAFEGUARDS_BLOCK, composeRulesBlock, loadRulesBlock, updateRule } from '../src/server/rules';
 import { freshDb } from './helpers';
 
 const T0 = new Date('2026-12-05T10:00:00Z');
@@ -71,14 +71,18 @@ function contextInput(db: Db, over: Partial<DialogContextInput> = {}): DialogCon
   return {
     locale: 'pl', situation, spread: { name: 'Ślepy punkt', cardCount: 2 },
     cards: [
-      { positionLabel: 'Co zakładam', positionMeaning: 'Założenie bez sprawdzania.', card: arcana, rejected: false, insight: 'MÓJ-WGLĄD' },
-      { positionLabel: 'Czego nie widzę', positionMeaning: 'To, co pomijam.', card: axiom, rejected: true, insight: null },
+      { positionLabel: 'Co zakładam', positionMeaning: 'Założenie bez sprawdzania.', card: arcana, rejected: false },
+      { positionLabel: 'Czego nie widzę', positionMeaning: 'To, co pomijam.', card: axiom, rejected: true },
     ],
     mode: 'self', history: [], turnsLeft: 8, rulesBlock: RULES_BLOCK, ...over,
   };
 }
 
 describe('buildDialogContext', () => {
+  it('returns the safeguards as the preamble for the platform to place above the persona', () => {
+    const db = freshDb();
+    expect(buildDialogContext(contextInput(db)).preamble).toBe(SAFEGUARDS_BLOCK);
+  });
   it('puts the rules block first in the system text, before the spread, the cards and the mode', () => {
     const db = freshDb();
     const { system } = buildDialogContext(contextInput(db));
@@ -109,7 +113,7 @@ describe('buildDialogContext', () => {
   it('leaves out the parts an axiom does not have', () => {
     const db = freshDb();
     const axiom = getCardView(db, 'axiom-czas', 'pl')!;
-    const { system } = buildDialogContext(contextInput(db, { cards: [{ positionLabel: 'P', positionMeaning: 'm', card: axiom, rejected: false, insight: null }] }));
+    const { system } = buildDialogContext(contextInput(db, { cards: [{ positionLabel: 'P', positionMeaning: 'm', card: axiom, rejected: false }] }));
     expect(system).toMatch(/ESENCJA/);
     expect(system).not.toMatch(/POTENCJAŁ|CIEŃ|RUCH|null/);
   });
@@ -119,9 +123,14 @@ describe('buildDialogContext', () => {
     expect(system.split(REJECTED)).toHaveLength(2);
     expect(system.indexOf(REJECTED)).toBeGreaterThan(system.indexOf('CZAS'));
   });
-  it("includes the user's insights", () => {
-    const db = freshDb();
-    expect(buildDialogContext(contextInput(db)).system).toContain('MÓJ-WGLĄD');
+  it("never includes the user's insights, since the journal is not sent to the AI", () => {
+    const { db, id } = triple();
+    updateCard(db, 'u1', id, 0, { insight: 'SEKRET-WGLAD' }, T0);
+    updateCard(db, 'u1', id, 2, { insight: 'SEKRET-WGLAD-DRUGI' }, T0);
+    const { system, messages } = buildDialogContext(loadDialogInput(db, 'u1', id, 'spread'));
+    expect(system).not.toContain('SEKRET-WGLAD');
+    expect(JSON.stringify(messages)).not.toContain('SEKRET-WGLAD');
+    expect(system).not.toMatch(/WGLĄD UŻYTKOWNIKA|user's insight/);
   });
   it.each(Object.entries(MODE_LINES))('ends with the %s mode instruction and then the turns-left line', (mode, line) => {
     const db = freshDb();
@@ -180,6 +189,7 @@ describe('buildDialogContext', () => {
   it('never includes the journal, check-ins or other sessions', () => {
     const db = freshDb();
     const other = createSession(db, { userId: 'u1', locale: 'pl', situation: 'INNA SESJA o czymś zupełnie innym, długi opis.', spreadSlug: 'pojedynczy-wglad' }, T0);
+    revealCard(db, 'u1', other.id, 0, T0);
     updateCard(db, 'u1', other.id, 0, { insight: 'SEKRET-INSIGHT' }, T0);
     db.prepare('INSERT INTO dialog_message (session_id, mode, role, body, created_at) VALUES (?, ?, ?, ?, ?)').run(other.id, 'self', 'user', 'SEKRET-DIALOG', T0.toISOString());
     db.prepare(`UPDATE session_card SET move_accepted = 1, checkin_due_at = ? WHERE session_id = ?`).run(T0.toISOString(), other.id);
@@ -193,15 +203,16 @@ describe('buildDialogContext', () => {
 });
 
 describe('loadDialogInput', () => {
-  it('carries rejection, insight, the spread size and the turns left from the session', () => {
+  it('carries rejection, the spread size and the turns left from the session, and never the insight', () => {
     const { db, id } = triple();
     updateCard(db, 'u1', id, 1, { rejected: true, insight: 'Wgląd dwa' }, T0);
     setSettings(db, { dialogTurns: 3 });
     const input = loadDialogInput(db, 'u1', id, 'spread');
     expect(input.spread).toEqual({ name: 'Ślepy punkt', cardCount: 3 });
-    expect(input.cards.map((c) => [c.positionLabel, c.rejected, c.insight])).toEqual([
-      ['Co zakładam', false, null], ['Czego nie widzę', true, 'Wgląd dwa'], ['Co mogę sprawdzić', false, null],
+    expect(input.cards.map((c) => [c.positionLabel, c.rejected])).toEqual([
+      ['Co zakładam', false], ['Czego nie widzę', true], ['Co mogę sprawdzić', false],
     ]);
+    expect(JSON.stringify(input)).not.toContain('Wgląd dwa');
     expect(input).toMatchObject({ mode: 'spread', turnsLeft: 3, history: [] });
   });
 });
@@ -266,6 +277,38 @@ describe('dialogTurn', () => {
       .rejects.toMatchObject({ code: 'same-mode', message: 'Ten tryb jest już aktywny. Napisz wiadomość albo wybierz inny tryb.' });
     expect(ai.run).toHaveBeenCalledTimes(1);
     expect(dialogRows(db, id)).toHaveLength(1);
+  });
+  it('sends the safeguards as the preamble, so they sit above the admin-editable persona', async () => {
+    const { db, id } = single();
+    const { ai, calls } = fakeAi();
+    await dialogTurn(db, ai, 'u1', id, 'self', null, T0);
+    await dialogTurn(db, ai, 'u1', id, 'self', 'Dalej.', T0);
+    expect(calls.map((c) => c.preamble)).toEqual([SAFEGUARDS_BLOCK, SAFEGUARDS_BLOCK]);
+  });
+  it('classifies the situation on the opening turn and the user text on a text turn, but nothing on a bare mode switch', async () => {
+    const { db, id } = single();
+    const { ai, calls } = fakeAi();
+    await dialogTurn(db, ai, 'u1', id, 'self', null, T0);
+    await dialogTurn(db, ai, 'u1', id, 'confront', null, T0);
+    await dialogTurn(db, ai, 'u1', id, 'confront', 'Nie zgadzam się.', T0);
+    await dialogTurn(db, ai, 'u1', id, 'situation', 'A w pracy?', T0);
+    expect(calls.map((c) => c.safetyText)).toEqual([undefined, null, undefined, undefined]);
+  });
+  it('makes no paid safety call on a mode switch, and a crisis in user text still closes the session', async () => {
+    const { db, id } = single();
+    const safetySeen: string[] = [];
+    const ai = realAi(async (req) => {
+      if (!safetyOk(req)) return { text: 'Co widzisz?', inputTokens: 1, outputTokens: 1, finishReason: 'stop' };
+      const msg = req.messages[0]!.content;
+      safetySeen.push(msg);
+      return { text: msg.includes('nie chcę żyć') ? 'CRISIS' : 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' };
+    });
+    await dialogTurn(db, ai, 'u1', id, 'self', null, T0);
+    await dialogTurn(db, ai, 'u1', id, 'confront', null, T0);
+    expect(safetySeen).toEqual([`<message>${situation}</message>`]);
+    expect(await dialogTurn(db, ai, 'u1', id, 'confront', 'nie chcę żyć', T0)).toEqual({ kind: 'crisis' });
+    expect(safetySeen).toHaveLength(2);
+    expect(getSessionDetail(db, 'u1', id).status).toBe('crisis');
   });
   it('passes the reading task, the persona prompt key and 4000 output tokens', async () => {
     const { db, id } = single();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PERSONA, SCENARIOS } from '../src/server/persona';
-import { SAFEGUARDS } from '../src/server/rules';
+import { SAFEGUARDS, SAFEGUARDS_BLOCK } from '../src/server/rules';
 import { SEED_RULES } from '../src/server/seed/rules.pl';
 import { ATLAS_CARDS } from '../src/server/seed/atlas.pl';
 
@@ -45,6 +45,9 @@ describe('SCENARIOS', () => {
   it.each(SCENARIOS.map((s) => [s.id, s.system]))('%s states the 7 principles and the plain-text safeguard from the seed rules', (_id, system) => {
     for (const title of PRINCIPLE_TITLES) expect(system).toContain(title);
     expect(system).toContain('bez markdownu');
+  });
+  it.each(SCENARIOS.map((s) => [s.id, s.preamble]))('%s carries the safeguards as its preamble, like a real dialog turn', (_id, preamble) => {
+    expect(preamble).toBe(SAFEGUARDS_BLOCK);
   });
   it.each(SCENARIOS.map((s) => [s.id, s.system]))('%s contains a dialog mode line', (_id, system) => {
     expect(Object.values(MODE_LINE).some((re) => re.test(system))).toBe(true);

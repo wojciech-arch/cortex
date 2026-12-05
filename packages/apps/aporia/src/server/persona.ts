@@ -50,17 +50,17 @@ const single = (cardId: string): ScenarioCard[] =>
   [{ cardId, positionLabel: 'Perspektywa', positionMeaning: 'Soczewka, przez którą warto spojrzeć na sytuację.' }];
 
 function scenario({ id, title, mode, situation, spreadName = 'Pojedynczy wgląd', cards, history = [] }: ScenarioInput): AiScenario {
-  const { system, messages } = buildDialogContext({
+  const { preamble, system, messages } = buildDialogContext({
     locale: 'pl', situation, spread: { name: spreadName, cardCount: cards.length },
     cards: cards.map((c) => ({
-      positionLabel: c.positionLabel, positionMeaning: c.positionMeaning, card: card(c.cardId), rejected: c.rejected ?? false, insight: null,
+      positionLabel: c.positionLabel, positionMeaning: c.positionMeaning, card: card(c.cardId), rejected: c.rejected ?? false,
     })),
     mode,
     history: history.map((h) => ({ ...h, mode, createdAt: '2026-12-05T10:00:00.000Z' })),
     turnsLeft: 8 - history.filter((h) => h.role === 'ai').length,
     rulesBlock: SEED_RULES_BLOCK,
   });
-  return { id, title, task: 'reading', locale: 'pl', system, messages };
+  return { id, title, task: 'reading', locale: 'pl', preamble, system, messages };
 }
 
 export const SCENARIOS: readonly AiScenario[] = [

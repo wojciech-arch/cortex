@@ -15,7 +15,8 @@ export interface DialogContextInput {
   locale: Locale;
   situation: string;
   spread: { name: string; cardCount: number };
-  cards: { positionLabel: string; positionMeaning: string; card: CardView; rejected: boolean; insight: string | null }[];
+  // No insight field on purpose: the journal (insights included) never reaches the AI, as the in-app notice promises.
+  cards: { positionLabel: string; positionMeaning: string; card: CardView; rejected: boolean }[];
   mode: DialogMode;
   history: DialogMessage[];
   turnsLeft: number;
@@ -49,11 +50,11 @@ function cardLines(entry: DialogContextInput['cards'][number], idx: number): str
     `PYTANIE KONFRONTACYJNE / question: ${c.question}`,
     c.move ? `RUCH / move: ${c.move}` : '',
     entry.rejected ? REJECTED_NOTE : '',
-    entry.insight ? `WGLĄD UŻYTKOWNIKA / user's insight: ${entry.insight}` : '',
   ];
 }
 
-export function buildDialogContext(input: DialogContextInput): { system: string; messages: AiMessage[] } {
+/** `preamble` goes to `ai.run` as is: the platform places it right after its safety rules, above the persona. */
+export function buildDialogContext(input: DialogContextInput): { preamble: string; system: string; messages: AiMessage[] } {
   if (!input.rulesBlock.startsWith(SAFEGUARDS_BLOCK)) {
     throw new Error('rulesBlock does not open with the safeguards. Build it with composeRulesBlock/loadRulesBlock so the safeguards open the system text.');
   }
@@ -66,7 +67,7 @@ export function buildDialogContext(input: DialogContextInput): { system: string;
       ? 'This is your last turn in this dialog: close the thread gently and invite the user to write their own insight.'
       : `You have ${input.turnsLeft} turns left in this dialog.`,
   ].filter(Boolean).join('\n');
-  return { system, messages: dialogMessages(input) };
+  return { preamble: SAFEGUARDS_BLOCK, system, messages: dialogMessages(input) };
 }
 
 const switchMarker = (mode: DialogMode): AiMessage => ({ role: 'user', content: `(Zmieniam tryb na: ${MODE_LABEL[mode]})` });
@@ -100,7 +101,7 @@ function toDialogInput(s: SessionDetail, mode: DialogMode, rulesBlock: string): 
     cards: s.cards.map((c) => {
       const position = s.spread.positions.find((p) => p.idx === c.positionIdx);
       if (!position) throw new SessionError('bad-position', `This session has no position ${c.positionIdx + 1} in its spread. Ask the admin to restore the spread's positions.`);
-      return { positionLabel: position.label, positionMeaning: position.meaning, card: c.card, rejected: c.rejected, insight: c.insight };
+      return { positionLabel: position.label, positionMeaning: position.meaning, card: c.card, rejected: c.rejected };
     }),
     mode,
     history: s.dialog,
@@ -146,8 +147,10 @@ async function runTurn(db: Db, ai: AppAi, userId: string, sessionId: string, loa
   const input = userBody === null
     ? loaded
     : { ...loaded, history: [...loaded.history, { mode: loaded.mode, role: 'user' as const, body: userBody, createdAt: now.toISOString() }] };
-  const { system, messages } = buildDialogContext(input);
-  const result = await ai.run('reading', { userId, locale: input.locale, system, messages, promptKey: 'persona', maxOutputTokens: 4000 });
+  const { preamble, system, messages } = buildDialogContext(input);
+  // A bare mode switch adds no user text. The opening turn has no text either, but it is the first time the situation is classified.
+  const safetyText = userBody === null && loaded.history.length > 0 ? null : undefined;
+  const result = await ai.run('reading', { userId, locale: input.locale, preamble, system, messages, safetyText, promptKey: 'persona', maxOutputTokens: 4000 });
   if (result.kind === 'crisis') {
     closeSession(db, userId, sessionId, now, 'crisis');
     return { kind: 'crisis' };
