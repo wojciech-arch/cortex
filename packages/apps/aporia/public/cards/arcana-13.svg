@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="112 170.39 110.59 110.59" color="#292B28" fill="none">
+<path fill-rule="evenodd" style="fill:var(--aporia-accent, #9E4C3B)" d="M 147.27 225.68 C 147.27 230.42 143.43 234.26 138.7 234.26 C 133.96 234.26 130.11 230.42 130.11 225.68 C 130.11 220.95 133.96 217.1 138.7 217.1 C 143.43 217.1 147.27 220.95 147.27 225.68"/>
+<path fill="none" stroke="currentColor" stroke-width="1.2" stroke-miterlimit="10" transform="matrix(0.95339, 0, 0, 0.95339, 119.62712, 173.24633)" d="M 26 48 L 85 10"/>
+<path fill="none" stroke="currentColor" stroke-width="1.2" stroke-miterlimit="10" transform="matrix(0.95339, 0, 0, 0.95339, 119.62712, 173.24633)" d="M 26 62 L 85 100"/>
+<path fill="none" stroke="currentColor" stroke-width="1.2" stroke-miterlimit="10" transform="matrix(0.95339, 0, 0, 0.95339, 200.66483, 225.68249)" d="M 10 0 C 10 24.85 5.52 45 0 45 C -5.52 45 -10 24.85 -10 0 C -10 -24.85 -5.52 -45 0 -45 C 5.52 -45 10 -24.85 10 0"/>
+</svg>

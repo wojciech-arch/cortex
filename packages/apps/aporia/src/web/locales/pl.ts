@@ -14,7 +14,7 @@ export const aporiaPl = {
     situationLabel: 'Sytuacja, decyzja, relacja, myśl, która powraca…', situationHint: 'Od 20 do 2000 znaków.',
     counter: '{{count}} / 2000', spread: 'Wybierz rozkład', draw: 'Wylosuj karty', notEnough: 'W talii jest za mało kart na ten rozkład.',
   },
-  card: { reveal: 'Odkryj kartę', essence: 'Esencja', potential: 'Potencjał', shadow: 'Cień', question: 'Pytanie konfrontacyjne', move: 'Ruch', position: 'Pozycja {{n}}' },
+  card: { reveal: 'Odkryj kartę', signature: 'A P O R I A', intervention: 'Interwencja', essence: 'Esencja', potential: 'Potencjał', shadow: 'Cień', question: 'Pytanie konfrontacyjne', move: 'Ruch', position: 'Pozycja {{n}}' },
   dialog: {
     you: 'Ty', guide: 'Aporia', placeholder: 'Twoja odpowiedź…', send: 'Wyślij', thinking: 'Aporia zastanawia się…',
     turnsLeft: 'Pozostałe pytania przewodnika: {{n}} z {{total}}', capReached: 'Ta karta wyczerpała pytania. Zapisz swój wgląd.',

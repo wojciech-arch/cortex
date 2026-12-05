@@ -16,7 +16,7 @@ export const aporiaEn: AporiaResources = {
     situationLabel: 'A situation, a decision, a relationship, a thought that keeps coming back…', situationHint: '20 to 2000 characters.',
     counter: '{{count}} / 2000', spread: 'Choose a spread', draw: 'Draw the cards', notEnough: 'The deck has too few cards for this spread.',
   },
-  card: { reveal: 'Reveal the card', essence: 'Essence', potential: 'Potential', shadow: 'Shadow', question: 'Confronting question', move: 'Move', position: 'Position {{n}}' },
+  card: { reveal: 'Reveal the card', signature: 'A P O R I A', intervention: 'Intervention', essence: 'Essence', potential: 'Potential', shadow: 'Shadow', question: 'Confronting question', move: 'Move', position: 'Position {{n}}' },
   dialog: {
     you: 'You', guide: 'Aporia', placeholder: 'Your answer…', send: 'Send', thinking: 'Aporia is thinking…',
     turnsLeft: 'Guide questions left: {{n}} of {{total}}', capReached: 'This card has used all its questions. Write your insight.',

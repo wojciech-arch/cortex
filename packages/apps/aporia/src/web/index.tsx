@@ -1,3 +1,6 @@
+import '@fontsource/lato/400.css';
+import './aporia.css';
+import { Outlet } from 'react-router-dom';
 import type { AppWeb } from '@cortex/platform-ui';
 import { CardsAdmin } from './admin/CardsAdmin';
 import { SettingsAdmin } from './admin/SettingsAdmin';
@@ -10,14 +13,21 @@ import { SessionPage } from './pages/SessionPage';
 import { Start } from './pages/Start';
 import { WelcomeNotice } from './pages/WelcomeNotice';
 
+export function AporiaTheme() {
+  return <div className="aporia-theme"><Outlet /></div>;
+}
+
 const appWeb: AppWeb = {
-  routes: [
-    { index: true, element: <Home /> },
-    { path: 'start', element: <Start /> },
-    { path: 's/:id', element: <SessionPage /> },
-    { path: 'journal', element: <Journal /> },
-    { path: 'journal/:id', element: <JournalEntry /> },
-  ],
+  routes: [{
+    element: <AporiaTheme />,
+    children: [
+      { index: true, element: <Home /> },
+      { path: 'start', element: <Start /> },
+      { path: 's/:id', element: <SessionPage /> },
+      { path: 'journal', element: <Journal /> },
+      { path: 'journal/:id', element: <JournalEntry /> },
+    ],
+  }],
   adminRoutes: [
     { path: 'cards', label: { pl: 'Karty', en: 'Cards' }, element: <CardsAdmin /> },
     { path: 'spreads', label: { pl: 'Rozkłady', en: 'Spreads' }, element: <SpreadsAdmin /> },

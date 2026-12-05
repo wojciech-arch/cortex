@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="371.68 385.12 110.59 110.59" color="#292B28" fill="none">
+<path fill="currentColor" fill-rule="evenodd" d="M 443.19 440.42 C 443.19 449.37 435.93 456.63 426.98 456.63 C 418.03 456.63 410.77 449.37 410.77 440.42 C 410.77 431.47 418.03 424.21 426.98 424.21 C 435.93 424.21 443.19 431.47 443.19 440.42"/>
+<path fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 4" stroke-miterlimit="10" transform="matrix(0.95339, 0, 0, 0.95339, 426.98035, 440.42117)" d="M 26 0 C 26 14.36 14.36 26 0 26 C -14.36 26 -26 14.36 -26 0 C -26 -14.36 -14.36 -26 0 -26 C 14.36 -26 26 -14.36 26 0"/>
+<path fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 4" stroke-miterlimit="10" transform="matrix(0.95339, 0, 0, 0.95339, 426.98035, 440.42117)" d="M 35 0 C 35 19.33 19.33 35 0 35 C -19.33 35 -35 19.33 -35 0 C -35 -19.33 -19.33 -35 0 -35 C 19.33 -35 35 -19.33 35 0"/>
+<path fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 4" stroke-miterlimit="10" transform="matrix(0.95339, 0, 0, 0.95339, 426.98035, 440.42117)" d="M 44 0 C 44 24.3 24.3 44 0 44 C -24.3 44 -44 24.3 -44 0 C -44 -24.3 -24.3 -44 0 -44 C 24.3 -44 44 -24.3 44 0"/>
+<path fill-rule="evenodd" style="fill:var(--aporia-accent, #9E4C3B)" d="M 430.79 440.42 C 430.79 442.53 429.09 444.23 426.98 444.23 C 424.88 444.23 423.17 442.53 423.17 440.42 C 423.17 438.32 424.88 436.61 426.98 436.61 C 429.09 436.61 430.79 438.32 430.79 440.42"/>
+</svg>

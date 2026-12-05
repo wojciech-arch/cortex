@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="371.68 170.39 110.59 110.59" color="#292B28" fill="none">
+<path fill="currentColor" fill-rule="evenodd" d="M 432.7 187.55 C 432.7 190.71 430.14 193.27 426.98 193.27 C 423.82 193.27 421.26 190.71 421.26 187.55 C 421.26 184.39 423.82 181.83 426.98 181.83 C 430.14 181.83 432.7 184.39 432.7 187.55"/>
+<path fill="none" stroke="currentColor" stroke-width="1.2" stroke-miterlimit="10" transform="matrix(0.95339, 0, 0, 0.95339, 379.31111, 173.24633)" d="M 12 95 L 50 15 L 88 95"/>
+<path fill="none" stroke="currentColor" stroke-width="1.2" stroke-miterlimit="10" transform="matrix(0.95339, 0, 0, 0.95339, 379.31111, 173.24633)" d="M 8 45 L 92 45"/>
+<path fill="none" stroke="currentColor" stroke-width="1.2" stroke-miterlimit="10" transform="matrix(0.95339, 0, 0, 0.95339, 379.31111, 173.24633)" d="M 8 65 L 92 65"/>
+<path fill="none" stroke-width="1.2" stroke-miterlimit="10" transform="matrix(0.95339, 0, 0, 0.95339, 379.31111, 173.24633)" style="stroke:var(--aporia-accent, #9E4C3B)" d="M 12 95 L 75 45"/>
+<path fill="none" stroke-width="1.2" stroke-miterlimit="10" transform="matrix(0.95339, 0, 0, 0.95339, 379.31111, 173.24633)" style="stroke:var(--aporia-accent, #9E4C3B)" d="M 88 95 L 25 45"/>
+<path fill="currentColor" fill-rule="evenodd" d="M 394.57 263.82 C 394.57 265.93 392.86 267.63 390.75 267.63 C 388.64 267.63 386.94 265.93 386.94 263.82 C 386.94 261.71 388.64 260 390.75 260 C 392.86 260 394.57 261.71 394.57 263.82"/>
+<path fill="currentColor" fill-rule="evenodd" d="M 467.02 263.82 C 467.02 265.93 465.32 267.63 463.21 267.63 C 461.1 267.63 459.39 265.93 459.39 263.82 C 459.39 261.71 461.1 260 463.21 260 C 465.32 260 467.02 261.71 467.02 263.82"/>
+<path fill-rule="evenodd" style="fill:var(--aporia-accent, #9E4C3B)" d="M 406.01 216.15 C 406.01 217.73 404.73 219.01 403.14 219.01 C 401.57 219.01 400.29 217.73 400.29 216.15 C 400.29 214.57 401.57 213.29 403.14 213.29 C 404.73 213.29 406.01 214.57 406.01 216.15"/>
+<path fill-rule="evenodd" style="fill:var(--aporia-accent, #9E4C3B)" d="M 453.68 216.15 C 453.68 217.73 452.39 219.01 450.82 219.01 C 449.23 219.01 447.95 217.73 447.95 216.15 C 447.95 214.57 449.23 213.29 450.82 213.29 C 452.39 213.29 453.68 214.57 453.68 216.15"/>
+</svg>

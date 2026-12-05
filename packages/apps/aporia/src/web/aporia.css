@@ -1,0 +1,63 @@
+.aporia-theme {
+  --aporia-surface: #292b28;
+  --aporia-ivory: #eae6dc;
+  --aporia-accent: #9e4c3b;
+  --aporia-muted: rgb(234 230 220 / 0.75);
+  --aporia-alert: #e3a595;
+  min-height: 100vh;
+  background-color: var(--aporia-surface);
+  color: var(--aporia-ivory);
+  font-family: Lato, system-ui, sans-serif;
+}
+
+.aporia-card[data-variant='arcana'] {
+  background-color: var(--aporia-ivory, #eae6dc);
+  color: var(--aporia-surface, #292b28);
+}
+.aporia-card[data-variant='arcana'] .aporia-card-label {
+  color: var(--aporia-accent, #9e4c3b);
+}
+.aporia-card[data-variant='axiom'] {
+  background-color: var(--aporia-accent, #9e4c3b);
+  color: var(--aporia-ivory, #eae6dc);
+}
+.aporia-card-rule {
+  border-top: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+}
+
+/*
+ * The pages predate the dark profile and use light-theme Tailwind utilities. These scoped re-mappings keep them
+ * legible on the dark surface (WCAG AA) until the pages are restyled; they apply only inside .aporia-theme.
+ */
+.aporia-theme .font-serif {
+  font-family: inherit;
+}
+.aporia-theme :is(.text-stone-500, .text-stone-600, .text-stone-700) {
+  color: var(--aporia-muted);
+}
+.aporia-theme .text-red-700 {
+  color: var(--aporia-alert);
+}
+.aporia-theme :is(.bg-white, .bg-amber-50, .bg-stone-100, .has-\[\:checked\]\:bg-stone-100:has(:checked)) {
+  background-color: rgb(234 230 220 / 0.08);
+}
+.aporia-theme .hover\:bg-stone-100:hover {
+  background-color: rgb(234 230 220 / 0.08);
+}
+.aporia-theme .border-amber-300 {
+  border-color: var(--aporia-accent);
+}
+.aporia-theme :is(input, textarea, select) {
+  background-color: transparent;
+  color: inherit;
+}
+.aporia-theme :is(input, textarea)::placeholder {
+  color: var(--aporia-muted);
+}
+.aporia-theme button.bg-stone-900 {
+  background-color: var(--aporia-ivory);
+  color: var(--aporia-surface);
+}
+.aporia-theme button.bg-stone-900:hover {
+  background-color: #fff;
+}

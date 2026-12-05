@@ -1,22 +1,61 @@
 import type { CardView as Card } from '../api';
 import { useAporiaT } from '../t';
 
+type T = ReturnType<typeof useAporiaT>;
+type Section = readonly [label: string, value: string | null];
+
+const ROMAN = ['0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX', 'XXI', 'XXII'];
+
+function filled(sections: readonly Section[]): [string, string][] {
+  return sections.flatMap(([label, value]) => (value ? [[label, value] as [string, string]] : []));
+}
+
 export function CardView({ card }: { card: Card }) {
   const t = useAporiaT();
-  const roman = card.number !== null ? `${['0','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI','XVII','XVIII','XIX','XX','XXI','XXII'][card.number]}. ` : '';
-  const sections = ([
+  return card.imagePath ? <AtlasCard card={card} imagePath={card.imagePath} t={t} /> : <LegacyCard card={card} t={t} />;
+}
+
+function AtlasCard({ card, imagePath, t }: { card: Card; imagePath: string; t: T }) {
+  const axiom = card.group === 'axiom';
+  const sections = filled(axiom
+    ? [[t('card.essence'), card.essence], [t('card.intervention'), card.question]]
+    : [[t('card.essence'), card.essence], [t('card.potential'), card.potential], [t('card.shadow'), card.shadow],
+      [t('card.question'), card.question], [t('card.move'), card.move]]);
+  return (
+    <article data-variant={axiom ? 'axiom' : 'arcana'} className="aporia-card w-full rounded-xl px-5 py-6 shadow-sm sm:px-8">
+      <header className="flex flex-col items-center text-center">
+        <p aria-hidden="true" className="text-xs font-medium tracking-[0.3em]">{t('card.signature')}</p>
+        <img src={imagePath} alt="" className="my-6 aspect-square w-40 max-w-full sm:w-48" />
+        <h2 className="text-2xl font-medium uppercase tracking-wide">{card.name}</h2>
+        <p className="mt-1 text-base">{card.subtitle}</p>
+      </header>
+      <dl className="aporia-card-rule mt-6 space-y-4 pt-6">
+        {sections.map(([label, value]) => (
+          <div key={label}>
+            <dt className="aporia-card-label text-xs font-medium uppercase tracking-[0.2em]">{label}</dt>
+            <dd className="mt-1 text-base leading-relaxed">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </article>
+  );
+}
+
+function LegacyCard({ card, t }: { card: Card; t: T }) {
+  const roman = card.number !== null ? `${ROMAN[card.number]}. ` : '';
+  const sections = filled([
     [t('card.essence'), card.essence], [t('card.potential'), card.potential], [t('card.shadow'), card.shadow],
     [t('card.question'), card.question], [t('card.move'), card.move],
-  ] as const).filter((s): s is readonly [string, string] => s[1] !== null);
+  ]);
   return (
-    <article className="rounded-xl border-2 border-stone-800 bg-stone-50 p-6 font-serif shadow-sm">
-      <p className="text-xs uppercase tracking-[0.25em] text-stone-500">{t(`admin.groups.${card.group}`)} · {card.subtitle}</p>
+    <article data-variant="legacy" className="w-full rounded-xl border-2 border-stone-800 bg-stone-50 p-6 text-stone-900 shadow-sm">
+      <p className="text-xs uppercase tracking-[0.25em] opacity-70">{t(`admin.groups.${card.group}`)} · {card.subtitle}</p>
       <h2 className="mb-4 mt-1 text-3xl uppercase tracking-widest">{roman}{card.name}</h2>
       <dl className="space-y-3">
         {sections.map(([label, value]) => (
           <div key={label}>
-            <dt className="text-xs font-sans font-semibold uppercase tracking-wider text-stone-500">{label}</dt>
-            <dd className="mt-0.5">{value}</dd>
+            <dt className="text-xs font-semibold uppercase tracking-wider opacity-70">{label}</dt>
+            <dd className="mt-0.5 text-base">{value}</dd>
           </div>
         ))}
       </dl>

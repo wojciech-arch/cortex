@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="112 599.86 110.59 110.59" color="#292B28" fill="none">
+<path fill="none" stroke="currentColor" stroke-width="1.2" stroke-miterlimit="10" transform="matrix(0.95339, 0, 0, 0.95339, 119.62712, 602.72369)" d="M 12 15 L 80 15 L 80 83 L 12 83 L 12 15"/>
+<path fill="none" stroke="currentColor" stroke-width="1.2" stroke-miterlimit="10" transform="matrix(0.95339, 0, 0, 0.95339, 119.62712, 602.72369)" d="M 12 15 L 80 83"/>
+<path fill="none" stroke="currentColor" stroke-width="1.2" stroke-miterlimit="10" transform="matrix(0.95339, 0, 0, 0.95339, 119.62712, 602.72369)" d="M 80 15 L 12 83"/>
+<path fill="none" stroke-width="1.8" stroke-miterlimit="10" transform="matrix(0.95339, 0, 0, 0.95339, 188.27083, 637.99893)" style="stroke:var(--aporia-accent, #9E4C3B)" d="M 23 0 C 23 12.7 12.7 23 0 23 C -12.7 23 -23 12.7 -23 0 C -23 -12.7 -12.7 -23 0 -23 C 12.7 -23 23 -12.7 23 0"/>
+</svg>
