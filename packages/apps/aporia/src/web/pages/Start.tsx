@@ -77,7 +77,7 @@ export function Start() {
         {create.isError ? <p role="alert" className="text-red-700">{errorText(create.error, t)}</p> : null}
         <div>
           <Button type="submit" disabled={disabled} aria-describedby={disabled && missing > 0 ? 'draw-hint' : undefined}
-            className="min-h-11 w-full text-base sm:w-auto">
+            className="w-full sm:w-auto">
             {t('start.draw')}
           </Button>
           <p id="draw-hint" aria-live="polite" className="mt-2 text-base text-stone-600">{missing > 0 ? t('start.missing', { count: missing }) : null}</p>

@@ -36,7 +36,7 @@ export function Journal() {
     return (
       <Page title={t('journal.title')}>
         <p role="alert" className="mb-4 text-red-700">{errorText(q.error, t)}</p>
-        <Button variant="secondary" onClick={() => void q.refetch()} disabled={q.isFetching} className="min-h-11 text-base">{t('home.retry')}</Button>
+        <Button variant="secondary" onClick={() => void q.refetch()} disabled={q.isFetching}>{t('home.retry')}</Button>
       </Page>
     );
   }
@@ -75,7 +75,7 @@ export function Journal() {
       <div className="mt-10 space-y-3 border-t pt-6 text-base">
         <a href={api.exportUrl} download className={linkClass}>{t('journal.export')}</a>
         {!confirming ? (
-          <div><Button variant="danger" onClick={() => setConfirming(true)} className="min-h-11 text-base">{t('journal.deleteAll')}</Button></div>
+          <div><Button variant="danger" onClick={() => setConfirming(true)}>{t('journal.deleteAll')}</Button></div>
         ) : (
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (phrase.trim() && !wipe.isPending) wipe.mutate(phrase); }}>
             <label className="block">{t('journal.deleteAllConfirm')}
@@ -83,8 +83,8 @@ export function Journal() {
             </label>
             {wipeError ? <p role="alert" className="text-red-700">{wipeError}</p> : null}
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" variant="danger" disabled={!phrase.trim() || wipe.isPending} className="min-h-11 text-base">{t('journal.confirmDelete')}</Button>
-              <Button type="button" variant="secondary" disabled={wipe.isPending} onClick={() => { setConfirming(false); setPhrase(''); wipe.reset(); }} className="min-h-11 text-base">{t('journal.cancel')}</Button>
+              <Button type="submit" variant="danger" disabled={!phrase.trim() || wipe.isPending}>{t('journal.confirmDelete')}</Button>
+              <Button type="button" variant="secondary" disabled={wipe.isPending} onClick={() => { setConfirming(false); setPhrase(''); wipe.reset(); }}>{t('journal.cancel')}</Button>
             </div>
           </form>
         )}

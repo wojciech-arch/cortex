@@ -41,7 +41,7 @@ export function JournalEntry() {
         {q.isError ? (
           <>
             <p role="alert" className="mb-4 text-red-700">{errorText(q.error, t)}</p>
-            <Button variant="secondary" onClick={() => void q.refetch()} disabled={q.isFetching} className="min-h-11 text-base">{t('home.retry')}</Button>
+            <Button variant="secondary" onClick={() => void q.refetch()} disabled={q.isFetching}>{t('home.retry')}</Button>
           </>
         ) : <p aria-busy="true">{t('home.loading')}</p>}
       </Page>
@@ -59,13 +59,13 @@ export function JournalEntry() {
       <DialogRecord session={s} />
       {del.isError ? <p role="alert" className="mb-3 text-red-700">{errorText(del.error, t)}</p> : null}
       {!confirming ? (
-        <Button variant="danger" onClick={() => setConfirming(true)} className="min-h-11 text-base">{t('journal.deleteSession')}</Button>
+        <Button variant="danger" onClick={() => setConfirming(true)}>{t('journal.deleteSession')}</Button>
       ) : (
         <div role="group" aria-label={t('journal.deleteSession')} className="space-y-2">
           <p className="text-base">{t('journal.deleteSessionConfirm')}</p>
           <div className="flex gap-2">
-            <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate()} className="min-h-11 text-base">{t('journal.deleteSessionYes')}</Button>
-            <Button variant="secondary" disabled={del.isPending} onClick={() => { setConfirming(false); del.reset(); }} className="min-h-11 text-base">{t('journal.cancel')}</Button>
+            <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate()}>{t('journal.deleteSessionYes')}</Button>
+            <Button variant="secondary" disabled={del.isPending} onClick={() => { setConfirming(false); del.reset(); }}>{t('journal.cancel')}</Button>
           </div>
         </div>
       )}

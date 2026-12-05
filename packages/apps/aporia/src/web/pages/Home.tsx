@@ -44,7 +44,7 @@ export function Home() {
       <Page title="APORIA">
         {intro}
         <p role="alert" className="mb-4 text-red-700">{errorText(q.error, t)}</p>
-        <Button variant="secondary" onClick={() => void q.refetch()} disabled={q.isFetching} className="min-h-11 text-base">{t('home.retry')}</Button>
+        <Button variant="secondary" onClick={() => void q.refetch()} disabled={q.isFetching}>{t('home.retry')}</Button>
       </Page>
     );
   }

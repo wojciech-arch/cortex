@@ -43,7 +43,7 @@ function ResetPasswordForm({ slug, userId, onDone }: { slug: string; userId: str
     return (
       <div className="grid gap-3">
         <p role="status">{t('admin.passwordChanged')}</p>
-        <Button variant="secondary" onClick={onDone} className="min-h-11 w-full sm:w-auto">{t('admin.cancel')}</Button>
+        <Button variant="secondary" onClick={onDone} className="w-full sm:w-auto">{t('admin.cancel')}</Button>
       </div>
     );
   }
@@ -53,8 +53,8 @@ function ResetPasswordForm({ slug, userId, onDone }: { slug: string; userId: str
       {mismatch ? <p role="alert" className="text-red-700">{t('admin.passwordMismatch')}</p> : null}
       <ErrorLine error={save.error} />
       <div className="grid gap-2 sm:flex">
-        <Button type="submit" disabled={save.isPending} className="min-h-11 w-full sm:w-auto">{t('admin.savePassword')}</Button>
-        <Button variant="secondary" onClick={onDone} className="min-h-11 w-full sm:w-auto">{t('admin.cancel')}</Button>
+        <Button type="submit" disabled={save.isPending} className="w-full sm:w-auto">{t('admin.savePassword')}</Button>
+        <Button variant="secondary" onClick={onDone} className="w-full sm:w-auto">{t('admin.cancel')}</Button>
       </div>
     </form>
   );
@@ -113,13 +113,13 @@ export function MembersPanel({ slug }: { slug: string }) {
               <div className="flex flex-wrap gap-2">
                 {confirming === m.userId ? (
                   <>
-                    <Button variant="danger" disabled={busy} onClick={() => remove.mutate(m.userId)} className="min-h-11">{t('admin.confirmRemove')}</Button>
-                    <Button variant="secondary" disabled={busy} onClick={() => setConfirming(null)} className="min-h-11">{t('admin.cancel')}</Button>
+                    <Button variant="danger" disabled={busy} onClick={() => remove.mutate(m.userId)}>{t('admin.confirmRemove')}</Button>
+                    <Button variant="secondary" disabled={busy} onClick={() => setConfirming(null)}>{t('admin.cancel')}</Button>
                   </>
                 ) : (
                   <>
-                    <Button variant="secondary" disabled={busy} onClick={() => setResetting(resetting === m.userId ? null : m.userId)} className="min-h-11">{t('admin.setPassword')}</Button>
-                    <Button variant="danger" disabled={busy} onClick={() => setConfirming(m.userId)} className="min-h-11">{t('admin.delete')}</Button>
+                    <Button variant="secondary" disabled={busy} onClick={() => setResetting(resetting === m.userId ? null : m.userId)}>{t('admin.setPassword')}</Button>
+                    <Button variant="danger" disabled={busy} onClick={() => setConfirming(m.userId)}>{t('admin.delete')}</Button>
                   </>
                 )}
               </div>
@@ -140,7 +140,7 @@ export function MembersPanel({ slug }: { slug: string }) {
           {formError ? <p role="alert" className="text-red-700">{formError}</p> : null}
           <ErrorLine error={add.error} />
           {add.data?.attached ? <p role="status">{t('admin.attached')}</p> : null}
-          <Button type="submit" disabled={add.isPending} className="min-h-11 w-full sm:w-auto">{t('admin.addAccount')}</Button>
+          <Button type="submit" disabled={add.isPending} className="w-full sm:w-auto">{t('admin.addAccount')}</Button>
         </form>
       ) : null}
     </section>

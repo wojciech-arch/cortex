@@ -163,7 +163,7 @@ export function DialogPanel({ session, onCrisis }: DialogPanelProps) {
                   placeholder={t('dialog.placeholder')} aria-label={t('dialog.placeholder')}
                   className="w-full rounded-lg border border-stone-400 p-3 text-base disabled:opacity-60"
                   onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(); }} />
-                <Button type="submit" disabled={locked || pending || !text.trim()} className="min-h-11 w-full text-base sm:w-auto">{t('dialog.send')}</Button>
+                <Button type="submit" disabled={locked || pending || !text.trim()} className="w-full sm:w-auto">{t('dialog.send')}</Button>
               </form>
             </>
           ) : (

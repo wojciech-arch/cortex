@@ -97,8 +97,7 @@ describe('Journal', () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async (input: RequestInfo | URL) => json(String(input).includes('/home') ? home : journal)));
     renderJournal();
     await screen.findByText('Szukam pewności.');
-    // Buttons are skipped: the platform Button carries text-sm in its base classes, and the text-base added after it wins.
-    const small = () => document.querySelectorAll('main [class*="text-xs"], main :not(button)[class*="text-sm"]');
+    const small = () => document.querySelectorAll('main [class*="text-xs"], main [class*="text-sm"]');
     expect(small()).toHaveLength(0);
     for (const link of screen.getAllByRole('link')) expect(link.className).toMatch(/(^|\s)min-h-11(\s|$)/);
     fireEvent.click(screen.getByRole('button', { name: 'Usuń cały dziennik' }));

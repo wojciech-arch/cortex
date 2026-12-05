@@ -64,7 +64,7 @@ export function LinksPanel({ slug }: { slug: string }) {
         <label className="block text-sm">{t('admin.label')}<input name="label" required maxLength={80} className="mt-1 block rounded border p-2" /></label>
         <label className="block text-sm">{t('admin.maxUses')}<input name="maxUses" type="number" min={1} step={1} placeholder={t('admin.unlimited')} className="mt-1 block w-28 rounded border p-2" /></label>
         <label className="block text-sm">{t('admin.expiresAt')}<input name="expiresAt" type="date" min={localDate(new Date())} className="mt-1 block rounded border p-2" /></label>
-        <Button type="submit" className="min-h-11" disabled={create.isPending}>{t('admin.createLink')}</Button>
+        <Button type="submit" disabled={create.isPending}>{t('admin.createLink')}</Button>
       </form>
       <ErrorLine error={errors.error ?? list.error} />
       {banners.map((b) => (
@@ -72,8 +72,8 @@ export function LinksPanel({ slug }: { slug: string }) {
           <p className="text-sm">{t('admin.copyOnce')}</p>
           <code className="block break-all">{b.url}</code>
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" className="min-h-11" onClick={() => void copyUrl(b)}>{b.copy === 'copied' ? t('admin.copied') : t('admin.copy')}</Button>
-            <Button variant="secondary" className="min-h-11" onClick={() => setBanners((all) => all.filter((x) => x.id !== b.id))}>{t('admin.dismiss')}</Button>
+            <Button variant="secondary" onClick={() => void copyUrl(b)}>{b.copy === 'copied' ? t('admin.copied') : t('admin.copy')}</Button>
+            <Button variant="secondary" onClick={() => setBanners((all) => all.filter((x) => x.id !== b.id))}>{t('admin.dismiss')}</Button>
           </div>
           {b.copy === 'failed' ? <p role="alert" className="text-sm text-red-700">{t('admin.copyFailed')}</p> : null}
         </div>
@@ -99,11 +99,11 @@ export function LinksPanel({ slug }: { slug: string }) {
               <td className="py-1 text-right">
                 {l.status !== 'active' ? null : confirming === l.id ? (
                   <div className="flex flex-wrap justify-end gap-2">
-                    <Button variant="danger" disabled={revoke.isPending} className="min-h-11" onClick={() => revoke.mutate(l.id)}>{t('admin.confirmRevoke')}</Button>
-                    <Button variant="secondary" disabled={revoke.isPending} className="min-h-11" onClick={() => setConfirming(null)}>{t('admin.cancel')}</Button>
+                    <Button variant="danger" disabled={revoke.isPending} onClick={() => revoke.mutate(l.id)}>{t('admin.confirmRevoke')}</Button>
+                    <Button variant="secondary" disabled={revoke.isPending} onClick={() => setConfirming(null)}>{t('admin.cancel')}</Button>
                   </div>
                 ) : (
-                  <Button variant="secondary" disabled={revoke.isPending} className="min-h-11" onClick={() => setConfirming(l.id)}>{t('admin.revoke')}</Button>
+                  <Button variant="secondary" disabled={revoke.isPending} onClick={() => setConfirming(l.id)}>{t('admin.revoke')}</Button>
                 )}
               </td>
             </tr>

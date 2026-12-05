@@ -56,7 +56,7 @@ function RuleForm({ rule }: { rule: Rule }) {
       ) : null}
       {save.isError ? <p role="alert" className="text-base text-red-700">{errorText(save.error, t)}</p> : null}
       {saved ? <p role="status" className="text-base">{t('admin.saved')}</p> : null}
-      <Button type="submit" disabled={save.isPending} className="min-h-11 w-full text-base sm:w-auto">
+      <Button type="submit" disabled={save.isPending} className="w-full sm:w-auto">
         {save.isPending ? t('admin.saving') : t('admin.save')}
       </Button>
     </form>

@@ -113,7 +113,7 @@ function SessionView({ id }: { id: string }) {
       {close.error ? <p role="alert" className="mt-6 text-base text-red-700">{errorText(close.error, t)}</p> : null}
       {isOpen ? (
         <div className="mt-12">
-          <Button onClick={() => void finish(s.cards)} disabled={close.isPending || insight.isPending} className="min-h-11 w-full text-base sm:w-auto">
+          <Button onClick={() => void finish(s.cards)} disabled={close.isPending || insight.isPending} className="w-full sm:w-auto">
             {t('dialog.finish')}
           </Button>
         </div>
