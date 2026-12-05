@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openDb, runMigrations, type Db, type Migration } from '../src';
@@ -12,6 +12,18 @@ describe('openDb', () => {
     const db = openDb(join(dir, 'nested', 'x.db'));
     expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
+  });
+  it('turns on secure_delete so deleted text is overwritten, not left in free pages', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cortex-db-'));
+    const file = join(dir, 'x.db');
+    const db = openDb(file);
+    expect(db.pragma('secure_delete', { simple: true })).toBe(1);
+    db.exec('CREATE TABLE t (body TEXT)');
+    db.prepare('INSERT INTO t VALUES (?)').run(`SEKRET-${'x'.repeat(500)}`);
+    db.exec('DELETE FROM t');
+    db.pragma('wal_checkpoint(TRUNCATE)');
+    db.close();
+    expect(readFileSync(file).includes('SEKRET-')).toBe(false);
   });
 });
 
