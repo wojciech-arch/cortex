@@ -1,0 +1,21 @@
+{
+  "name": "cortex",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev:host": "tsx watch --env-file=.env apps/host/src/main.ts",
+    "dev:web": "pnpm -F @cortex/web dev",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "build": "tsx scripts/build.ts",
+    "start": "node apps/host/dist/main.js",
+    "create:superadmin": "tsx --env-file=.env apps/host/scripts/create-superadmin.ts",
+    "backup:db": "bash scripts/backup.sh",
+    "deploy": "bash scripts/deploy.sh",
+    "deploy:remote": "ssh wm@skravki.eu 'cd cortex && pnpm run deploy'",
+    "logs:remote": "ssh -t wm@skravki.eu 'cd cortex && pm2 logs cortex'"
+  },
+  "devDependencies": { "tsx": "^4.7.0", "typescript": "^5.4.0" },
+  "pnpm": { "onlyBuiltDependencies": ["better-sqlite3", "esbuild"] }
+}
