@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createMemberAccount, createSuperadmin, ensureAppOrganizations, findSuperadminId, getAppRole, getOrganizationId, roleSatisfies, deleteUserEverywhere } from '../src';
-import { makeAuth } from './helpers';
+import { httpRequest, makeAuth, sessionCookie } from './helpers';
 
 describe('superadmin and organizations', () => {
   it('creates a superadmin who can sign in with email + password', async () => {
@@ -62,6 +62,105 @@ describe('superadmin and organizations', () => {
       await auth.api.addMember({ body: { userId: user.id, organizationId, role: 'member' } });
     }
     expect(db.prepare('SELECT count(*) FROM member WHERE organizationId = ?').pluck().get(organizationId)).toBe(102);
+    const headers = new Headers({ cookie: await sessionCookie(auth, 'w@example.com', 'correct horse battery') });
+    const listed = await auth.api.listMembers({ query: { organizationId }, headers });
+    expect(listed.total).toBe(102);
+    expect(listed.members).toHaveLength(102);
+  });
+  it('removes a user whose password link fails, so the bootstrap can be retried', async () => {
+    const { auth, db } = await makeAuth();
+    const ctx = await auth.$context;
+    const link = vi.spyOn(ctx.internalAdapter, 'linkAccount').mockRejectedValueOnce(new Error('disk full'));
+    await expect(createSuperadmin(auth, db, { email: 'w@example.com', name: 'W', password: 'correct horse battery' })).rejects.toThrow(/disk full/);
+    expect(db.prepare('SELECT count(*) FROM user').pluck().get()).toBe(0);
+    link.mockRestore();
+    const { userId } = await createSuperadmin(auth, db, { email: 'w@example.com', name: 'W', password: 'correct horse battery' });
+    expect(findSuperadminId(db)).toBe(userId);
+  });
+});
+
+describe('organization HTTP routes', () => {
+  async function appAdmin() {
+    const { auth, db } = await makeAuth();
+    await createSuperadmin(auth, db, { email: 'w@example.com', name: 'W', password: 'correct horse battery' });
+    await ensureAppOrganizations(auth, db, [{ slug: 'aporia', name: 'Aporia' }]);
+    await createMemberAccount(auth, db, { email: 'author@example.com', name: 'Author', password: 'another long pass', appSlug: 'aporia', role: 'admin' });
+    const organizationId = getOrganizationId(db, 'aporia');
+    if (!organizationId) throw new Error('organization missing');
+    return { auth, db, organizationId, cookie: await sessionCookie(auth, 'author@example.com', 'another long pass') };
+  }
+  it('does not let an app admin rename the organization slug over HTTP', async () => {
+    const { auth, db, organizationId, cookie } = await appAdmin();
+    const res = await httpRequest(auth, '/organization/update', { method: 'POST', cookie, body: { organizationId, data: { slug: 'hijack' } } });
+    expect(res.status).toBe(404);
+    expect(getOrganizationId(db, 'aporia')).toBe(organizationId);
+  });
+  it('does not let a member read the full organization (member emails) over HTTP', async () => {
+    const { auth, organizationId, cookie } = await appAdmin();
+    const res = await httpRequest(auth, `/organization/get-full-organization?organizationId=${organizationId}`, { cookie });
+    expect(res.status).toBe(404);
+  });
+  it('blocks path variants of a disabled route', async () => {
+    const { auth, organizationId, cookie } = await appAdmin();
+    for (const path of ['/organization/update/', '/Organization/update', '//organization/update', '/organization/./update', '/organization/%75pdate']) {
+      const res = await httpRequest(auth, path, { method: 'POST', cookie, body: { organizationId, data: { slug: 'hijack' } } });
+      expect([403, 404], path).toContain(res.status);
+    }
+  });
+  it('keeps non-organization routes and server-side organization calls working', async () => {
+    const { auth, organizationId, cookie } = await appAdmin();
+    expect((await httpRequest(auth, '/get-session', { cookie })).status).toBe(200);
+    const full = await auth.api.getFullOrganization({ query: { organizationId }, headers: new Headers({ cookie }) });
+    expect(full?.slug).toBe('aporia');
+  });
+});
+
+describe('createMemberAccount input', () => {
+  async function withApp() {
+    const { auth, db } = await makeAuth();
+    await createSuperadmin(auth, db, { email: 'w@example.com', name: 'W', password: 'correct horse battery' });
+    await ensureAppOrganizations(auth, db, [{ slug: 'aporia', name: 'Aporia' }]);
+    return { auth, db };
+  }
+  const account = { email: 'author@example.com', name: 'Author', password: 'another long pass', appSlug: 'aporia' };
+  it('accepts a custom app role', async () => {
+    const { auth, db } = await withApp();
+    const { userId } = await createMemberAccount(auth, db, { ...account, role: 'editor' });
+    expect(getAppRole(db, 'aporia', userId)).toBe('editor');
+  });
+  it.each(['owner', 'admin,owner', ' admin'])('rejects role %j without creating a user', async (role) => {
+    const { auth, db } = await withApp();
+    const err = await createMemberAccount(auth, db, { ...account, role }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toMatch(/role/i);
+    expect((err as Error).message).not.toContain('author@example.com');
+    expect(db.prepare('SELECT count(*) FROM user').pluck().get()).toBe(1);
+  });
+  it('rejects a malformed email and a blank name with messages that omit the email', async () => {
+    const { auth, db } = await withApp();
+    await expect(createMemberAccount(auth, db, { ...account, email: 'not-an-email', role: 'member' })).rejects.toThrow(/valid email/i);
+    const err = await createMemberAccount(auth, db, { ...account, name: '   ', role: 'member' }).catch((e: unknown) => e);
+    expect((err as Error).message).toMatch(/name/i);
+    expect((err as Error).message).not.toContain('author@example.com');
+  });
+});
+
+describe('rate limiting', () => {
+  it('limits HTTP sign-in attempts even outside production, per auth instance', async () => {
+    const { auth, db } = await makeAuth();
+    await createSuperadmin(auth, db, { email: 'w@example.com', name: 'W', password: 'correct horse battery' });
+    const attempt = () => httpRequest(auth, '/sign-in/email', { method: 'POST', body: { email: 'w@example.com', password: 'wrong password here' } });
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      for (let i = 0; i < 3; i++) expect((await attempt()).status).toBe(401);
+      expect((await attempt()).status).toBe(429);
+      expect(warned).toHaveBeenCalledTimes(3);
+    } finally {
+      warned.mockRestore();
+    }
+    const fresh = await makeAuth();
+    await createSuperadmin(fresh.auth, fresh.db, { email: 'w@example.com', name: 'W', password: 'correct horse battery' });
+    expect((await httpRequest(fresh.auth, '/sign-in/email', { method: 'POST', body: { email: 'w@example.com', password: 'correct horse battery' } })).status).toBe(200);
   });
 });
 

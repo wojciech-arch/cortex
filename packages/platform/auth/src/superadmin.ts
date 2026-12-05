@@ -1,17 +1,47 @@
+import { z } from 'zod';
 import type { Db } from '@cortex/platform-db';
 import type { CortexAuth } from './auth';
 import { findSuperadminId, getOrganizationId } from './app-roles';
 
 interface AccountInput { email: string; name: string; password: string }
 
+const accountSchema = z.object({
+  email: z.string().email('Enter a valid email address (name@example.com).'),
+  name: z.string().trim().min(1, 'Enter a name; it cannot be blank.'),
+  password: z.string().min(12, 'Password must be at least 12 characters.'),
+});
+
+// Stored verbatim in member.role; Better Auth reads that column as a comma-separated list, and owner is reserved for the superadmin.
+const appRoleSchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9-]{1,30}$/, 'Role must be 2-31 characters: lowercase letters, digits or "-", starting with a letter (e.g. "editor").')
+  .refine((role) => role !== 'owner', 'Role "owner" is reserved for the superadmin; pick one of the app\'s roles such as "admin" or "member".');
+
+function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw new Error(parsed.error.issues.map((issue) => issue.message).join(' '));
+  return parsed.data;
+}
+
 async function createCredentialUser(auth: CortexAuth, input: AccountInput, role: 'admin' | 'user'): Promise<string> {
-  if (input.password.length < 12) throw new Error('Password must be at least 12 characters.');
+  const account = parseOrThrow(accountSchema, input);
   const ctx = await auth.$context;
-  const existing = await ctx.internalAdapter.findUserByEmail(input.email);
-  if (existing) throw new Error(`A user with email ${input.email} already exists. Use a different email or delete that user first.`);
-  const hash = await ctx.password.hash(input.password);
-  const user = await ctx.internalAdapter.createUser({ email: input.email, name: input.name, emailVerified: true, role }, { method: 'admin' });
-  await ctx.internalAdapter.linkAccount({ userId: user.id, providerId: 'credential', accountId: user.id, password: hash });
+  const existing = await ctx.internalAdapter.findUserByEmail(account.email);
+  if (existing) throw new Error('A user with this email already exists. Use a different email or delete that user first.');
+  const hash = await ctx.password.hash(account.password);
+  const user = await ctx.internalAdapter.createUser({ email: account.email, name: account.name, emailVerified: true, role }, { method: 'admin' });
+  // Kysely runs these writes asynchronously, so a better-sqlite3 transaction cannot span them; undo the user instead.
+  // A user without a credential would otherwise block the retry ("already exists").
+  try {
+    await ctx.internalAdapter.linkAccount({ userId: user.id, providerId: 'credential', accountId: user.id, password: hash });
+  } catch (err) {
+    try {
+      await ctx.internalAdapter.deleteUser(user.id);
+    } catch (cleanupErr) {
+      throw new Error(`Saving the password failed and user ${user.id} could not be removed. Delete it with deleteUserEverywhere, then retry.`, { cause: new AggregateError([err, cleanupErr]) });
+    }
+    throw err;
+  }
   return user.id;
 }
 
@@ -23,12 +53,13 @@ export async function createSuperadmin(auth: CortexAuth, db: Db, input: AccountI
 export async function createMemberAccount(
   auth: CortexAuth, db: Db, input: AccountInput & { appSlug: string; role: string },
 ): Promise<{ userId: string }> {
+  const role = parseOrThrow(appRoleSchema, input.role);
   const organizationId = getOrganizationId(db, input.appSlug);
   if (!organizationId) throw new Error(`App "${input.appSlug}" has no organization yet. Restart the host after creating the superadmin.`);
   const userId = await createCredentialUser(auth, input, 'user');
   // auth.api.addMember types `role` as the plugin's built-in roles only, while app manifests declare custom roles.
   const ctx = await auth.$context;
-  await ctx.adapter.create({ model: 'member', data: { organizationId, userId, role: input.role, createdAt: new Date() } });
+  await ctx.adapter.create({ model: 'member', data: { organizationId, userId, role, createdAt: new Date() } });
   return { userId };
 }
 

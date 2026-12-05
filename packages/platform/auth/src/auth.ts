@@ -17,6 +17,14 @@ export interface CreateAuthOptions {
 }
 
 export function createAuth(opts: CreateAuthOptions) {
+  // The plugin caps organizations at 100 members by default; link-phrase apps add one member per anonymous reader.
+  // MAX_SAFE_INTEGER, not Infinity: the limit is bound as a SQL LIMIT, which rejects Infinity.
+  const organizationPlugin = organization({ allowUserToCreateOrganization: false, membershipLimit: Number.MAX_SAFE_INTEGER });
+  // The platform manages organizations only from server code (auth.api.*, which disabledPaths does not affect) and its own
+  // admin routes. Over HTTP the plugin would let app admins rename slugs and any member read every member's email.
+  const organizationHttpPaths = Object.values(organizationPlugin.endpoints).flatMap((endpoint) =>
+    typeof endpoint.path === 'string' ? [endpoint.path] : [],
+  );
   const auth = betterAuth({
     database: opts.db,
     secret: opts.secret,
@@ -25,10 +33,13 @@ export function createAuth(opts: CreateAuthOptions) {
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12 },
     // Better Auth turns both checks off by default when NODE_ENV=test; pin them on so tests exercise production behaviour.
     advanced: { disableOriginCheck: false, disableCSRFCheck: false },
+    // Off by default outside production. Database storage keeps counters per platform DB and across restarts,
+    // where the memory store is one module-level map shared by every instance in the process.
+    rateLimit: { enabled: true, storage: 'database' },
+    disabledPaths: organizationHttpPaths,
     plugins: [
       admin(),
-      // The plugin caps organizations at 100 members by default; link-phrase apps add one member per anonymous reader.
-      organization({ allowUserToCreateOrganization: false, membershipLimit: Number.POSITIVE_INFINITY }),
+      organizationPlugin,
       phraseAccess({
         db: opts.db,
         pepper: opts.pepper,
