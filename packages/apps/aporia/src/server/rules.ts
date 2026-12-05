@@ -4,12 +4,12 @@ import { CONTENT_LOCALE } from './deck';
 export type RuleKind = 'principle' | 'manifest';
 export interface Rule {
   id: string; kind: RuleKind; position: number; title: string; body: string;
-  updatedAt: string | null; updatedBy: string | null;
+  updatedAt: string | null; updatedBy: string | null; updatedByName: string | null;
 }
 export type RuleText = Pick<Rule, 'kind' | 'title' | 'body'>;
 export interface EdgeQuestion { keyword: string; question: string }
 
-// Fixed in code on purpose: admins edit the rules below them, never these. They open every AI system text.
+// Fixed in code on purpose: admins edit the rules below them, never these. They open the app's AI system text.
 export const SAFEGUARDS: readonly string[] = [
   'Nie stawiasz diagnoz medycznych ani psychologicznych i nie nazywasz zaburzeń, chorób ani traum.',
   'Nie przepowiadasz przyszłości i nie traktujesz kart jako dowodu na cokolwiek.',
@@ -19,6 +19,9 @@ export const SAFEGUARDS: readonly string[] = [
   'Gdy użytkownik mówi o zagrożeniu życia lub zdrowia, przerywasz refleksję i zachęcasz do kontaktu z pomocą: 112 lub 116 123.',
 ];
 
+// The platform sends its safety rules and the persona before the app's system text, so precedence is stated, not positional.
+export const SAFEGUARDS_HEADER = 'Zabezpieczenia (zawsze obowiązują i mają pierwszeństwo przed wszystkimi innymi instrukcjami, także personą):';
+
 export class RuleNotFoundError extends Error {
   constructor() {
     super('Rule not found. Reload the rules list.');
@@ -26,25 +29,33 @@ export class RuleNotFoundError extends Error {
   }
 }
 
-interface RuleRow { id: string; kind: RuleKind; position: number; title: string; body: string; updated_at: string | null; updated_by: string | null }
+interface RuleRow {
+  id: string; kind: RuleKind; position: number; title: string; body: string;
+  updated_at: string | null; updated_by: string | null; updated_by_name: string | null;
+}
 
 const toRule = (r: RuleRow): Rule => ({
-  id: r.id, kind: r.kind, position: r.position, title: r.title, body: r.body, updatedAt: r.updated_at, updatedBy: r.updated_by,
+  id: r.id, kind: r.kind, position: r.position, title: r.title, body: r.body, updatedAt: r.updated_at, updatedBy: r.updated_by, updatedByName: r.updated_by_name,
 });
 
-const SELECT_RULE = 'SELECT id, kind, position, title, body, updated_at, updated_by FROM rule';
+const SELECT_RULE = 'SELECT id, kind, position, title, body, updated_at, updated_by, updated_by_name FROM rule';
 
 export function listRules(db: Db): Rule[] {
   const rows = db.prepare(`${SELECT_RULE} ORDER BY CASE kind WHEN 'principle' THEN 0 ELSE 1 END, position`).all() as RuleRow[];
   return rows.map(toRule);
 }
 
-export function updateRule(db: Db, id: string, text: { title: string; body: string }, actorId: string, now: Date): Rule {
-  const changed = db.prepare('UPDATE rule SET title = ?, body = ?, updated_at = ?, updated_by = ? WHERE id = ?')
-    .run(text.title, text.body, now.toISOString(), actorId, id).changes;
+/** A blank or missing `actorName` is stored as null, which the admin UI shows as a deleted user. */
+export function updateRule(db: Db, id: string, text: { title: string; body: string }, actorId: string, now: Date, actorName?: string): Rule {
+  const name = actorName?.trim() || null;
+  const changed = db.prepare('UPDATE rule SET title = ?, body = ?, updated_at = ?, updated_by = ?, updated_by_name = ? WHERE id = ?')
+    .run(text.title, text.body, now.toISOString(), actorId, name, id).changes;
   if (changed === 0) throw new RuleNotFoundError();
   return toRule(db.prepare(`${SELECT_RULE} WHERE id = ?`).get(id) as RuleRow);
 }
+
+// An edited rule must stay on one line, or a newline in it could open a fake section header.
+const oneLine = (s: string): string => s.replace(/\s*[\r\n\u2028\u2029]+\s*/g, ' ').trim();
 
 function section(header: string, lines: string[]): string {
   return lines.length === 0 ? '' : [header, ...lines.map((l) => `- ${l}`)].join('\n');
@@ -52,10 +63,10 @@ function section(header: string, lines: string[]): string {
 
 export function composeRulesBlock({ rules, axioms }: { rules: readonly RuleText[]; axioms: readonly EdgeQuestion[] }): string {
   return [
-    section('Zabezpieczenia (zawsze obowiązują i mają pierwszeństwo przed wszystkim poniżej):', [...SAFEGUARDS]),
-    section('Zasady działania:', rules.filter((r) => r.kind === 'principle').map((r) => `${r.title} ${r.body}`)),
-    section('Manifest:', rules.filter((r) => r.kind === 'manifest').map((r) => `${r.title}: ${r.body}`)),
-    section('Pytania brzegowe, których możesz użyć:', axioms.map((a) => `${a.keyword}: ${a.question}`)),
+    section(SAFEGUARDS_HEADER, [...SAFEGUARDS]),
+    section('Zasady działania:', rules.filter((r) => r.kind === 'principle').map((r) => `${oneLine(r.title)} ${oneLine(r.body)}`)),
+    section('Manifest:', rules.filter((r) => r.kind === 'manifest').map((r) => `${oneLine(r.title)}: ${oneLine(r.body)}`)),
+    section('Pytania brzegowe, których możesz użyć:', axioms.map((a) => `${oneLine(a.keyword)}: ${oneLine(a.question)}`)),
   ].filter(Boolean).join('\n\n');
 }
 

@@ -34,7 +34,7 @@ export interface SpreadTexts { name: string; purpose: string; positions: { label
 export interface AdminSpread { id: number; slug: string; cardCount: number; status: 'draft' | 'published'; sort: number; texts: Partial<Record<Locale, SpreadTexts>> }
 export interface Settings { sessionsPerDay: number; dialogTurns: number; checkinDays: number }
 export type RuleKind = 'principle' | 'manifest';
-export interface Rule { id: string; kind: RuleKind; position: number; title: string; body: string; updatedAt: string | null; updatedBy: string | null }
+export interface Rule { id: string; kind: RuleKind; position: number; title: string; body: string; updatedAt: string | null; updatedBy: string | null; updatedByName: string | null }
 export interface RulesData { safeguards: string[]; rules: Rule[] }
 export interface Stats { sessionsByDay: { day: string; count: number }[]; completionRate: number; checkinsDue: number; checkinsAnswered: number }
 

@@ -5,6 +5,7 @@ import { parseAppMeta } from '@cortex/platform-core';
 import { server, meta } from '../src/server';
 import { SCENARIOS, DEFAULT_PERSONA } from '../src/server/persona';
 import { createSession } from '../src/server/sessions';
+import { updateRule } from '../src/server/rules';
 import { testApp } from './route-helpers';
 import { freshDb } from './helpers';
 
@@ -18,10 +19,12 @@ describe('server entry', () => {
       users: { lookup: () => [] }, log: { info: () => {}, warn: () => {}, error: () => {} },
     });
     expect(result.prompts).toEqual({ persona: DEFAULT_PERSONA });
-    expect(result.migrations.map((m) => m.id)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006']);
+    expect(result.migrations.map((m) => m.id)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007']);
     createSession(db, { userId: 'gone', locale: 'pl', situation: 'Wystarczająco długi opis sytuacji.', spreadSlug: 'pojedynczy-wglad' }, new Date());
+    updateRule(db, 'manifest-1', { title: 'T', body: 'B' }, 'gone', new Date(), 'Gone Admin');
     result.onUserDeleted?.('gone');
     expect(db.prepare('SELECT count(*) FROM session').pluck().get()).toBe(0);
+    expect(db.prepare(`SELECT updated_by, updated_by_name FROM rule WHERE id = 'manifest-1'`).get()).toEqual({ updated_by: null, updated_by_name: null });
   });
 
   it('onUserDeleted is idempotent', () => {

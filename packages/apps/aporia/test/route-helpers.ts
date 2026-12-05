@@ -16,7 +16,7 @@ export function testApp(ai: AppAi, now = () => new Date('2026-12-05T10:00:00Z'))
     if (!id) { res.status(401).json({ code: 'signed-out', message: 'Sign in first.' }); return; }
     const appRole = req.header('x-test-role') ?? 'member';
     if (required === 'admin' && appRole !== 'admin') { res.status(403).json({ code: 'forbidden', message: 'This area is for admins only.' }); return; }
-    res.locals['cortexUser'] = { id, name: id, isSuperadmin: false, isAnonymous: true, appRole } satisfies CortexUser;
+    res.locals['cortexUser'] = { id, name: req.header('x-test-name') ?? id, isSuperadmin: false, isAnonymous: true, appRole } satisfies CortexUser;
     next();
   };
   const ctx: AppServerContext = {

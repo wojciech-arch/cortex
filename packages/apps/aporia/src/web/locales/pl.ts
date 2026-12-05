@@ -51,7 +51,7 @@ export const aporiaPl = {
       safeguardsTitle: 'Zabezpieczenia — wbudowane, tylko do odczytu',
       safeguardsNote: 'Te zasady są zapisane w kodzie i zawsze poprzedzają zasady poniżej.',
       principles: 'Zasady działania ({{n}})', manifest: 'Manifest ({{n}})', principleN: 'Zasada {{n}}', manifestN: 'Manifest {{n}}',
-      title: 'Tytuł', body: 'Treść', lastChange: 'Ostatnia zmiana: {{date}} · {{who}}',
+      title: 'Tytuł', body: 'Treść', lastChange: 'Ostatnia zmiana: {{date}} · {{who}}', deletedUser: '(usunięty użytkownik)',
     },
   },
   errors: {

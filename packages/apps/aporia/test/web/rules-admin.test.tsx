@@ -14,13 +14,14 @@ beforeAll(async () => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const rule = (kind: 'principle' | 'manifest', position: number, over: Record<string, unknown> = {}) => ({
-  id: `${kind}-${position}`, kind, position, title: `${kind} ${position} tytuł`, body: `${kind} ${position} treść`, updatedAt: null, updatedBy: null, ...over,
+  id: `${kind}-${position}`, kind, position, title: `${kind} ${position} tytuł`, body: `${kind} ${position} treść`, updatedAt: null, updatedBy: null, updatedByName: null, ...over,
 });
 const data = {
   safeguards: ['Zabezpieczenie pierwsze.', 'Zabezpieczenie drugie.', 'Zabezpieczenie trzecie.', 'Cztery.', 'Pięć.', 'Sześć.'],
   rules: [
     ...[1, 2, 3, 4, 5, 6, 7].map((n) => rule('principle', n)),
-    rule('manifest', 1, { updatedAt: '2026-12-04T09:30:00.000Z', updatedBy: 'admin-7' }), rule('manifest', 2), rule('manifest', 3),
+    rule('manifest', 1, { updatedAt: '2026-12-04T09:30:00.000Z', updatedBy: 'admin-7', updatedByName: 'Anna Admin' }),
+    rule('manifest', 2, { updatedAt: '2026-12-03T08:00:00.000Z', updatedBy: null, updatedByName: null }), rule('manifest', 3),
   ],
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -44,18 +45,43 @@ describe('RulesAdmin', () => {
     expect(screen.getAllByRole('button', { name: 'Zapisz' })).toHaveLength(10);
   });
 
-  it('shows when and by whom a rule was last changed, only when it was', async () => {
+  it("shows when a rule was last changed and the editor's name, never their id, and only for edited rules", async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(data)));
     wrap();
     const form = await screen.findByRole('form', { name: 'Manifest 1' });
-    expect(within(form).getByText(/^Ostatnia zmiana: .*2026.* · admin-7$/)).toBeTruthy();
-    expect(screen.getAllByText(/Ostatnia zmiana/)).toHaveLength(1);
+    expect(within(form).getByText(/^Ostatnia zmiana: .*2026.* · Anna Admin$/)).toBeTruthy();
+    expect(screen.queryByText(/admin-7/)).toBeNull();
+    expect(screen.getAllByText(/Ostatnia zmiana/)).toHaveLength(2);
+  });
+
+  it('shows "(usunięty użytkownik)" when the editor was deleted', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(data)));
+    wrap();
+    const form = await screen.findByRole('form', { name: 'Manifest 2' });
+    expect(within(form).getByText(/^Ostatnia zmiana: .*2026.* · \(usunięty użytkownik\)$/)).toBeTruthy();
+  });
+
+  it('shows the server text after a save and its refetch, not the stale typed value', async () => {
+    const fromServer = rule('principle', 2, { title: 'Tytuł z serwera.', body: 'Treść z serwera.', updatedAt: '2026-12-05T10:00:00.000Z', updatedBy: 'a2', updatedByName: 'Bogdan' });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json(data))
+      .mockResolvedValueOnce(json(fromServer))
+      .mockResolvedValue(json({ ...data, rules: data.rules.map((r) => (r.id === 'principle-2' ? fromServer : r)) }));
+    vi.stubGlobal('fetch', fetchMock);
+    wrap();
+    const form = await screen.findByRole('form', { name: 'Zasada 2' });
+    fireEvent.change(within(form).getByLabelText('Tytuł'), { target: { value: 'Mój tytuł.' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Zapisz' }));
+    expect(await within(form).findByText('Zapisano.')).toBeTruthy();
+    expect((within(form).getByLabelText('Tytuł') as HTMLInputElement).value).toBe('Tytuł z serwera.');
+    expect((within(form).getByLabelText('Treść') as HTMLTextAreaElement).value).toBe('Treść z serwera.');
+    expect(within(form).getByText(/· Bogdan$/)).toBeTruthy();
   });
 
   it('saves an edited principle with a PUT and confirms with "Zapisano."', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(json(data))
-      .mockResolvedValueOnce(json(rule('principle', 3, { title: 'Nowy tytuł.', body: 'Nowa treść.', updatedAt: '2026-12-05T10:00:00.000Z', updatedBy: 'a1' })))
+      .mockResolvedValueOnce(json(rule('principle', 3, { title: 'Nowy tytuł.', body: 'Nowa treść.', updatedAt: '2026-12-05T10:00:00.000Z', updatedBy: 'a1', updatedByName: 'a1' })))
       .mockResolvedValue(json(data));
     vi.stubGlobal('fetch', fetchMock);
     wrap();

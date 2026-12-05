@@ -11,6 +11,22 @@ const FIELD = 'mt-1 block min-h-11 w-full rounded border p-2 text-base';
 const GROUP_TITLE = { principle: 'admin.rules.principles', manifest: 'admin.rules.manifest' } as const;
 const RULE_LABEL = { principle: 'admin.rules.principleN', manifest: 'admin.rules.manifestN' } as const;
 
+// Keyed on updatedAt by the caller: a save or a refetch remounts the uncontrolled fields with the server's text,
+// while the form around them keeps its flash and error state.
+function RuleFields({ rule }: { rule: Rule }) {
+  const t = useAporiaT();
+  return (
+    <>
+      <label className="block text-sm">{t('admin.rules.title')}
+        <input name="title" defaultValue={rule.title} required maxLength={80} className={FIELD} />
+      </label>
+      <label className="block text-sm">{t('admin.rules.body')}
+        <textarea name="body" defaultValue={rule.body} required maxLength={1500} rows={4} className={FIELD} />
+      </label>
+    </>
+  );
+}
+
 function RuleForm({ rule }: { rule: Rule }) {
   const t = useAporiaT();
   const locale = useLocale();
@@ -29,17 +45,12 @@ function RuleForm({ rule }: { rule: Rule }) {
   return (
     <form onSubmit={submit} aria-labelledby={headingId} className="space-y-3 rounded-lg border bg-white p-4">
       <h3 id={headingId} className="text-sm font-medium uppercase tracking-wide text-stone-600">{t(RULE_LABEL[rule.kind], { n: rule.position })}</h3>
-      <label className="block text-sm">{t('admin.rules.title')}
-        <input name="title" defaultValue={rule.title} required maxLength={80} className={FIELD} />
-      </label>
-      <label className="block text-sm">{t('admin.rules.body')}
-        <textarea name="body" defaultValue={rule.body} required maxLength={1500} rows={4} className={FIELD} />
-      </label>
+      <RuleFields key={rule.updatedAt ?? 'seed'} rule={rule} />
       {rule.updatedAt ? (
         <p className="text-sm text-stone-600">
           {t('admin.rules.lastChange', {
             date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(rule.updatedAt)),
-            who: rule.updatedBy ?? '',
+            who: rule.updatedByName ?? t('admin.rules.deletedUser'),
           })}
         </p>
       ) : null}

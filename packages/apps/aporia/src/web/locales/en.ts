@@ -53,7 +53,7 @@ export const aporiaEn: AporiaResources = {
       safeguardsTitle: 'Safeguards — built in, read-only',
       safeguardsNote: 'These rules live in the code and always come before the rules below.',
       principles: 'Working principles ({{n}})', manifest: 'Manifesto ({{n}})', principleN: 'Principle {{n}}', manifestN: 'Manifesto {{n}}',
-      title: 'Title', body: 'Text', lastChange: 'Last changed: {{date}} · {{who}}',
+      title: 'Title', body: 'Text', lastChange: 'Last changed: {{date}} · {{who}}', deletedUser: '(deleted user)',
     },
   },
   errors: {

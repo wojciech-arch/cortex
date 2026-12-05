@@ -272,10 +272,10 @@ describe('rules admin routes', () => {
     const after = await request(app).get('/admin/rules').set(admin).expect(200);
     expect(after.body.safeguards).toEqual([...SAFEGUARDS]);
   });
-  it('saves trimmed text and shows it with the editor on the next GET', async () => {
+  it("saves trimmed text and shows it with the editor's id and display name on the next GET", async () => {
     const { app } = adminApp();
-    const put = await request(app).put('/admin/rules/principle-3').set(admin).send({ title: '  Nowy tytuł.  ', body: ' Nowa treść. ' }).expect(200);
-    expect(put.body).toMatchObject({ id: 'principle-3', kind: 'principle', position: 3, title: 'Nowy tytuł.', body: 'Nowa treść.', updatedBy: 'a1' });
+    const put = await request(app).put('/admin/rules/principle-3').set({ ...admin, 'x-test-name': 'Anna Admin' }).send({ title: '  Nowy tytuł.  ', body: ' Nowa treść. ' }).expect(200);
+    expect(put.body).toMatchObject({ id: 'principle-3', kind: 'principle', position: 3, title: 'Nowy tytuł.', body: 'Nowa treść.', updatedBy: 'a1', updatedByName: 'Anna Admin' });
     const res = await request(app).get('/admin/rules').set(admin).expect(200);
     expect(res.body.rules.find((r: { id: string }) => r.id === 'principle-3')).toEqual(put.body);
     expect(put.body.updatedAt).toEqual(expect.any(String));

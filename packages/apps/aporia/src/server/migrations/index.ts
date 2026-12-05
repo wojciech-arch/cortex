@@ -5,5 +5,6 @@ import { m0003 } from './0003_session_start';
 import { m0004 } from './0004_atlas';
 import { m0005 } from './0005_dialog';
 import { m0006 } from './0006_rules';
+import { m0007 } from './0007_rule_author_name';
 
-export const migrations: readonly Migration[] = [m0001, m0002, m0003, m0004, m0005, m0006];
+export const migrations: readonly Migration[] = [m0001, m0002, m0003, m0004, m0005, m0006, m0007];

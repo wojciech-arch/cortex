@@ -65,7 +65,8 @@ export function adminRouter(ctx: AppServerContext, now: () => Date = () => new D
   });
   r.get('/rules', (_req, res) => { res.json({ safeguards: [...SAFEGUARDS], rules: listRules(db) }); });
   r.put('/rules/:id', (req, res) => {
-    res.json(updateRule(db, RuleIdParam.parse(req.params['id']), RuleBody.parse(req.body), ctx.currentUser(res).id, now()));
+    const user = ctx.currentUser(res);
+    res.json(updateRule(db, RuleIdParam.parse(req.params['id']), RuleBody.parse(req.body), user.id, now(), user.name));
   });
 
   r.get('/stats', (_req, res) => { res.json(stats(db, now())); });
