@@ -143,6 +143,10 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
     if (!params.success) return bad(res, 'Put a user id in the path.');
     const current = getAppRole(db, meta.slug, params.data.userId);
     if (current === null) return fail(res, 404, 'not-member', 'That user is not a member of this app. Reload the member list.');
+    const targetIsSuperadmin = db.prepare('SELECT role FROM user WHERE id = ?').pluck().get(params.data.userId) === 'admin';
+    if (!isSuperadmin(actor(res)) && (current !== 'member' || targetIsSuperadmin)) {
+      return fail(res, 403, 'forbidden', 'Only the superadmin can remove an app admin. Ask the superadmin.');
+    }
     if (current === 'owner') return fail(res, 403, 'owner', 'The owner membership belongs to the superadmin and cannot be removed. Pick another member.');
     db.prepare('DELETE FROM member WHERE organizationId = ? AND userId = ?').run(organizationOf(meta.slug), params.data.userId);
     res.status(204).end();

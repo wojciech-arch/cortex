@@ -112,6 +112,24 @@ describe('admin API', () => {
     await s.patch(`/api/admin/apps/good/members/${member.body.userId}`).send({ role: 'admin' }).expect(204);
     expect(roleOf(member.body.userId)).toBe('admin');
   });
+  it('app admin removes a member but not an app admin or the superadmin; the superadmin removes an app admin', async () => {
+    const s = await superadminAgent();
+    const ownerId = (await s.get('/api/me')).body.user.id as string;
+    await s.post('/api/admin/apps/good/accounts').send({ email: 'warden@example.com', name: 'Warden', password: 'another long pass', role: 'admin' }).expect(201);
+    const fellow = await s.post('/api/admin/apps/good/accounts').send({ email: 'fellow@example.com', name: 'Fellow', password: 'another long pass', role: 'admin' }).expect(201);
+    const warden = await signIn(app, 'warden@example.com', 'another long pass');
+    const plain = await warden.post('/api/admin/apps/good/accounts').send({ email: 'leaver@example.com', name: 'Leaver', password: 'another long pass', role: 'member' }).expect(201);
+    const isMember = (id: string) => main.db.prepare("SELECT count(*) FROM member m JOIN organization o ON o.id = m.organizationId WHERE o.slug = 'good' AND m.userId = ?").pluck().get(id) === 1;
+    for (const id of [fellow.body.userId as string, ownerId]) {
+      const denied = await warden.delete(`/api/admin/apps/good/members/${id}`).expect(403);
+      expect(denied.body).toEqual({ code: 'forbidden', message: 'Only the superadmin can remove an app admin. Ask the superadmin.' });
+      expect(isMember(id)).toBe(true);
+    }
+    await warden.delete(`/api/admin/apps/good/members/${plain.body.userId}`).expect(204);
+    expect(isMember(plain.body.userId)).toBe(false);
+    await s.delete(`/api/admin/apps/good/members/${fellow.body.userId}`).expect(204);
+    expect(isMember(fellow.body.userId)).toBe(false);
+  });
   it('attaches an existing email to a second app, keeping its password, and answers 409 when already a member', async () => {
     const s = await superadminAgent();
     await s.post('/api/admin/apps/good/accounts').send({ email: 'shared@example.com', name: 'Shared', password: 'another long pass', role: 'member' }).expect(201);

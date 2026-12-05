@@ -109,7 +109,7 @@ export function MembersPanel({ slug }: { slug: string }) {
                   {[...new Set([...ASSIGNABLE_ROLES, m.role])].map((r) => <option key={r} value={r}>{r}</option>)}
                 </select>)}
             </div>
-            {m.role === 'owner' ? null : (
+            {m.role === 'owner' || (!isSuperadmin && m.role !== 'member') ? null : (
               <div className="flex flex-wrap gap-2">
                 {confirming === m.userId ? (
                   <>

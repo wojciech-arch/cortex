@@ -41,6 +41,23 @@ describe('MembersPanel', () => {
     wrap(<MembersPanel slug="demo" />);
     expect(await screen.findByLabelText('Rola: Ola')).toBeTruthy();
   });
+  it('gives app admins reset and remove only on member rows, and the superadmin on every non-owner row', async () => {
+    const members = [{ userId: 'u1', name: 'Ola', isAnonymous: false, role: 'member' }, { userId: 'u2', name: 'Ewa', isAnonymous: false, role: 'admin' }];
+    const stubAs = (isSuperadmin: boolean) => vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string) =>
+      url === '/api/me' ? json({ user: { id: 'a', name: 'A', isSuperadmin, isAnonymous: false } }) : json({ members, anonymousCount: 0 })));
+    const rowOf = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
+    const buttonsIn = (li: HTMLElement) => [...li.querySelectorAll('button')].map((b) => b.textContent);
+    stubAs(false);
+    wrap(<MembersPanel slug="demo" />);
+    await screen.findByText('Ewa');
+    expect(buttonsIn(rowOf('Ewa'))).toEqual([]);
+    expect(buttonsIn(rowOf('Ola'))).toEqual(['Ustaw nowe hasło', 'Usuń']);
+    cleanup();
+    stubAs(true);
+    wrap(<MembersPanel slug="demo" />);
+    await screen.findByLabelText('Rola: Ewa');
+    expect(buttonsIn(rowOf('Ewa'))).toEqual(['Ustaw nowe hasło', 'Usuń']);
+  });
 });
 
 describe('MembersPanel add-account form', () => {
