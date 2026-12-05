@@ -14,17 +14,19 @@ const log = createLogger('host:loader');
 export async function loadApps(registry: readonly RegistryEntry[], platformDb: Db, dataDir: string, callModel: CallModel): Promise<LoadedApp[]> {
   const loaded: LoadedApp[] = [];
   for (const entry of registry) {
+    let db: Db | undefined;
     try {
       const mod = await entry.load();
       const meta = parseAppMeta(mod.meta);
       if (meta.slug !== entry.slug) throw new Error(`meta.slug "${meta.slug}" does not match the registry slug "${entry.slug}". Rename one of them.`);
-      const db = openDb(join(dataDir, 'apps', `${meta.slug}.db`));
+      db = openDb(join(dataDir, 'apps', `${meta.slug}.db`));
       const result = mod.server(buildContext(meta, db, platformDb, callModel));
       runMigrations(db, result.migrations);
       if (result.prompts) ensureDefaultPrompts(platformDb, meta.slug, result.prompts);
       loaded.push({ slug: entry.slug, status: 'ok', meta, result, db });
       log.info('app loaded', { slug: meta.slug });
     } catch (err) {
+      db?.close();
       const error = err instanceof Error ? err.message : String(err);
       loaded.push({ slug: entry.slug, status: 'unavailable', error });
       log.error('app failed to load; skipped', { slug: entry.slug, error });

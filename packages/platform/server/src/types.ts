@@ -9,7 +9,7 @@ export interface AppServerContext {
   meta: AppMeta;
   db: Db;
   ai: AppAi;
-  /** 401 if signed out, 403 if role missing; sets res.locals.cortexUser. */
+  /** 401 if signed out, 403 if role missing; sets res.locals.cortexUser. Throws at definition time if `role` is not in meta.roles. */
   requireRole(role: string): RequestHandler;
   /** Only after requireRole. */
   currentUser(res: Response): CortexUser;
@@ -22,6 +22,10 @@ export interface AppServerResult {
   /** Default prompt bodies by key. */
   prompts?: Readonly<Record<string, string>>;
   scenarios?: readonly AiScenario[];
+  /**
+   * Remove the user's data from the app DB. Must be idempotent: when any app's cleanup throws, the platform user is kept
+   * and the deletion is retried later, which calls every app's onUserDeleted again.
+   */
   onUserDeleted?(userId: string): void;
 }
 export type AppServer = (ctx: AppServerContext) => AppServerResult;

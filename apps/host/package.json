@@ -12,7 +12,7 @@
   "dependencies": {
     "@cortex/platform-core": "workspace:*", "@cortex/platform-db": "workspace:*", "@cortex/platform-ai": "workspace:*",
     "@cortex/platform-auth": "workspace:*", "@cortex/platform-server": "workspace:*",
-    "better-auth": "*", "better-sqlite3": "^12.11.1", "express": "^4.18.0", "zod": "^3.22.0"
+    "better-auth": "^1.7.29", "better-sqlite3": "^12.11.1", "express": "^5", "zod": "^3.22.0"
   },
-  "devDependencies": { "@types/express": "^4.17.21", "@types/supertest": "^6.0.0", "supertest": "^7.0.0", "esbuild": "^0.24.0", "tsx": "^4.7.0", "vitest": "^2.1.9", "typescript": "^5.4.0", "@types/node": "^22" }
+  "devDependencies": { "@types/express": "^5", "@types/supertest": "^6.0.0", "supertest": "^7.0.0", "esbuild": "^0.24.0", "tsx": "^4.7.0", "vitest": "^2.1.9", "typescript": "^5.4.0", "@types/node": "^22" }
 }
