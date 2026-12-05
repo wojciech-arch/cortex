@@ -92,7 +92,7 @@ describe('composeRulesBlock', () => {
     expect(principlesAt).toBeGreaterThan(0);
     for (const s of SAFEGUARDS) expect(block.indexOf(s)).toBeLessThan(principlesAt);
   });
-  it('uses the exact precedence wording, since the platform sends its safety rules and the persona first', () => {
+  it('uses the exact precedence wording, since the rules block repeats the safeguards below the persona', () => {
     expect(EXPORTED_HEADER).toBe(SAFEGUARDS_HEADER);
   });
   it('collapses newlines inside a rule so an edit cannot fake a section header', () => {
