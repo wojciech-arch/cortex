@@ -1,5 +1,5 @@
 export default {
-  content: ['./index.html', './src/**/*.tsx', '../../packages/**/src/**/*.tsx'],
+  content: ['./index.html', './src/**/*.tsx', '../../packages/platform/*/src/**/*.tsx', '../../packages/apps/*/src/**/*.tsx'],
   theme: {
     extend: {
       keyframes: {
