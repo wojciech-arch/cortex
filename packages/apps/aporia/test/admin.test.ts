@@ -1,39 +1,68 @@
 import { describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { adminApp } from './route-helpers';
-import { getAdminCard, listAdminSpreads, majorProgress, saveCard, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from '../src/server/admin';
+import { adminApp, testApp } from './route-helpers';
+import { adminRouter } from '../src/server/admin-routes';
+import { getAdminCard, listAdminSpreads, deckProgress, saveCard, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from '../src/server/admin';
 import { drawableCardIds, getCardView } from '../src/server/deck';
 import { getSettings } from '../src/server/settings';
 import { createSession, closeSession } from '../src/server/sessions';
 import { freshDb } from './helpers';
 
 const T0 = new Date('2026-12-05T10:00:00Z');
-const text = { name: 'Maska', subtitle: 'Tożsamość', potential: 'p', shadow: 's', question: 'q?', move: 'm' };
+const legacy = { name: 'Maska', subtitle: 'Tożsamość', archetype: null, essence: null, potential: 'p', shadow: 's', question: 'q?', move: 'm', authorNotes: null };
+const arcana = { name: 'MASKA', subtitle: 'Rola i twarz', archetype: 'Aktor', essence: 'e', potential: 'p', shadow: 's', question: 'q?', move: 'm', authorNotes: 'źródła' };
+const axiom = { name: 'GRANICA', subtitle: 'Kwestionuje nieskończoność', archetype: 'Skończoność', essence: 'e', potential: null, shadow: null, question: 'q?', move: null, authorNotes: null };
 const admin = { 'x-test-user': 'a1', 'x-test-role': 'admin' };
 const member = { 'x-test-user': 'm1', 'x-test-role': 'member' };
 
 describe('cards admin', () => {
-  it('counts published Major Arcana toward 22', () => {
+  it('counts published arcana toward 22 and axioms toward 3', () => {
     const db = freshDb();
-    expect(majorProgress(db)).toEqual({ published: 4, target: 22 });
-    saveCard(db, { id: 'maska', group: 'major', number: null, texts: { pl: text } }, T0);
-    setCardStatus(db, 'maska', 'published');
-    expect(majorProgress(db).published).toBe(5);
+    expect(deckProgress(db)).toEqual({ arcana: { published: 22, target: 22 }, axioms: { published: 3, target: 3 } });
+    setCardStatus(db, 'arcana-05', 'draft');
+    setCardStatus(db, 'axiom-czas', 'draft');
+    expect(deckProgress(db)).toEqual({ arcana: { published: 21, target: 22 }, axioms: { published: 2, target: 3 } });
+  });
+  it('shows the archetype and author notes to the admin', () => {
+    const db = freshDb();
+    const pl = getAdminCard(db, 'arcana-01')!.texts.pl!;
+    expect(pl).toMatchObject({ name: 'KONSTRUKCJA', subtitle: 'Porządek i nieprzewidywalność', archetype: 'Architekt' });
+    expect(pl.authorNotes).toMatch(/^Lazarus i Folkman/);
+    expect(getAdminCard(db, 'architekt')!.status).toBe('retired');
   });
   it('new cards start as draft and are not drawable until published', () => {
     const db = freshDb();
-    saveCard(db, { id: 'maska', group: 'major', number: null, texts: { pl: text } }, T0);
+    saveCard(db, { id: 'maska', group: 'arcana', number: 22, texts: { pl: arcana } }, T0);
     expect(drawableCardIds(db, 'pl')).not.toContain('maska');
+    setCardStatus(db, 'maska', 'published');
+    expect(drawableCardIds(db, 'en')).toContain('maska');
   });
-  it('adds an English text that makes a card drawable in en', () => {
+  it('saves an axiom without potential, shadow or move', () => {
     const db = freshDb();
-    saveCard(db, { id: 'architekt', group: 'major', number: null, texts: { pl: getAdminCard(db, 'architekt')!.texts.pl!, en: { ...text, name: 'The Architect' } } }, T0);
-    expect(drawableCardIds(db, 'en')).toEqual(['architekt']);
+    expect(saveCard(db, { id: 'granica', group: 'axiom', number: null, texts: { pl: axiom } }, T0).texts.pl).toEqual(axiom);
+    setCardStatus(db, 'granica', 'published');
+    expect(getCardView(db, 'granica', 'pl')).toMatchObject({ name: 'GRANICA', potential: null, move: null });
+  });
+  it('stores blank optional fields as null and edits the archetype and author notes', () => {
+    const db = freshDb();
+    const pl = { ...getAdminCard(db, 'arcana-01')!.texts.pl!, archetype: 'Budowniczy', authorNotes: '  ' };
+    expect(saveCard(db, { id: 'arcana-01', group: 'arcana', number: 1, texts: { pl } }, T0).texts.pl).toMatchObject({ archetype: 'Budowniczy', authorNotes: null });
+  });
+  it('a card with only English text is drawable in en but not in pl', () => {
+    const db = freshDb();
+    saveCard(db, { id: 'maska', group: 'arcana', number: null, texts: { en: { ...arcana, name: 'MASK' } } }, T0);
+    setCardStatus(db, 'maska', 'published');
+    expect(drawableCardIds(db, 'en')).toContain('maska');
+    expect(drawableCardIds(db, 'pl')).not.toContain('maska');
   });
   it('rejects incomplete locale text and bad ids', () => {
     const db = freshDb();
-    expect(() => saveCard(db, { id: 'nowa', group: 'major', number: null, texts: { pl: { ...text, move: '' } } }, T0)).toThrow(/move/);
-    expect(() => saveCard(db, { id: 'Bad Id', group: 'major', number: null, texts: { pl: text } }, T0)).toThrow(/id/);
+    expect(() => saveCard(db, { id: 'nowa', group: 'arcana', number: null, texts: { pl: { ...arcana, move: '' } } }, T0)).toThrow(/move/);
+    expect(() => saveCard(db, { id: 'nowa', group: 'arcana', number: null, texts: { pl: { ...arcana, essence: null } } }, T0)).toThrow(/essence/);
+    expect(() => saveCard(db, { id: 'nowa', group: 'axiom', number: null, texts: { pl: { ...axiom, question: ' ' } } }, T0)).toThrow(/question/);
+    expect(() => saveCard(db, { id: 'nowa', group: 'major', number: null, texts: { pl: { ...legacy, shadow: '' } } }, T0)).toThrow(/shadow/);
+    expect(() => saveCard(db, { id: 'Bad Id', group: 'arcana', number: null, texts: { pl: arcana } }, T0)).toThrow(/id/);
+    expect(() => saveCard(db, { id: 'nowa', group: 'arcana', number: 23, texts: { pl: arcana } }, T0)).toThrow(/Number/);
   });
   it('cannot publish a card without any complete text', () => {
     const db = freshDb();
@@ -48,13 +77,13 @@ describe('cards admin', () => {
   });
   it('cannot strip all text from a published card', () => {
     const db = freshDb();
-    expect(() => saveCard(db, { id: 'architekt', group: 'major', number: null, texts: {} }, T0)).toThrow(/published/);
+    expect(() => saveCard(db, { id: 'arcana-01', group: 'arcana', number: 1, texts: {} }, T0)).toThrow(/published/);
   });
   it('unpublishing keeps the card readable for journals', () => {
     const db = freshDb();
-    setCardStatus(db, 'architekt', 'draft');
-    expect(drawableCardIds(db, 'pl')).not.toContain('architekt');
-    expect(getCardView(db, 'architekt', 'pl')?.name).toBeTruthy();
+    setCardStatus(db, 'arcana-01', 'draft');
+    expect(drawableCardIds(db, 'pl')).not.toContain('arcana-01');
+    expect(getCardView(db, 'arcana-01', 'pl')?.name).toBe('KONSTRUKCJA');
   });
 });
 
@@ -97,10 +126,17 @@ describe('stats', () => {
 });
 
 describe('admin routes', () => {
-  it('lists cards with Major Arcana progress', async () => {
+  it('lists cards with arcana and axiom progress, including the admin-only fields', async () => {
     const { app } = adminApp();
     const res = await request(app).get('/admin/cards').set(admin).expect(200);
-    expect(res.body.major).toEqual({ published: 4, target: 22 });
+    expect(res.body.progress).toEqual({ arcana: { published: 22, target: 22 }, axioms: { published: 3, target: 3 } });
+    expect(res.body.cards[0]).toMatchObject({ id: 'arcana-01', status: 'published', texts: { pl: { archetype: 'Architekt' } } });
+    expect(res.body.cards[0].texts.pl.authorNotes).toMatch(/^Lazarus i Folkman/);
+  });
+  it('round-trips an axiom with null fields over HTTP', async () => {
+    const { app } = adminApp();
+    const res = await request(app).put('/admin/cards/granica').set(admin).send({ group: 'axiom', number: null, texts: { pl: axiom } }).expect(200);
+    expect(res.body.texts.pl).toEqual(axiom);
   });
   it('rejects out-of-range settings with the range message', async () => {
     const { app } = adminApp();
@@ -116,7 +152,7 @@ describe('admin routes', () => {
     const { app, db, logs } = adminApp();
     await request(app).get('/admin/cards/nie-ma').set(admin).expect(404);
     await request(app).get('/admin/cards/Bad%20Id').set(admin).expect(400);
-    const bad = await request(app).put('/admin/cards/nowa').set(admin).send({ group: 'major', number: null, texts: { pl: { ...text, move: '' } } }).expect(400);
+    const bad = await request(app).put('/admin/cards/nowa').set(admin).send({ group: 'arcana', number: null, texts: { pl: { ...arcana, move: '' } } }).expect(400);
     expect(bad.body.message).toMatch(/move/);
     await request(app).put('/admin/cards/nowa').set(admin).send({ group: 'nope', number: null, texts: {} }).expect(400);
     await request(app).post('/admin/cards/nie-ma/status').set(admin).send({ status: 'published' }).expect(404);
@@ -133,7 +169,7 @@ describe('admin routes', () => {
   });
   it('round-trips a card and spread status over HTTP and serves stats', async () => {
     const { app } = adminApp();
-    await request(app).put('/admin/cards/maska').set(admin).send({ group: 'major', number: null, texts: { pl: text } }).expect(200);
+    await request(app).put('/admin/cards/maska').set(admin).send({ group: 'arcana', number: 22, texts: { pl: arcana } }).expect(200);
     await request(app).post('/admin/cards/maska/status').set(admin).send({ status: 'published' }).expect(204);
     const c = await request(app).get('/admin/cards/maska').set(admin).expect(200);
     expect(c.body.status).toBe('published');
@@ -146,7 +182,7 @@ describe('admin routes', () => {
     const { app } = adminApp();
     await request(app).get('/admin/cards').set(member).expect(403);
     await request(app).get('/admin/stats').set(member).expect(403);
-    await request(app).post('/admin/cards/architekt/status').set(member).send({ status: 'draft' }).expect(403);
+    await request(app).post('/admin/cards/arcana-01/status').set(member).send({ status: 'draft' }).expect(403);
   });
   it('does not change settings for a member', async () => {
     const { app, db } = adminApp();
@@ -156,5 +192,34 @@ describe('admin routes', () => {
   it('requires a signed-in user', async () => {
     const { app } = adminApp();
     await request(app).get('/admin/cards').expect(401);
+  });
+});
+
+describe('admin-only card fields', () => {
+  it('never reach a user route response', async () => {
+    const { app, db, ctx } = testApp({ run: async () => ({ kind: 'ok' as const, text: 'Czy to pasuje?' }) });
+    app.use('/admin', adminRouter(ctx));
+    db.prepare(`UPDATE card SET status = 'draft' WHERE id != 'arcana-01'`).run();
+    const notes = getAdminCard(db, 'arcana-01')!.texts.pl!.authorNotes!;
+    const archetype = getAdminCard(db, 'arcana-01')!.texts.pl!.archetype!;
+    const adminCards = await request(app).get('/admin/cards').set(admin).expect(200);
+    expect(JSON.stringify(adminCards.body)).toContain('"authorNotes"');
+
+    const u = (r: request.Test) => r.set('x-test-user', 'u1');
+    const { body: created } = await u(request(app).post('/sessions')).send({ situation: 'Od miesięcy analizuję, czy zmienić pracę.', spreadSlug: 'pojedynczy-wglad', locale: 'en' }).expect(201);
+    const responses = [
+      await u(request(app).get(`/sessions/${created.id}`)).expect(200),
+      await u(request(app).get('/home?locale=en')).expect(200),
+      await u(request(app).get('/journal?locale=en')).expect(200),
+      await u(request(app).get('/journal/export')).expect(200),
+    ];
+    expect(responses[0]!.body.cards[0].card.id).toBe('arcana-01');
+    for (const res of responses) {
+      const body = JSON.stringify(res.body);
+      expect(body).not.toContain('"authorNotes"');
+      expect(body).not.toContain('"archetype"');
+      expect(body).not.toContain(notes.slice(0, 40));
+      expect(body).not.toContain(archetype);
+    }
   });
 });

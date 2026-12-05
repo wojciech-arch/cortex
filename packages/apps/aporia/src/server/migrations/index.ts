@@ -2,5 +2,6 @@ import type { Migration } from '@cortex/platform-db';
 import { m0001 } from './0001_schema';
 import { m0002 } from './0002_seed';
 import { m0003 } from './0003_session_start';
+import { m0004 } from './0004_atlas';
 
-export const migrations: readonly Migration[] = [m0001, m0002, m0003];
+export const migrations: readonly Migration[] = [m0001, m0002, m0003, m0004];

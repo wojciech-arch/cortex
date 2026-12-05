@@ -1,4 +1,4 @@
-export type CardGroup = 'major' | 'water' | 'air' | 'fire' | 'earth';
+export type CardGroup = 'major' | 'water' | 'air' | 'fire' | 'earth' | 'arcana' | 'axiom';
 export interface CardTextFields { name: string; subtitle: string; potential: string; shadow: string; question: string; move: string }
 export interface SeedCard { id: string; group: CardGroup; number: number | null; pl: CardTextFields }
 

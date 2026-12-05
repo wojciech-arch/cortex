@@ -36,11 +36,22 @@ const setup = () => {
 
 describe('buildReadingContext', () => {
   it('puts card, position and situation in the system text; situation is the first user message', () => {
-    const { db, id } = setup();
+    const db = freshDb();
+    db.prepare(`UPDATE card SET status = 'draft' WHERE "group" = 'axiom'`).run();
+    const { id } = createSession(db, { userId: 'u1', locale: 'pl', situation, spreadSlug: 'pojedynczy-wglad' }, T0);
     const ctx = buildReadingContext(loadReadingInput(db, 'u1', id, 0));
     expect(ctx.system).toMatch(/Perspektywa/);
-    expect(ctx.system).toMatch(/POTENCJAŁ|potential/i);
+    expect(ctx.system).toMatch(/ESENCJA.*\n.*POTENCJAŁ/);
     expect(ctx.messages[0]).toEqual({ role: 'user', content: situation });
+  });
+  it('leaves out the parts an axiom does not have', () => {
+    const db = freshDb();
+    db.prepare(`UPDATE card SET status = 'draft' WHERE id != 'axiom-czas'`).run();
+    const { id } = createSession(db, { userId: 'u1', locale: 'pl', situation, spreadSlug: 'pojedynczy-wglad' }, T0);
+    const { system } = buildReadingContext(loadReadingInput(db, 'u1', id, 0));
+    expect(system).toMatch(/CZAS \(Kwestionuje trwałość\)/);
+    expect(system).toMatch(/ESENCJA/);
+    expect(system).not.toMatch(/POTENCJAŁ|CIEŃ|RUCH|null/);
   });
   it('never includes journal, insights, check-ins or other sessions', () => {
     const db = freshDb();

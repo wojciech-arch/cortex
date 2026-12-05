@@ -5,7 +5,8 @@ import { aporiaPl } from '../../src/web/locales/pl';
 import { aporiaEn } from '../../src/web/locales/en';
 import { RevealCard } from '../../src/web/components/RevealCard';
 
-const card = { id: 'architekt', group: 'major' as const, number: null, name: 'Architekt', subtitle: 'Konstrukcja', potential: 'P', shadow: 'S', question: 'Q?', move: 'M' };
+const card = { id: 'architekt', group: 'major' as const, number: null, name: 'Architekt', subtitle: 'Konstrukcja', essence: null, potential: 'P', shadow: 'S', question: 'Q?', move: 'M', imagePath: null };
+const axiom = { id: 'axiom-czas', group: 'axiom' as const, number: null, name: 'CZAS', subtitle: 'Kwestionuje trwałość', essence: 'E', potential: null, shadow: null, question: 'Q?', move: null, imagePath: '/apps/aporia/cards/axiom-czas.svg' };
 
 afterEach(cleanup);
 
@@ -30,6 +31,13 @@ describe('RevealCard', () => {
     fireEvent.click(screen.getByRole('button', { name: /Odkryj kartę/ }));
     rerender(<RevealCard card={card} revealed onReveal={() => {}} />);
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: /Architekt/ }).closest('[tabindex="-1"]'));
+  });
+
+  it('shows only the parts an axiom has', () => {
+    render(<RevealCard card={axiom} revealed onReveal={() => {}} />);
+    for (const label of ['Esencja', 'Pytanie konfrontacyjne']) expect(screen.getByText(label)).toBeTruthy();
+    for (const label of ['Potencjał', 'Cień', 'Ruch']) expect(screen.queryByText(label)).toBeNull();
+    expect(document.body.textContent).not.toContain('null');
   });
 
   it('does not take focus when it mounts already revealed', () => {

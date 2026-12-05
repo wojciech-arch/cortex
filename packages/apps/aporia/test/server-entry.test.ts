@@ -18,7 +18,7 @@ describe('server entry', () => {
       users: { lookup: () => [] }, log: { info: () => {}, warn: () => {}, error: () => {} },
     });
     expect(result.prompts).toEqual({ persona: DEFAULT_PERSONA });
-    expect(result.migrations.map((m) => m.id)).toEqual(['0001', '0002', '0003']);
+    expect(result.migrations.map((m) => m.id)).toEqual(['0001', '0002', '0003', '0004']);
     createSession(db, { userId: 'gone', locale: 'pl', situation: 'Wystarczająco długi opis sytuacji.', spreadSlug: 'pojedynczy-wglad' }, new Date());
     result.onUserDeleted?.('gone');
     expect(db.prepare('SELECT count(*) FROM session').pluck().get()).toBe(0);

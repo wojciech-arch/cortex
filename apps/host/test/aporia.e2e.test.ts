@@ -82,7 +82,7 @@ describe('APORIA end to end', () => {
     const s = request.agent(app);
     await s.post('/api/auth/sign-in/email').send({ email: 'w@example.com', password: 'correct horse battery' }).expect(200);
     const cards = await s.get('/api/a/aporia/admin/cards').expect(200);
-    expect(cards.body.major).toEqual({ published: 4, target: 22 });
+    expect(cards.body.progress).toEqual({ arcana: { published: 22, target: 22 }, axioms: { published: 3, target: 3 } });
     const prompts = await s.get('/api/admin/apps/aporia/prompts').expect(200);
     expect(prompts.body.prompts[0].key).toBe('persona');
   });

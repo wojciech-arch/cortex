@@ -2,8 +2,11 @@ import type { Locale } from '@cortex/platform-core';
 import { apiFetch } from '@cortex/platform-ui';
 
 const base = '/api/a/aporia';
-export type CardGroup = 'major' | 'water' | 'air' | 'fire' | 'earth';
-export interface CardView { id: string; group: CardGroup; number: number | null; name: string; subtitle: string; potential: string; shadow: string; question: string; move: string }
+export type CardGroup = 'arcana' | 'axiom' | 'major' | 'water' | 'air' | 'fire' | 'earth';
+export interface CardView {
+  id: string; group: CardGroup; number: number | null; name: string; subtitle: string;
+  essence: string | null; potential: string | null; shadow: string | null; question: string; move: string | null; imagePath: string | null;
+}
 export interface SpreadView { id: number; slug: string; cardCount: number; name: string; purpose: string; positions: { idx: number; label: string; meaning: string }[] }
 export interface DueCheckin { sessionId: string; positionIdx: number; cardName: string; move: string; dueAt: string }
 export interface HomeData { spreads: SpreadView[]; drawableCount: number; openSessionId: string | null; checkins: DueCheckin[]; sessionsLeftToday: number }
@@ -12,8 +15,12 @@ export interface SessionCard { positionIdx: number; card: CardView; insight: str
 export interface SessionDetail { id: string; status: 'open' | 'closed' | 'crisis'; locale: Locale; situation: string; createdAt: string; closedAt: string | null; spread: SpreadView; turnsPerCard: number; cards: SessionCard[] }
 export type ReadingResult = { kind: 'reply'; text: string; aiTurns: number } | { kind: 'crisis' };
 export interface JournalItem { id: string; createdAt: string; status: SessionDetail['status']; situationExcerpt: string; spreadName: string; cards: { name: string; insight: string | null }[] }
-export interface CardTexts { name: string; subtitle: string; potential: string; shadow: string; question: string; move: string }
-export interface AdminCard { id: string; group: CardGroup; number: number | null; status: 'draft' | 'published'; texts: Partial<Record<Locale, CardTexts>> }
+export interface CardTexts {
+  name: string; subtitle: string; archetype: string | null; essence: string | null; potential: string | null; shadow: string | null;
+  question: string; move: string | null; authorNotes: string | null;
+}
+export interface AdminCard { id: string; group: CardGroup; number: number | null; status: 'draft' | 'published' | 'retired'; texts: Partial<Record<Locale, CardTexts>> }
+export interface DeckProgress { arcana: { published: number; target: number }; axioms: { published: number; target: number } }
 export interface SpreadTexts { name: string; purpose: string; positions: { label: string; meaning: string }[] }
 export interface AdminSpread { id: number; slug: string; cardCount: number; status: 'draft' | 'published'; sort: number; texts: Partial<Record<Locale, SpreadTexts>> }
 export interface Settings { sessionsPerDay: number; turnsPerCard: number; checkinDays: number }
@@ -32,9 +39,9 @@ export const api = {
   answerCheckin: (id: string, pos: number, note: string | null) => apiFetch<void>(`${base}/checkins/${encodeURIComponent(id)}/${pos}`, { method: 'POST', json: { note } }),
   exportUrl: `${base}/journal/export`,
   deleteEverything: (phrase: string) => apiFetch<void>('/api/me/delete', { method: 'POST', json: { phrase } }),
-  adminCards: () => apiFetch<{ cards: AdminCard[]; major: { published: number; target: number } }>(`${base}/admin/cards`),
+  adminCards: () => apiFetch<{ cards: AdminCard[]; progress: DeckProgress }>(`${base}/admin/cards`),
   saveCard: (id: string, body: Omit<AdminCard, 'id' | 'status'>) => apiFetch<AdminCard>(`${base}/admin/cards/${encodeURIComponent(id)}`, { method: 'PUT', json: body }),
-  setCardStatus: (id: string, status: AdminCard['status']) => apiFetch<void>(`${base}/admin/cards/${encodeURIComponent(id)}/status`, { method: 'POST', json: { status } }),
+  setCardStatus: (id: string, status: 'draft' | 'published') => apiFetch<void>(`${base}/admin/cards/${encodeURIComponent(id)}/status`, { method: 'POST', json: { status } }),
   adminSpreads: () => apiFetch<{ spreads: AdminSpread[] }>(`${base}/admin/spreads`),
   saveSpreadTexts: (id: number, locale: Locale, body: SpreadTexts) => apiFetch<void>(`${base}/admin/spreads/${id}/texts/${locale}`, { method: 'PUT', json: body }),
   setSpreadStatus: (id: number, status: AdminSpread['status']) => apiFetch<void>(`${base}/admin/spreads/${id}/status`, { method: 'POST', json: { status } }),

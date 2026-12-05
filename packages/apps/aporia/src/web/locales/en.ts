@@ -16,7 +16,7 @@ export const aporiaEn: AporiaResources = {
     situationLabel: 'A situation, a decision, a relationship, a thought that keeps coming back…', situationHint: '20 to 2000 characters.',
     counter: '{{count}} / 2000', spread: 'Choose a spread', draw: 'Draw the cards', notEnough: 'The deck has too few cards for this spread.',
   },
-  card: { reveal: 'Reveal the card', potential: 'Potential', shadow: 'Shadow', question: 'Confronting question', move: 'Move', position: 'Position {{n}}' },
+  card: { reveal: 'Reveal the card', essence: 'Essence', potential: 'Potential', shadow: 'Shadow', question: 'Confronting question', move: 'Move', position: 'Position {{n}}' },
   dialog: {
     you: 'You', guide: 'Aporia', placeholder: 'Your answer…', send: 'Send', thinking: 'Aporia is thinking…',
     turnsLeft: 'Guide questions left: {{n}} of {{total}}', capReached: 'This card has used all its questions. Write your insight.',
@@ -37,15 +37,18 @@ export const aporiaEn: AporiaResources = {
   },
   admin: {
     cards: 'Cards', spreads: 'Spreads', settings: 'Settings', stats: 'Stats',
-    major: 'Major Arcana: {{published}} / {{target}} published', newCard: 'New card', id: 'Id', group: 'Group',
+    progress: 'Arcana: {{arcana}} / {{arcanaTarget}}, Axioms: {{axioms}} / {{axiomsTarget}}', newCard: 'New card', id: 'Id', group: 'Group',
     number: 'Number', status: 'Status', publish: 'Publish', unpublish: 'Unpublish', save: 'Save', name: 'Name', subtitle: 'Subtitle',
     purpose: 'Purpose', label: 'Label', meaning: 'Meaning', sessionsPerDay: 'Sessions per person per day', turnsPerCard: 'AI questions per card',
     checkinDays: 'Check-in after (days)', completion: 'Completed sessions', checkinsDue: 'Check-ins due', checkinsAnswered: 'Check-ins with a note',
-    fields: { name: 'Name', subtitle: 'Subtitle', potential: 'Potential', shadow: 'Shadow', question: 'Question', move: 'Move' },
-    allOrNone: 'Language {{locale}}: fill in all six fields or leave the language completely empty.',
+    fields: {
+      name: 'Name (keyword)', subtitle: 'Subtitle (tension)', archetype: 'Archetype (admin only)', essence: 'Essence', potential: 'Potential',
+      shadow: 'Shadow', question: 'Question', move: 'Move', authorNotes: 'Author notes (admin only)',
+    },
+    allOrNone: 'Language {{locale}}: fill in at least the name, subtitle and question, or leave the language completely empty.',
     saved: 'Saved.', saving: 'Saving…', range: 'Range: {{min}}–{{max}}', labelN: 'Label {{n}}', meaningN: 'Meaning {{n}}',
-    cardCount: 'Cards: {{count}}', statusDraft: 'draft', statusPublished: 'published', sessionsByDay: 'Sessions by day', loading: 'Loading…',
-    groups: { major: 'Major Arcana', water: 'Water', air: 'Air', fire: 'Fire', earth: 'Earth' },
+    cardCount: 'Cards: {{count}}', statusDraft: 'draft', statusPublished: 'published', statusRetired: 'retired', sessionsByDay: 'Sessions by day', loading: 'Loading…',
+    groups: { arcana: 'Arcana', axiom: 'Axiom', major: 'Major Arcana (draft deck)', water: 'Water', air: 'Air', fire: 'Fire', earth: 'Earth' },
   },
   errors: {
     generic: 'Something went wrong. Try again.',

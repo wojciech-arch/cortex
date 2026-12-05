@@ -22,10 +22,11 @@ export function buildReadingContext(input: ReadingContextInput): { system: strin
   const system = [
     `Spread: ${input.spreadName}. Position: ${input.position.label} — ${input.position.meaning}`,
     `Card drawn for this position: ${c.name} (${c.subtitle}).`,
-    `POTENCJAŁ / potential: ${c.potential}`,
-    `CIEŃ / shadow: ${c.shadow}`,
+    c.essence ? `ESENCJA / essence: ${c.essence}` : '',
+    c.potential ? `POTENCJAŁ / potential: ${c.potential}` : '',
+    c.shadow ? `CIEŃ / shadow: ${c.shadow}` : '',
     `PYTANIE KONFRONTACYJNE / question: ${c.question}`,
-    `RUCH / move: ${c.move}`,
+    c.move ? `RUCH / move: ${c.move}` : '',
     input.discussedCards.length ? `Cards already discussed earlier in this session: ${input.discussedCards.join(', ')}.` : '',
     opening
       ? "Step: opening reading. Offer one reading of how this card's potential and shadow might show up in the user's situation, as a hypothesis, and end by asking whether it fits, plus one question."

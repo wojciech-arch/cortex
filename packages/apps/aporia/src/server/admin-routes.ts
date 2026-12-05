@@ -2,16 +2,20 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import { LOCALES } from '@cortex/platform-core';
 import type { AppServerContext } from '@cortex/platform-server';
-import { AdminError, getAdminCard, listAdminCards, listAdminSpreads, majorProgress, saveCard, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from './admin';
+import { AdminError, getAdminCard, listAdminCards, listAdminSpreads, deckProgress, saveCard, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from './admin';
 import { SettingsError, getSettings, setSettings } from './settings';
 
 const ADMIN_STATUS: Record<AdminError['code'], number> = { invalid: 400, 'not-found': 404, precondition: 409 };
 
 const Field = z.string().max(4000);
-const Text = z.object({ name: Field, subtitle: Field, potential: Field, shadow: Field, question: Field, move: Field }).strict();
+const Optional = Field.nullable().default(null);
+const Text = z.object({
+  name: Field, subtitle: Field, archetype: Optional, essence: Optional, potential: Optional, shadow: Optional,
+  question: Field, move: Optional, authorNotes: Optional,
+}).strict();
 const CardBody = z.object({
-  group: z.enum(['major', 'water', 'air', 'fire', 'earth']),
-  number: z.number().int().min(0).max(21).nullable(),
+  group: z.enum(['arcana', 'axiom', 'major', 'water', 'air', 'fire', 'earth']),
+  number: z.number().int().min(0).max(22).nullable(),
   texts: z.object({ pl: Text.optional(), en: Text.optional() }).strict(),
 }).strict();
 const Status = z.object({ status: z.enum(['draft', 'published']) }).strict();
@@ -32,7 +36,7 @@ export function adminRouter(ctx: AppServerContext, now: () => Date = () => new D
   const r = Router();
   r.use(ctx.requireRole('admin'));
 
-  r.get('/cards', (_req, res) => { res.json({ cards: listAdminCards(db), major: majorProgress(db) }); });
+  r.get('/cards', (_req, res) => { res.json({ cards: listAdminCards(db), progress: deckProgress(db) }); });
   r.get('/cards/:id', (req, res) => {
     const c = getAdminCard(db, cardId(req));
     if (!c) throw new AdminError('not-found', 'No such card. Check the id or create it first.');

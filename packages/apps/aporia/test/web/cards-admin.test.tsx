@@ -14,18 +14,40 @@ beforeAll(async () => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const six = { name: 'Architekt', subtitle: 'Konstrukcja', potential: 'p', shadow: 's', question: 'q', move: 'm' };
-const list = { major: { published: 4, target: 22 }, cards: [{ id: 'architekt', group: 'major', number: null, status: 'published', texts: { pl: six } }] };
+const konstrukcja = { name: 'KONSTRUKCJA', subtitle: 'Porządek i nieprzewidywalność', archetype: 'Architekt', essence: 'e', potential: 'p', shadow: 's', question: 'q', move: 'm', authorNotes: 'Lazarus i Folkman' };
+const list = {
+  progress: { arcana: { published: 21, target: 22 }, axioms: { published: 3, target: 3 } },
+  cards: [
+    { id: 'arcana-01', group: 'arcana', number: 1, status: 'published', texts: { pl: konstrukcja } },
+    { id: 'architekt', group: 'major', number: null, status: 'retired', texts: { pl: { ...konstrukcja, name: 'Architekt', archetype: null, essence: null, authorNotes: null } } },
+  ],
+};
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
 describe('CardsAdmin', () => {
-  it('shows Major Arcana progress and lists cards with their languages', async () => {
+  it('shows arcana and axiom progress and lists cards with their languages and status', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(list)));
     wrap(<CardsAdmin />);
-    expect(await screen.findByText('Wielkie Arkana: 4 / 22 opublikowanych')).toBeTruthy();
-    expect(screen.getByText('Architekt')).toBeTruthy();
-    expect(screen.getByText('pl')).toBeTruthy();
+    expect(await screen.findByText('Arcana: 21 / 22, Aksjomaty: 3 / 3')).toBeTruthy();
+    expect(screen.getByText('KONSTRUKCJA')).toBeTruthy();
+    expect(screen.getAllByText('pl')).toHaveLength(2);
+    expect(screen.getByText('archiwalna')).toBeTruthy();
+  });
+
+  it('edits the archetype and author notes, and sends blank optional fields as null', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(json(list.cards[0])).mockResolvedValue(json(list));
+    vi.stubGlobal('fetch', fetchMock);
+    wrap(<CardsAdmin />);
+    fireEvent.click(await screen.findByText('KONSTRUKCJA'));
+    expect((screen.getAllByLabelText('Archetyp (tylko admin)')[0] as HTMLInputElement).value).toBe('Architekt');
+    expect((screen.getAllByLabelText('Zaplecze autorskie (tylko admin)')[0] as HTMLTextAreaElement).value).toBe('Lazarus i Folkman');
+    fireEvent.change(screen.getAllByLabelText('Cień')[0]!, { target: { value: '' } });
+    fireEvent.click(screen.getByText('Zapisz'));
+    expect(await screen.findByText('Zapisano.')).toBeTruthy();
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toContain('/admin/cards/arcana-01');
+    expect(JSON.parse(String(init.body))).toEqual({ group: 'arcana', number: 1, texts: { pl: { ...konstrukcja, shadow: null } } });
   });
 
   it('blocks a partially filled language client-side without calling the server', async () => {
@@ -34,9 +56,9 @@ describe('CardsAdmin', () => {
     wrap(<CardsAdmin />);
     fireEvent.click(await screen.findByText('Nowa karta'));
     fireEvent.change(screen.getByLabelText('Identyfikator'), { target: { value: 'maska' } });
-    fireEvent.change(screen.getAllByLabelText('Nazwa')[0]!, { target: { value: 'Maska' } });
+    fireEvent.change(screen.getAllByLabelText('Nazwa (słowo kluczowe)')[0]!, { target: { value: 'MASKA' } });
     fireEvent.click(screen.getByText('Zapisz'));
-    expect((await screen.findByRole('alert')).textContent).toContain('wszystkie sześć pól');
+    expect((await screen.findByRole('alert')).textContent).toContain('nazwę, podtytuł i pytanie');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -47,7 +69,7 @@ describe('CardsAdmin', () => {
       .mockResolvedValue(json(list));
     vi.stubGlobal('fetch', fetchMock);
     wrap(<CardsAdmin />);
-    fireEvent.click(await screen.findByText('Wycofaj'));
+    fireEvent.click((await screen.findAllByText('Wycofaj'))[0]!);
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(aporiaPl.errors.precondition));
     expect(document.body.textContent).not.toContain('raw server text');
   });

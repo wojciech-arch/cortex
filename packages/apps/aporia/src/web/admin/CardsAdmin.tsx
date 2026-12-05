@@ -7,9 +7,22 @@ import { useAporiaT } from '../t';
 import { errorText } from '../useLocale';
 import { useFlash } from './useFlash';
 
-const GROUPS: CardGroup[] = ['major', 'water', 'air', 'fire', 'earth'];
-const FIELDS: (keyof CardTexts)[] = ['name', 'subtitle', 'potential', 'shadow', 'question', 'move'];
-const empty = (): AdminCard => ({ id: '', group: 'major', number: null, status: 'draft', texts: {} });
+const GROUPS: CardGroup[] = ['arcana', 'axiom', 'major', 'water', 'air', 'fire', 'earth'];
+const FIELDS: (keyof CardTexts)[] = ['name', 'subtitle', 'archetype', 'essence', 'potential', 'shadow', 'question', 'move', 'authorNotes'];
+const SHORT_FIELDS: (keyof CardTexts)[] = ['name', 'subtitle', 'archetype'];
+const empty = (): AdminCard => ({ id: '', group: 'arcana', number: null, status: 'draft', texts: {} });
+const STATUS_LABEL = { draft: 'admin.statusDraft', published: 'admin.statusPublished', retired: 'admin.statusRetired' } as const;
+
+function readTexts(f: FormData, l: Locale): CardTexts | 'empty' | 'partial' {
+  const value = (k: keyof CardTexts) => String(f.get(`${l}.${k}`) ?? '').trim();
+  const optional = (k: keyof CardTexts) => value(k) || null;
+  if (FIELDS.every((k) => value(k) === '')) return 'empty';
+  if (!value('name') || !value('subtitle') || !value('question')) return 'partial';
+  return {
+    name: value('name'), subtitle: value('subtitle'), archetype: optional('archetype'), essence: optional('essence'),
+    potential: optional('potential'), shadow: optional('shadow'), question: value('question'), move: optional('move'), authorNotes: optional('authorNotes'),
+  };
+}
 
 function isGroup(v: string): v is CardGroup {
   return (GROUPS as string[]).includes(v);
@@ -29,11 +42,9 @@ function Editor({ card, onSaved, onCancel }: { card: AdminCard; onSaved: () => v
     const f = new FormData(e.currentTarget);
     const texts: Partial<Record<Locale, CardTexts>> = {};
     for (const l of LOCALES) {
-      const entry: CardTexts = { name: '', subtitle: '', potential: '', shadow: '', question: '', move: '' };
-      for (const k of FIELDS) entry[k] = String(f.get(`${l}.${k}`) ?? '');
-      const filled = FIELDS.filter((k) => entry[k].trim()).length;
-      if (filled === 0) continue;
-      if (filled < FIELDS.length) { setPartial(l); return; }
+      const entry = readTexts(f, l);
+      if (entry === 'empty') continue;
+      if (entry === 'partial') { setPartial(l); return; }
       texts[l] = entry;
     }
     setPartial(null);
@@ -49,7 +60,7 @@ function Editor({ card, onSaved, onCancel }: { card: AdminCard; onSaved: () => v
       <div className="flex flex-wrap gap-3">
         <label className="text-sm">{t('admin.id')}<input name="id" defaultValue={card.id} disabled={!isNew} required pattern="[a-z][a-z0-9-]{1,40}" className="mt-1 block rounded border p-2" /></label>
         <label className="text-sm">{t('admin.group')}<select name="group" defaultValue={card.group} className="mt-1 block rounded border p-2">{GROUPS.map((g) => <option key={g} value={g}>{t(`admin.groups.${g}`)}</option>)}</select></label>
-        <label className="text-sm">{t('admin.number')}<input name="number" type="number" min={0} max={21} defaultValue={card.number ?? ''} className="mt-1 block w-24 rounded border p-2" /></label>
+        <label className="text-sm">{t('admin.number')}<input name="number" type="number" min={0} max={22} defaultValue={card.number ?? ''} className="mt-1 block w-24 rounded border p-2" /></label>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         {LOCALES.map((l) => (
@@ -57,7 +68,7 @@ function Editor({ card, onSaved, onCancel }: { card: AdminCard; onSaved: () => v
             <legend className="font-semibold uppercase">{l}</legend>
             {FIELDS.map((k) => (
               <label key={k} className="block text-sm">{t(`admin.fields.${k}`)}
-                {k === 'name' || k === 'subtitle'
+                {SHORT_FIELDS.includes(k)
                   ? <input name={`${l}.${k}`} defaultValue={card.texts[l]?.[k] ?? ''} className="mt-1 w-full rounded border p-2" />
                   : <textarea name={`${l}.${k}`} defaultValue={card.texts[l]?.[k] ?? ''} rows={3} className="mt-1 w-full rounded border p-2" />}
               </label>
@@ -82,12 +93,19 @@ export function CardsAdmin() {
   const [editing, setEditing] = useState<AdminCard | null>(null);
   const [saved, flash] = useFlash();
   const status = useMutation({
-    mutationFn: (v: { id: string; status: AdminCard['status'] }) => api.setCardStatus(v.id, v.status),
+    mutationFn: (v: { id: string; status: 'draft' | 'published' }) => api.setCardStatus(v.id, v.status),
     onSettled: () => qc.invalidateQueries({ queryKey: ['aporia', 'admin', 'cards'] }),
   });
   return (
     <section className="space-y-6">
-      {q.data ? <p className="font-medium">{t('admin.major', { published: q.data.major.published, target: q.data.major.target })}</p> : null}
+      {q.data ? (
+        <p className="font-medium">
+          {t('admin.progress', {
+            arcana: q.data.progress.arcana.published, arcanaTarget: q.data.progress.arcana.target,
+            axioms: q.data.progress.axioms.published, axiomsTarget: q.data.progress.axioms.target,
+          })}
+        </p>
+      ) : null}
       {q.isError ? <p role="alert" className="text-red-700">{errorText(q.error, t)}</p> : null}
       {saved ? <p role="status">{t('admin.saved')}</p> : null}
       {editing
@@ -100,7 +118,7 @@ export function CardsAdmin() {
             <td className="py-2"><button type="button" className="underline" onClick={() => setEditing(c)}>{c.texts.pl?.name ?? c.texts.en?.name ?? c.id}</button></td>
             <td>{t(`admin.groups.${c.group}`)}</td>
             <td>{Object.keys(c.texts).map((l) => <span key={l} className="mr-1 rounded bg-stone-200 px-1">{l}</span>)}</td>
-            <td>{c.status === 'published' ? t('admin.statusPublished') : t('admin.statusDraft')}</td>
+            <td>{t(STATUS_LABEL[c.status])}</td>
             <td className="text-right">
               <Button variant="secondary" disabled={status.isPending} onClick={() => status.mutate({ id: c.id, status: c.status === 'published' ? 'draft' : 'published' })}>
                 {c.status === 'published' ? t('admin.unpublish') : t('admin.publish')}

@@ -1,12 +1,24 @@
 import type { Locale } from '@cortex/platform-core';
 import { LOCALES } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
-import type { CardGroup, CardTextFields } from './seed/cards.pl';
+import type { CardGroup } from './seed/cards.pl';
 
-const FIELDS: readonly (keyof CardTextFields)[] = ['name', 'subtitle', 'potential', 'shadow', 'question', 'move'];
-const GROUPS: readonly CardGroup[] = ['major', 'water', 'air', 'fire', 'earth'];
+export interface AdminCardTexts {
+  name: string; subtitle: string; archetype: string | null; essence: string | null;
+  potential: string | null; shadow: string | null; question: string; move: string | null; authorNotes: string | null;
+}
+type CardStatus = 'draft' | 'published' | 'retired';
+export interface AdminCard { id: string; group: CardGroup; number: number | null; status: CardStatus; texts: Partial<Record<Locale, AdminCardTexts>> }
 
-export interface AdminCard { id: string; group: CardGroup; number: number | null; status: 'draft' | 'published'; texts: Partial<Record<Locale, CardTextFields>> }
+const GROUPS: readonly CardGroup[] = ['arcana', 'axiom', 'major', 'water', 'air', 'fire', 'earth'];
+
+function requiredFields(group: CardGroup): (keyof AdminCardTexts)[] {
+  if (group === 'arcana') return ['name', 'subtitle', 'essence', 'potential', 'shadow', 'question', 'move'];
+  if (group === 'axiom') return ['name', 'subtitle', 'essence', 'question'];
+  return ['name', 'subtitle', 'potential', 'shadow', 'question', 'move'];
+}
+
+const missingFields = (group: CardGroup, t: AdminCardTexts) => requiredFields(group).filter((f) => !t[f]?.trim());
 
 export class AdminError extends Error {
   constructor(readonly code: 'invalid' | 'not-found' | 'precondition', message: string) {
@@ -15,13 +27,15 @@ export class AdminError extends Error {
   }
 }
 
-function cardTexts(db: Db, id: string): Partial<Record<Locale, CardTextFields>> {
-  const rows = db.prepare('SELECT locale, name, subtitle, potential, shadow, question, move FROM card_text WHERE card_id = ?').all(id) as (CardTextFields & { locale: Locale })[];
+function cardTexts(db: Db, id: string): Partial<Record<Locale, AdminCardTexts>> {
+  const rows = db.prepare(`SELECT locale, name, subtitle, archetype, essence, potential, shadow, question, move, author_notes AS authorNotes
+    FROM card_text WHERE card_id = ?`).all(id) as (AdminCardTexts & { locale: Locale })[];
   return Object.fromEntries(rows.map(({ locale, ...t }) => [locale, t]));
 }
 
 export function listAdminCards(db: Db): AdminCard[] {
-  const rows = db.prepare(`SELECT id, "group" AS "group", number, status FROM card ORDER BY CASE "group" WHEN 'major' THEN 0 ELSE 1 END, "group", number, id`).all() as Omit<AdminCard, 'texts'>[];
+  const rows = db.prepare(`SELECT id, "group" AS "group", number, status FROM card
+    ORDER BY CASE "group" WHEN 'arcana' THEN 0 WHEN 'axiom' THEN 1 ELSE 2 END, "group", number, id`).all() as Omit<AdminCard, 'texts'>[];
   return rows.map((r) => ({ ...r, texts: cardTexts(db, r.id) }));
 }
 
@@ -30,16 +44,18 @@ export function getAdminCard(db: Db, id: string): AdminCard | null {
   return r ? { ...r, texts: cardTexts(db, id) } : null;
 }
 
-export function saveCard(db: Db, input: { id: string; group: CardGroup; number: number | null; texts: Partial<Record<Locale, CardTextFields>> }, now: Date): AdminCard {
+const orNull = (v: string | null): string | null => v?.trim() || null;
+
+export function saveCard(db: Db, input: { id: string; group: CardGroup; number: number | null; texts: Partial<Record<Locale, AdminCardTexts>> }, now: Date): AdminCard {
   if (!/^[a-z][a-z0-9-]{1,40}$/.test(input.id)) throw new AdminError('invalid', 'Card id must start with a lowercase letter and use only lowercase letters, digits and hyphens (e.g. "maska").');
   if (!GROUPS.includes(input.group)) throw new AdminError('invalid', `Group must be one of: ${GROUPS.join(', ')}.`);
-  if (input.number !== null && (!Number.isInteger(input.number) || input.number < 0 || input.number > 21)) throw new AdminError('invalid', 'Number must be 0–21 or empty.');
+  if (input.number !== null && (!Number.isInteger(input.number) || input.number < 0 || input.number > 22)) throw new AdminError('invalid', 'Number must be 0–22 or empty.');
   let textCount = 0;
   for (const locale of LOCALES) {
     const t = input.texts[locale];
     if (!t) continue;
     textCount += 1;
-    const missing = FIELDS.filter((f) => t[f].trim().length === 0);
+    const missing = missingFields(input.group, t);
     if (missing.length) throw new AdminError('invalid', `${locale}: fill in ${missing.join(', ')} or leave the whole language empty.`);
   }
   const existing = getAdminCard(db, input.id);
@@ -54,10 +70,13 @@ export function saveCard(db: Db, input: { id: string; group: CardGroup; number: 
     for (const locale of LOCALES) {
       const t = input.texts[locale];
       if (!t) { db.prepare('DELETE FROM card_text WHERE card_id = ? AND locale = ?').run(input.id, locale); continue; }
-      db.prepare(`INSERT INTO card_text (card_id, locale, name, subtitle, potential, shadow, question, move) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (card_id, locale) DO UPDATE SET name = excluded.name, subtitle = excluded.subtitle, potential = excluded.potential,
-          shadow = excluded.shadow, question = excluded.question, move = excluded.move`)
-        .run(input.id, locale, t.name.trim(), t.subtitle.trim(), t.potential.trim(), t.shadow.trim(), t.question.trim(), t.move.trim());
+      db.prepare(`INSERT INTO card_text (card_id, locale, name, subtitle, archetype, essence, potential, shadow, question, move, author_notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (card_id, locale) DO UPDATE SET name = excluded.name, subtitle = excluded.subtitle, archetype = excluded.archetype,
+          essence = excluded.essence, potential = excluded.potential, shadow = excluded.shadow, question = excluded.question,
+          move = excluded.move, author_notes = excluded.author_notes`)
+        .run(input.id, locale, t.name.trim(), t.subtitle.trim(), orNull(t.archetype), orNull(t.essence), orNull(t.potential), orNull(t.shadow),
+          t.question.trim(), orNull(t.move), orNull(t.authorNotes));
     }
   })();
   const saved = getAdminCard(db, input.id);
@@ -68,12 +87,15 @@ export function saveCard(db: Db, input: { id: string; group: CardGroup; number: 
 export function setCardStatus(db: Db, id: string, status: 'draft' | 'published'): void {
   const card = getAdminCard(db, id);
   if (!card) throw new AdminError('not-found', `No card "${id}". Check the id or create the card first.`);
-  if (status === 'published' && !Object.values(card.texts).some((t) => FIELDS.every((f) => t[f].trim().length > 0))) throw new AdminError('precondition', 'Add the complete card text (all six fields) in at least one language before publishing.');
+  if (status === 'published' && !Object.values(card.texts).some((t) => missingFields(card.group, t).length === 0)) {
+    throw new AdminError('precondition', `Add the complete card text (${requiredFields(card.group).join(', ')}) in at least one language before publishing.`);
+  }
   db.prepare('UPDATE card SET status = ? WHERE id = ?').run(status, id);
 }
 
-export function majorProgress(db: Db): { published: number; target: 22 } {
-  return { published: db.prepare(`SELECT count(*) FROM card WHERE "group" = 'major' AND status = 'published'`).pluck().get() as number, target: 22 };
+export function deckProgress(db: Db): { arcana: { published: number; target: 22 }; axioms: { published: number; target: 3 } } {
+  const published = (group: CardGroup) => db.prepare(`SELECT count(*) FROM card WHERE "group" = ? AND status = 'published'`).pluck().get(group) as number;
+  return { arcana: { published: published('arcana'), target: 22 }, axioms: { published: published('axiom'), target: 3 } };
 }
 
 export interface SpreadTexts { name: string; purpose: string; positions: { label: string; meaning: string }[] }

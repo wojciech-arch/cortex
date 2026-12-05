@@ -17,8 +17,14 @@ describe('user routes', () => {
   it('home lists published spreads and the drawable count', async () => {
     const { app } = testApp(ok);
     const res = await request(app).get('/home?locale=pl').set('x-test-user', 'u1').expect(200);
-    expect(res.body).toMatchObject({ drawableCount: 9, openSessionId: null, sessionsLeftToday: 5 });
+    expect(res.body).toMatchObject({ drawableCount: 25, openSessionId: null, sessionsLeftToday: 5 });
     expect(res.body.spreads.map((s: { slug: string }) => s.slug)).toEqual(['pojedynczy-wglad']);
+  });
+
+  it('home falls back to the Polish deck for an English UI', async () => {
+    const { app } = testApp(ok);
+    const res = await request(app).get('/home?locale=en').set('x-test-user', 'u1').expect(200);
+    expect(res.body.drawableCount).toBe(25);
   });
 
   it('home rejects an unsupported locale', async () => {

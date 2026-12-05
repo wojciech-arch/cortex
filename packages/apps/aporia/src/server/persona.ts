@@ -26,7 +26,7 @@ What you never do
 const card = (id: string) => {
   const c = SEED_CARDS.find((x) => x.id === id);
   if (!c) throw new Error(`Scenario card ${id} missing from SEED_CARDS. Add it to seed/cards.pl.ts or pick another card id.`);
-  return { id: c.id, group: c.group, number: c.number, ...c.pl };
+  return { id: c.id, group: c.group, number: c.number, ...c.pl, essence: null, imagePath: null };
 };
 
 function scenario(id: string, title: string, cardId: string, situation: string, history: { role: 'user' | 'ai'; body: string }[] = []): AiScenario {

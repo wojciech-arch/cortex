@@ -14,7 +14,7 @@ export const aporiaPl = {
     situationLabel: 'Sytuacja, decyzja, relacja, myśl, która powraca…', situationHint: 'Od 20 do 2000 znaków.',
     counter: '{{count}} / 2000', spread: 'Wybierz rozkład', draw: 'Wylosuj karty', notEnough: 'W talii jest za mało kart na ten rozkład.',
   },
-  card: { reveal: 'Odkryj kartę', potential: 'Potencjał', shadow: 'Cień', question: 'Pytanie konfrontacyjne', move: 'Ruch', position: 'Pozycja {{n}}' },
+  card: { reveal: 'Odkryj kartę', essence: 'Esencja', potential: 'Potencjał', shadow: 'Cień', question: 'Pytanie konfrontacyjne', move: 'Ruch', position: 'Pozycja {{n}}' },
   dialog: {
     you: 'Ty', guide: 'Aporia', placeholder: 'Twoja odpowiedź…', send: 'Wyślij', thinking: 'Aporia zastanawia się…',
     turnsLeft: 'Pozostałe pytania przewodnika: {{n}} z {{total}}', capReached: 'Ta karta wyczerpała pytania. Zapisz swój wgląd.',
@@ -35,15 +35,18 @@ export const aporiaPl = {
   },
   admin: {
     cards: 'Karty', spreads: 'Rozkłady', settings: 'Ustawienia', stats: 'Statystyki',
-    major: 'Wielkie Arkana: {{published}} / {{target}} opublikowanych', newCard: 'Nowa karta', id: 'Identyfikator', group: 'Grupa',
+    progress: 'Arcana: {{arcana}} / {{arcanaTarget}}, Aksjomaty: {{axioms}} / {{axiomsTarget}}', newCard: 'Nowa karta', id: 'Identyfikator', group: 'Grupa',
     number: 'Numer', status: 'Status', publish: 'Opublikuj', unpublish: 'Wycofaj', save: 'Zapisz', name: 'Nazwa', subtitle: 'Podtytuł',
     purpose: 'Cel', label: 'Etykieta', meaning: 'Znaczenie', sessionsPerDay: 'Sesje na osobę dziennie', turnsPerCard: 'Pytania AI na kartę',
     checkinDays: 'Check-in po (dniach)', completion: 'Ukończone sesje', checkinsDue: 'Check-iny do zrobienia', checkinsAnswered: 'Check-iny z notatką',
-    fields: { name: 'Nazwa', subtitle: 'Podtytuł', potential: 'Potencjał', shadow: 'Cień', question: 'Pytanie', move: 'Ruch' },
-    allOrNone: 'Język {{locale}}: wypełnij wszystkie sześć pól albo zostaw język całkowicie pusty.',
+    fields: {
+      name: 'Nazwa (słowo kluczowe)', subtitle: 'Podtytuł (napięcie)', archetype: 'Archetyp (tylko admin)', essence: 'Esencja', potential: 'Potencjał',
+      shadow: 'Cień', question: 'Pytanie', move: 'Ruch', authorNotes: 'Zaplecze autorskie (tylko admin)',
+    },
+    allOrNone: 'Język {{locale}}: wypełnij co najmniej nazwę, podtytuł i pytanie albo zostaw język całkowicie pusty.',
     saved: 'Zapisano.', saving: 'Zapisywanie…', range: 'Zakres: {{min}}–{{max}}', labelN: 'Etykieta {{n}}', meaningN: 'Znaczenie {{n}}',
-    cardCount: 'Liczba kart: {{count}}', statusDraft: 'wersja robocza', statusPublished: 'opublikowana', sessionsByDay: 'Sesje według dni', loading: 'Wczytywanie…',
-    groups: { major: 'Wielkie Arkana', water: 'Woda', air: 'Powietrze', fire: 'Ogień', earth: 'Ziemia' },
+    cardCount: 'Liczba kart: {{count}}', statusDraft: 'wersja robocza', statusPublished: 'opublikowana', statusRetired: 'archiwalna', sessionsByDay: 'Sesje według dni', loading: 'Wczytywanie…',
+    groups: { arcana: 'Arkana', axiom: 'Aksjomat', major: 'Wielkie Arkana (szkic)', water: 'Woda', air: 'Powietrze', fire: 'Ogień', earth: 'Ziemia' },
   },
   errors: {
     generic: 'Coś poszło nie tak. Spróbuj ponownie.',

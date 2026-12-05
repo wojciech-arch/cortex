@@ -3,6 +3,8 @@ import { META } from '../src/meta';
 import { getSettings, setSettings } from '../src/server/settings';
 import { openDb, runMigrations } from '@cortex/platform-db';
 import { migrations } from '../src/server/migrations';
+import { ATLAS_CARDS, ATLAS_EDITORIAL_NOTE, ATLAS_MANIFEST } from '../src/server/seed/atlas.pl';
+import { getCardView } from '../src/server/deck';
 import { freshDb } from './helpers';
 
 describe('meta', () => {
@@ -12,14 +14,33 @@ describe('meta', () => {
 });
 
 describe('seed', () => {
-  it('seeds 9 published Polish cards, 4 of them Major Arcana', () => {
+  it('publishes the 25 atlas cards and retires the 9 draft-deck cards', () => {
     const db = freshDb();
-    expect(db.prepare(`SELECT count(*) FROM card WHERE status = 'published'`).pluck().get()).toBe(9);
-    expect(db.prepare(`SELECT count(*) FROM card WHERE "group" = 'major'`).pluck().get()).toBe(4);
-    expect(db.prepare(`SELECT count(*) FROM card_text WHERE locale = 'pl'`).pluck().get()).toBe(9);
+    const count = (where: string) => db.prepare(`SELECT count(*) FROM card WHERE ${where}`).pluck().get();
+    expect(count(`status = 'published'`)).toBe(25);
+    expect(count(`status = 'published' AND "group" = 'arcana'`)).toBe(22);
+    expect(count(`status = 'published' AND "group" = 'axiom'`)).toBe(3);
+    expect(count(`status = 'retired' AND "group" IN ('major','water','air','fire','earth')`)).toBe(9);
     expect(db.prepare(`SELECT count(*) FROM card_text WHERE locale = 'en'`).pluck().get()).toBe(0);
   });
-  it('keeps the authored text verbatim', () => {
+  it('stores arcana-01 with keyword as name, tension as subtitle and its symbol path', () => {
+    const db = freshDb();
+    const row = db.prepare(`SELECT c.number, c.image_path, t.name, t.subtitle, t.archetype, t.essence, t.author_notes
+      FROM card c JOIN card_text t ON t.card_id = c.id AND t.locale = 'pl' WHERE c.id = 'arcana-01'`).get() as Record<string, unknown>;
+    expect(row).toMatchObject({ number: 1, image_path: '/apps/aporia/cards/arcana-01.svg', name: 'KONSTRUKCJA', subtitle: 'Porządek i nieprzewidywalność', archetype: 'Architekt' });
+    expect(row['essence']).toMatch(/^Nie wszystko, co wymyka się twojej kontroli/);
+    expect(row['author_notes']).toMatch(/^Lazarus i Folkman/);
+  });
+  it('stores an axiom without potential, shadow or move', () => {
+    const db = freshDb();
+    const row = db.prepare(`SELECT c.number, t.name, t.subtitle, t.potential, t.shadow, t.question, t.move
+      FROM card c JOIN card_text t ON t.card_id = c.id AND t.locale = 'pl' WHERE c.id = 'axiom-czas'`).get();
+    expect(row).toEqual({
+      number: null, name: 'CZAS', subtitle: 'Kwestionuje trwałość', potential: null, shadow: null, move: null,
+      question: 'Co w tej sytuacji zmieni się niezależnie od tego, czy podejmiesz jakiekolwiek działanie?',
+    });
+  });
+  it('keeps the retired draft-deck text verbatim', () => {
     const db = freshDb();
     const q = db.prepare(`SELECT question FROM card_text WHERE card_id = 'architekt' AND locale = 'pl'`).pluck().get();
     expect(q).toBe('Czy rozwiązuję problem, czy tworzę coraz bardziej wyrafinowany sposób, żeby go nie poczuć?');
@@ -56,5 +77,59 @@ describe('session_start migration', () => {
       VALUES ('s1', 'u1', 'pl', 'x', (SELECT id FROM spread LIMIT 1), 'open', '2026-12-05T09:00:00.000Z')`).run();
     runMigrations(db, migrations);
     expect(db.prepare('SELECT user_id, started_at FROM session_start').all()).toEqual([{ user_id: 'u1', started_at: '2026-12-05T09:00:00.000Z' }]);
+  });
+});
+
+describe('atlas seed integrity', () => {
+  it('has 22 arcana numbered 1–22 without gaps and 3 unnumbered axioms', () => {
+    const arcana = ATLAS_CARDS.filter((c) => c.group === 'arcana');
+    expect(arcana.map((c) => c.number)).toEqual(Array.from({ length: 22 }, (_, i) => i + 1));
+    expect(arcana.map((c) => c.id)).toEqual(Array.from({ length: 22 }, (_, i) => `arcana-${String(i + 1).padStart(2, '0')}`));
+    const axioms = ATLAS_CARDS.filter((c) => c.group === 'axiom');
+    expect(axioms.map((c) => [c.id, c.number, c.pl.keyword])).toEqual([
+      ['axiom-przypadek', null, 'PRZYPADEK'], ['axiom-cielesnosc', null, 'CIELESNOŚĆ'], ['axiom-czas', null, 'CZAS'],
+    ]);
+    expect(ATLAS_CARDS).toHaveLength(25);
+  });
+  it('fills every required field', () => {
+    const filled = (v: string | null) => typeof v === 'string' && v.trim().length > 0;
+    for (const c of ATLAS_CARDS) {
+      const { keyword, archetype, tension, essence, question, potential, shadow, move, authorNotes } = c.pl;
+      expect([keyword, archetype, tension, essence, question].every(filled), c.id).toBe(true);
+      if (c.group === 'arcana') expect([potential, shadow, move, authorNotes].every(filled), c.id).toBe(true);
+      else expect([potential, shadow, move, authorNotes], c.id).toEqual([null, null, null, null]);
+    }
+  });
+  it('carries the three manifest principles and the editorial note', () => {
+    expect(ATLAS_MANIFEST.map((m) => m.title)).toEqual(['Wewnętrzna sprzeczność potencjału', 'Zjawisko zamiast tożsamości', 'Prawo do nieadekwatności']);
+    expect(ATLAS_MANIFEST[2]!.body).toMatch(/^Karta nie musi pasować do sytuacji\./);
+    expect(ATLAS_EDITORIAL_NOTE.title).toBe('Nota redakcyjna: odrębność');
+  });
+});
+
+describe('atlas migration', () => {
+  it('keeps a session drawn from the draft deck readable after the deck is retired', () => {
+    const db = openDb(':memory:');
+    runMigrations(db, migrations.filter((m) => m.id < '0004'));
+    db.prepare(`INSERT INTO session (id, user_id, locale, situation, spread_id, status, created_at)
+      VALUES ('s1', 'u1', 'pl', 'x', (SELECT id FROM spread LIMIT 1), 'closed', '2026-12-01T09:00:00.000Z')`).run();
+    db.prepare(`INSERT INTO session_card (session_id, position_idx, card_id, insight) VALUES ('s1', 0, 'architekt', 'Wgląd')`).run();
+    runMigrations(db, migrations);
+    expect(db.prepare('SELECT card_id, insight FROM session_card').all()).toEqual([{ card_id: 'architekt', insight: 'Wgląd' }]);
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    expect(db.prepare(`SELECT status FROM card WHERE id = 'architekt'`).pluck().get()).toBe('retired');
+    expect(getCardView(db, 'architekt', 'pl')).toEqual({
+      id: 'architekt', group: 'major', number: null, name: 'Architekt', subtitle: 'Konstrukcja', essence: null,
+      potential: 'Umiejętność tworzenia struktur, rozwiązywania problemów i przekładania idei na rzeczywistość.',
+      shadow: 'Przekonanie, że wszystko da się zaprojektować, zoptymalizować i kontrolować. Budowanie systemów zamiast konfrontowania się z tym, czego nie można zmienić.',
+      question: 'Czy rozwiązuję problem, czy tworzę coraz bardziej wyrafinowany sposób, żeby go nie poczuć?',
+      move: 'Zidentyfikuj jedną rzecz, której nie da się naprawić kolejną analizą.', imagePath: null,
+    });
+  });
+  it('rejects a card group or status outside the new sets', () => {
+    const db = freshDb();
+    const insert = (group: string, status: string) => db.prepare(`INSERT INTO card (id, "group", number, status, created_at, updated_at) VALUES ('x', ?, null, ?, 'now', 'now')`).run(group, status);
+    expect(() => insert('suit', 'draft')).toThrow(/CHECK/);
+    expect(() => insert('arcana', 'gone')).toThrow(/CHECK/);
   });
 });
