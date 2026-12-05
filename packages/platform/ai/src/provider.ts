@@ -12,7 +12,7 @@ type Env = Record<string, string | undefined>;
 
 const DEFAULTS: Record<LlmProvider, { envPrefix: string; models: Record<TaskTier, string> }> = {
   anthropic: { envPrefix: 'ANTHROPIC', models: { reasoning: 'claude-opus-5-5', regular: 'claude-sonnet-5-5', trivial: 'claude-haiku-5-5', vision: 'claude-sonnet-5-5' } },
-  openai: { envPrefix: 'OPENAI', models: { reasoning: 'gpt-6-astra', regular: 'gpt-6.1-sol', trivial: 'gpt-6-luna', vision: 'gpt-6.1-sol' } },
+  openai: { envPrefix: 'OPENAI', models: { reasoning: 'gpt-6.2-astra', regular: 'gpt-6.2-sol', trivial: 'gpt-6-luna', vision: 'gpt-6.2-sol' } },
   bedrock: { envPrefix: 'BEDROCK', models: { reasoning: 'eu.anthropic.claude-opus-4-8', regular: 'eu.anthropic.claude-sonnet-4-6', trivial: 'eu.anthropic.claude-haiku-4-5-20251001-v1:0', vision: 'eu.anthropic.claude-sonnet-4-6' } },
   gemini: { envPrefix: 'GEMINI', models: { reasoning: 'gemini-3.8-flash', regular: 'gemini-3.8-flash', trivial: 'gemini-3.5-flash-lite', vision: 'gemini-3.8-flash' } },
 };
