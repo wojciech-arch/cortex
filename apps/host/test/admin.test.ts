@@ -1,0 +1,228 @@
+import { describe, expect, it, beforeAll, vi } from 'vitest';
+import request from 'supertest';
+import type { Express } from 'express';
+import { mkdtempSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { openDb, runMigrations, type Db } from '@cortex/platform-db';
+import { aiMigrations, type CallModel } from '@cortex/platform-ai';
+import { createAuth, createShareLink, createSuperadmin, migratePlatformAuth } from '@cortex/platform-auth';
+import type { RegistryEntry } from '@cortex/platform-server';
+import { createHost } from '../src/create-host';
+import { deleted, faultyDeleteRegistry, healthyRegistry, registry } from './fixtures';
+
+const words = { pl: Array.from({ length: 2048 }, (_, i) => `s${i}ab`), en: Array.from({ length: 2048 }, (_, i) => `w${i}ab`) };
+const okModel: CallModel = async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1 });
+
+interface Booted { app: Express; db: Db }
+
+async function boot(reg: readonly RegistryEntry[], callModel: CallModel = okModel): Promise<Booted> {
+  const dataDir = mkdtempSync(join(tmpdir(), 'cortex-admin-'));
+  const db = openDb(join(dataDir, 'platform.db'));
+  const auth = createAuth({ db, secret: 's'.repeat(40), baseURL: 'http://127.0.0.1', pepper: 'p'.repeat(40), wordlists: words });
+  await migratePlatformAuth(auth, db);
+  runMigrations(db, aiMigrations);
+  await createSuperadmin(auth, db, { email: 'w@example.com', name: 'W', password: 'correct horse battery' });
+  const info = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const { app } = await createHost({ platformDb: db, dataDir, registry: reg, auth, pepper: 'p'.repeat(40), baseURL: 'http://127.0.0.1', callModel });
+    return { app, db };
+  } finally {
+    info.mockRestore();
+    errors.mockRestore();
+  }
+}
+
+// Better Auth allows 3 sign-ins per 10 s per IP; the host trusts X-Forwarded-For from loopback, so each sign-in gets its own IP.
+let signIns = 0;
+async function signIn(target: Express, email: string, password: string) {
+  const agent = request.agent(target);
+  signIns += 1;
+  await agent.post('/api/auth/sign-in/email').set('x-forwarded-for', `198.18.${Math.floor(signIns / 250)}.${signIns % 250}`)
+    .send({ email, password }).expect(200);
+  return agent;
+}
+const superadminOf = (h: Booted) => signIn(h.app, 'w@example.com', 'correct horse battery');
+
+async function anonymousOf(h: Booted, slug = 'good') {
+  const { token } = createShareLink(h.db, { app: slug, label: 't', maxUses: null, expiresAt: null, createdBy: 'w' });
+  const agent = request.agent(h.app);
+  await agent.post('/api/auth/phrase/join').send({ token, locale: 'pl' }).expect(200);
+  return { agent };
+}
+
+async function withConsoleOutput<T>(fn: () => Promise<T>): Promise<{ result: T; logged: string }> {
+  const spies = (['log', 'warn', 'error'] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+  try {
+    const result = await fn();
+    return { result, logged: spies.flatMap((s) => s.mock.calls.flat().map(String)).join('\n') };
+  } finally {
+    for (const s of spies) s.mockRestore();
+  }
+}
+
+let main: Booted;
+let app: Express;
+const superadminAgent = () => superadminOf(main);
+const anonymousAgent = () => anonymousOf(main);
+
+beforeAll(async () => {
+  main = await boot(registry);
+  app = main.app;
+});
+
+describe('admin API', () => {
+  it('member cannot use admin API', async () => {
+    const { agent } = await anonymousAgent();
+    await agent.get('/api/admin/apps/good/members').expect(403);
+    await agent.post('/api/admin/apps/good/share-links').send({ label: 'x', maxUses: 1, expiresAt: null }).expect(403);
+  });
+  it('superadmin creates an app admin who can manage links but not create accounts', async () => {
+    const s = await superadminAgent();
+    await s.post('/api/admin/apps/good/accounts').send({ email: 'author@example.com', name: 'Author', password: 'another long pass', role: 'admin' }).expect(201);
+    const author = await signIn(app, 'author@example.com', 'another long pass');
+    const created = await author.post('/api/admin/apps/good/share-links').send({ label: 'beta', maxUses: 30, expiresAt: null }).expect(201);
+    expect(created.body.url).toMatch(/\/good\/welcome\?t=/);
+    await author.post('/api/admin/apps/good/accounts').send({ email: 'x@example.com', name: 'X', password: 'another long pass', role: 'member' }).expect(403);
+    await author.get('/api/admin/apps/other/members').expect(403);
+  });
+  it('lists members with anonymous count and changes roles within meta.roles', async () => {
+    const { agent } = await anonymousAgent();
+    const id = (await agent.get('/api/me')).body.user.id as string;
+    const s = await superadminAgent();
+    const res = await s.get('/api/admin/apps/good/members').expect(200);
+    expect(res.body.anonymousCount).toBeGreaterThanOrEqual(1);
+    await s.patch(`/api/admin/apps/good/members/${id}`).send({ role: 'wizard' }).expect(400);
+    await s.patch(`/api/admin/apps/good/members/${id}`).send({ role: 'admin' }).expect(204);
+  });
+  it('AI panel: overrides, budget and usage', async () => {
+    const s = await superadminAgent();
+    await s.put('/api/admin/apps/good/ai/override').send({ task: 'echo', provider: 'openai', modelId: 'gpt-6-luna' }).expect(204);
+    await s.put('/api/admin/apps/good/ai/budget').send({ monthlyUsd: 5 }).expect(204);
+    await s.put('/api/admin/apps/good/ai/override').send({ task: 'nope', provider: 'openai', modelId: 'x' }).expect(400);
+    const ai = await s.get('/api/admin/apps/good/ai').expect(200);
+    expect(ai.body.budgetUsd).toBe(5);
+    expect(ai.body.tasks.find((t: { task: string }) => t.task === 'echo')).toMatchObject({ provider: 'openai', source: 'override' });
+    expect(ai.body.tasks.map((t: { task: string }) => t.task)).toContain('_safety');
+  });
+  it('prompts: seeded default, draft, scenario test, activate', async () => {
+    const s = await superadminAgent();
+    const list = await s.get('/api/admin/apps/good/prompts').expect(200);
+    expect(list.body.prompts[0].versions[0]).toMatchObject({ version: 1, active: true, body: 'P1' });
+    const draft = await s.post('/api/admin/apps/good/prompts/persona').send({ body: 'P2' }).expect(201);
+    expect(draft.body).toMatchObject({ version: 2, active: false });
+    const { result: test, logged } = await withConsoleOutput(() => s.post('/api/admin/apps/good/prompts/persona/test').send({ body: 'P2' }).expect(200));
+    expect(logged).not.toContain('P2');
+    expect(test.body.results).toEqual([{ scenarioId: 's1', title: 'hello', kind: 'ok', text: 'OK' }]);
+    await s.post('/api/admin/apps/good/prompts/persona/activate').send({ version: 2 }).expect(204);
+  });
+});
+
+describe('admin API edges', () => {
+  it('signed-out callers get 401 and unknown apps 404 for the superadmin', async () => {
+    const res = await request(app).get('/api/admin/apps/good/members').expect(401);
+    expect(res.body).toMatchObject({ code: 'signed-out' });
+    const s = await superadminAgent();
+    await s.get('/api/admin/apps/nope/members').expect(404);
+    await s.get('/api/admin/apps/broken/members').expect(404);
+  });
+  it('removes a membership but never the owner, and refuses to change the owner role', async () => {
+    const { agent } = await anonymousAgent();
+    const id = (await agent.get('/api/me')).body.user.id as string;
+    const s = await superadminAgent();
+    const ownerId = (await s.get('/api/me')).body.user.id as string;
+    await s.delete(`/api/admin/apps/good/members/${id}`).expect(204);
+    await agent.get('/api/a/good/ping').expect(403);
+    await s.delete(`/api/admin/apps/good/members/${id}`).expect(404);
+    expect((await s.patch(`/api/admin/apps/good/members/${ownerId}`).send({ role: 'member' }).expect(403)).body.code).toBe('owner');
+    await s.delete(`/api/admin/apps/good/members/${ownerId}`).expect(403);
+  });
+  it('account creation rejects a taken email with 409 and bad input with 400', async () => {
+    const s = await superadminAgent();
+    const taken = await s.post('/api/admin/apps/good/accounts').send({ email: 'W@example.com', name: 'Dup', password: 'another long pass', role: 'member' }).expect(409);
+    expect(taken.body.message).toMatch(/different email/);
+    await s.post('/api/admin/apps/good/accounts').send({ email: 'short@example.com', name: 'S', password: 'short', role: 'member' }).expect(400);
+  });
+  it('share links: list, revoke, and refuse invite-only apps', async () => {
+    const s = await superadminAgent();
+    const { body } = await s.post('/api/admin/apps/good/share-links').send({ label: 'temp', maxUses: null, expiresAt: '2030-01-01T00:00:00Z' }).expect(201);
+    const listed = await s.get('/api/admin/apps/good/share-links').expect(200);
+    expect(listed.body.links.map((l: { id: string }) => l.id)).toContain(body.id);
+    await s.delete(`/api/admin/apps/good/share-links/${body.id}`).expect(204);
+    await s.delete(`/api/admin/apps/good/share-links/${body.id}`).expect(404);
+    await s.post('/api/admin/apps/good/share-links').send({ label: 'bad', maxUses: 0, expiresAt: null }).expect(400);
+    await s.post('/api/admin/apps/other/share-links').send({ label: 'x', maxUses: 1, expiresAt: null }).expect(400);
+  });
+  it('clears an override and rejects unknown prompt keys and versions', async () => {
+    const s = await superadminAgent();
+    await s.put('/api/admin/apps/good/ai/override').send({ task: '_safety', provider: 'gemini', modelId: 'gemini-x' }).expect(204);
+    await s.delete('/api/admin/apps/good/ai/override/_safety').expect(204);
+    const ai = await s.get('/api/admin/apps/good/ai').expect(200);
+    expect(ai.body.tasks.find((t: { task: string }) => t.task === '_safety').source).not.toBe('override');
+    await s.delete('/api/admin/apps/good/ai/override/nope').expect(400);
+    await s.put('/api/admin/apps/good/ai/budget').send({ monthlyUsd: -1 }).expect(400);
+    await s.post('/api/admin/apps/good/prompts/nope').send({ body: 'x' }).expect(404);
+    await s.post('/api/admin/apps/good/prompts/nope/test').send({ body: 'x' }).expect(404);
+    await s.post('/api/admin/apps/good/prompts/persona/activate').send({ version: 99 }).expect(404);
+  });
+});
+
+describe('prompt scenario failures', () => {
+  it('reports a safe fixed message per AiError code and never logs or returns provider text', async () => {
+    const secret = 'provider echoed the hidden draft P-SECRET';
+    const h = await boot(healthyRegistry, async () => { throw new Error(secret); });
+    const s = await superadminOf(h);
+    const { result: res, logged } = await withConsoleOutput(() => s.post('/api/admin/apps/good/prompts/persona/test').send({ body: 'P-SECRET draft' }).expect(200));
+    expect(res.body.results).toEqual([{ scenarioId: 's1', title: 'hello', kind: 'error', text: 'The AI call failed. Try again; if it repeats, switch the model in Admin → AI.' }]);
+    expect(JSON.stringify(res.body)).not.toMatch(/P-SECRET|provider/);
+    expect(logged).not.toContain('P-SECRET');
+    expect(logged).not.toContain('"hi"');
+
+    await s.put('/api/admin/apps/good/ai/budget').send({ monthlyUsd: 0 }).expect(204);
+    const budget = await s.post('/api/admin/apps/good/prompts/persona/test').send({ body: 'P2' }).expect(200);
+    expect(budget.body.results[0]).toMatchObject({ kind: 'error', text: 'The AI budget for this app is used up. Raise it in Admin → AI, then run the test again.' });
+  });
+});
+
+describe('superadmin user deletion', () => {
+  it('deletes a user everywhere; refuses non-superadmins, superadmin targets and unknown users', async () => {
+    const h = await boot(healthyRegistry);
+    const { agent } = await anonymousOf(h);
+    const id = (await agent.get('/api/me')).body.user.id as string;
+    const s = await superadminOf(h);
+    const superId = (await s.get('/api/me')).body.user.id as string;
+
+    await request(h.app).delete(`/api/admin/users/${id}`).expect(401);
+    await agent.delete(`/api/admin/users/${id}`).expect(403);
+    const self = await s.delete(`/api/admin/users/${superId}`).expect(403);
+    expect(self.body).toMatchObject({ code: 'superadmin' });
+    await s.delete('/api/admin/users/no-such-user').expect(404);
+
+    await s.delete(`/api/admin/users/${id}`).expect(204);
+    expect(deleted).toContain(`good:${id}`);
+    expect(deleted).toContain(`other:${id}`);
+    await agent.get('/api/a/good/ping').expect(401);
+    await s.get('/api/a/good/ping').expect(200);
+  });
+  it('maps an unavailable app to 503 and keeps the user', async () => {
+    const { agent } = await anonymousAgent();
+    const id = (await agent.get('/api/me')).body.user.id as string;
+    const s = await superadminAgent();
+    const res = await s.delete(`/api/admin/users/${id}`).expect(503);
+    expect(res.body.code).toBe('apps-unavailable');
+    expect(res.body.message).toMatch(/broken.*try again later/i);
+    await agent.get('/api/a/good/ping').expect(200);
+  });
+  it('maps a failed app cleanup to 500 and keeps the user', async () => {
+    const h = await boot(faultyDeleteRegistry);
+    const { agent } = await anonymousOf(h);
+    const id = (await agent.get('/api/me')).body.user.id as string;
+    const s = await superadminOf(h);
+    const { result: res } = await withConsoleOutput(() => s.delete(`/api/admin/users/${id}`));
+    expect(res.status).toBe(500);
+    expect(res.body.code).toBe('cleanup-failed');
+    expect(res.body.message).toMatch(/Try again later/);
+    await agent.get('/api/a/good/ping').expect(200);
+  });
+});

@@ -1,4 +1,4 @@
-import { Router, json } from 'express';
+import { Router, json, type Response } from 'express';
 import { z } from 'zod';
 import { createLogger } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
@@ -16,6 +16,13 @@ export class UserDeletionError extends Error {
     super(message);
     this.name = 'UserDeletionError';
   }
+}
+
+/** Answers a UserDeletionError (503 while an app is unavailable, 500 when a cleanup failed); returns false for any other error. */
+export function sendUserDeletionError(res: Response, err: unknown): boolean {
+  if (!(err instanceof UserDeletionError)) return false;
+  res.status(err.reason === 'apps-unavailable' ? 503 : 500).json({ code: err.reason, message: err.message });
+  return true;
 }
 
 export function meRoutes(loaded: readonly LoadedApp[], platformDb: Db, auth: CortexAuth, pepper: string): Router {
@@ -38,8 +45,7 @@ export function meRoutes(loaded: readonly LoadedApp[], platformDb: Db, auth: Cor
     try {
       await deleteEverywhere(loaded, platformDb, auth, u.id);
     } catch (err) {
-      if (!(err instanceof UserDeletionError)) throw err;
-      res.status(err.reason === 'apps-unavailable' ? 503 : 500).json({ code: err.reason, message: err.message });
+      if (!sendUserDeletionError(res, err)) throw err;
       return;
     }
     res.status(204).end();
