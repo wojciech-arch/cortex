@@ -39,6 +39,10 @@ export const aporiaPl = {
     number: 'Numer', status: 'Status', publish: 'Opublikuj', unpublish: 'Wycofaj', save: 'Zapisz', name: 'Nazwa', subtitle: 'Podtytuł',
     purpose: 'Cel', label: 'Etykieta', meaning: 'Znaczenie', sessionsPerDay: 'Sesje na osobę dziennie', turnsPerCard: 'Pytania AI na kartę',
     checkinDays: 'Check-in po (dniach)', completion: 'Ukończone sesje', checkinsDue: 'Check-iny do zrobienia', checkinsAnswered: 'Check-iny z notatką',
+    fields: { name: 'Nazwa', subtitle: 'Podtytuł', potential: 'Potencjał', shadow: 'Cień', question: 'Pytanie', move: 'Ruch' },
+    allOrNone: 'Język {{locale}}: wypełnij wszystkie sześć pól albo zostaw język całkowicie pusty.',
+    saved: 'Zapisano.', saving: 'Zapisywanie…', range: 'Zakres: {{min}}–{{max}}', labelN: 'Etykieta {{n}}', meaningN: 'Znaczenie {{n}}',
+    cardCount: 'Liczba kart: {{count}}', statusDraft: 'wersja robocza', statusPublished: 'opublikowana', sessionsByDay: 'Sesje według dni', loading: 'Wczytywanie…',
     groups: { major: 'Wielkie Arkana', water: 'Woda', air: 'Powietrze', fire: 'Ogień', earth: 'Ziemia' },
   },
   errors: {

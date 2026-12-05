@@ -41,6 +41,10 @@ export const aporiaEn: AporiaResources = {
     number: 'Number', status: 'Status', publish: 'Publish', unpublish: 'Unpublish', save: 'Save', name: 'Name', subtitle: 'Subtitle',
     purpose: 'Purpose', label: 'Label', meaning: 'Meaning', sessionsPerDay: 'Sessions per person per day', turnsPerCard: 'AI questions per card',
     checkinDays: 'Check-in after (days)', completion: 'Completed sessions', checkinsDue: 'Check-ins due', checkinsAnswered: 'Check-ins with a note',
+    fields: { name: 'Name', subtitle: 'Subtitle', potential: 'Potential', shadow: 'Shadow', question: 'Question', move: 'Move' },
+    allOrNone: 'Language {{locale}}: fill in all six fields or leave the language completely empty.',
+    saved: 'Saved.', saving: 'Saving…', range: 'Range: {{min}}–{{max}}', labelN: 'Label {{n}}', meaningN: 'Meaning {{n}}',
+    cardCount: 'Cards: {{count}}', statusDraft: 'draft', statusPublished: 'published', sessionsByDay: 'Sessions by day', loading: 'Loading…',
     groups: { major: 'Major Arcana', water: 'Water', air: 'Air', fire: 'Fire', earth: 'Earth' },
   },
   errors: {
