@@ -1,6 +1,9 @@
 import type { AiScenario } from '@cortex/platform-server';
 import { buildDialogContext } from './dialog';
+import { composeRulesBlock } from './rules';
+import { ATLAS_CARDS } from './seed/atlas.pl';
 import { SEED_CARDS } from './seed/cards.pl';
+import { SEED_RULES } from './seed/rules.pl';
 
 export const DEFAULT_PERSONA = `You are the guide of APORIA, a deck for analytical self-reflection.
 
@@ -29,6 +32,11 @@ const card = (id: string) => {
   return { id: c.id, group: c.group, number: c.number, ...c.pl, essence: null, imagePath: null };
 };
 
+const SEED_RULES_BLOCK = composeRulesBlock({
+  rules: SEED_RULES,
+  axioms: ATLAS_CARDS.filter((c) => c.group === 'axiom').map((c) => ({ keyword: c.pl.keyword, question: c.pl.question })),
+});
+
 function scenario(id: string, title: string, cardId: string, situation: string, history: { role: 'user' | 'ai'; body: string }[] = []): AiScenario {
   const { system, messages } = buildDialogContext({
     locale: 'pl', situation, spread: { name: 'Pojedynczy wgląd', cardCount: 1 },
@@ -39,6 +47,7 @@ function scenario(id: string, title: string, cardId: string, situation: string, 
     mode: 'situation',
     history: history.map((h) => ({ ...h, mode: 'situation' as const, createdAt: '2026-12-05T10:00:00.000Z' })),
     turnsLeft: 8 - history.filter((h) => h.role === 'ai').length,
+    rulesBlock: SEED_RULES_BLOCK,
   });
   return { id, title, task: 'reading', locale: 'pl', system, messages };
 }

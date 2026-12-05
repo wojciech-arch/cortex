@@ -49,6 +49,12 @@ export const aporiaEn: AporiaResources = {
     saved: 'Saved.', saving: 'Saving…', range: 'Range: {{min}}–{{max}}', labelN: 'Label {{n}}', meaningN: 'Meaning {{n}}',
     cardCount: 'Cards: {{count}}', statusDraft: 'draft', statusPublished: 'published', statusRetired: 'retired', sessionsByDay: 'Sessions by day', loading: 'Loading…',
     groups: { arcana: 'Arcana', axiom: 'Axiom', major: 'Major Arcana (draft deck)', water: 'Water', air: 'Air', fire: 'Fire', earth: 'Earth' },
+    rules: {
+      safeguardsTitle: 'Safeguards — built in, read-only',
+      safeguardsNote: 'These rules live in the code and always come before the rules below.',
+      principles: 'Working principles ({{n}})', manifest: 'Manifesto ({{n}})', principleN: 'Principle {{n}}', manifestN: 'Manifesto {{n}}',
+      title: 'Title', body: 'Text', lastChange: 'Last changed: {{date}} · {{who}}',
+    },
   },
   errors: {
     generic: 'Something went wrong. Try again.',

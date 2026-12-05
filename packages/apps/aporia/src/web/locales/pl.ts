@@ -47,6 +47,12 @@ export const aporiaPl = {
     saved: 'Zapisano.', saving: 'Zapisywanie…', range: 'Zakres: {{min}}–{{max}}', labelN: 'Etykieta {{n}}', meaningN: 'Znaczenie {{n}}',
     cardCount: 'Liczba kart: {{count}}', statusDraft: 'wersja robocza', statusPublished: 'opublikowana', statusRetired: 'archiwalna', sessionsByDay: 'Sesje według dni', loading: 'Wczytywanie…',
     groups: { arcana: 'Arkana', axiom: 'Aksjomat', major: 'Wielkie Arkana (szkic)', water: 'Woda', air: 'Powietrze', fire: 'Ogień', earth: 'Ziemia' },
+    rules: {
+      safeguardsTitle: 'Zabezpieczenia — wbudowane, tylko do odczytu',
+      safeguardsNote: 'Te zasady są zapisane w kodzie i zawsze poprzedzają zasady poniżej.',
+      principles: 'Zasady działania ({{n}})', manifest: 'Manifest ({{n}})', principleN: 'Zasada {{n}}', manifestN: 'Manifest {{n}}',
+      title: 'Tytuł', body: 'Treść', lastChange: 'Ostatnia zmiana: {{date}} · {{who}}',
+    },
   },
   errors: {
     generic: 'Coś poszło nie tak. Spróbuj ponownie.',

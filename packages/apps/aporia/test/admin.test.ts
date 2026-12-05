@@ -5,6 +5,7 @@ import { adminRouter } from '../src/server/admin-routes';
 import { getAdminCard, listAdminSpreads, deckProgress, saveCard, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from '../src/server/admin';
 import { drawableCardIds, getCardView } from '../src/server/deck';
 import { getSettings } from '../src/server/settings';
+import { SAFEGUARDS, listRules } from '../src/server/rules';
 import { createSession, closeSession } from '../src/server/sessions';
 import { freshDb } from './helpers';
 
@@ -239,5 +240,44 @@ describe('admin-only card fields', () => {
       expect(body).not.toContain(notes.slice(0, 40));
       expect(body).not.toContain(archetype);
     }
+  });
+});
+
+describe('rules admin routes', () => {
+  it('lists the 6 safeguards and the 10 editable rules for an admin, and forbids members', async () => {
+    const { app } = adminApp();
+    const res = await request(app).get('/admin/rules').set(admin).expect(200);
+    expect(res.body.safeguards).toEqual([...SAFEGUARDS]);
+    expect(res.body.rules).toHaveLength(10);
+    expect(res.body.rules[0]).toMatchObject({ id: 'principle-1', kind: 'principle', position: 1, title: 'Nie diagnozuje.' });
+    await request(app).get('/admin/rules').set(member).expect(403);
+    await request(app).put('/admin/rules/principle-1').set(member).send({ title: 'x', body: 'y' }).expect(403);
+  });
+  it('rejects an empty or too long body, a too long title and attempts to change kind or position', async () => {
+    const { app, db } = adminApp();
+    await request(app).put('/admin/rules/principle-1').set(admin).send({ title: 'Tytuł', body: '' }).expect(400);
+    await request(app).put('/admin/rules/principle-1').set(admin).send({ title: 'Tytuł', body: '   ' }).expect(400);
+    await request(app).put('/admin/rules/principle-1').set(admin).send({ title: 'Tytuł', body: 'x'.repeat(1501) }).expect(400);
+    await request(app).put('/admin/rules/principle-1').set(admin).send({ title: 'x'.repeat(81), body: 'ok' }).expect(400);
+    await request(app).put('/admin/rules/principle-1').set(admin).send({ title: 'Tytuł', body: 'ok', kind: 'manifest', position: 9 }).expect(400);
+    expect(listRules(db)[0]!.title).toBe('Nie diagnozuje.');
+  });
+  it('returns 404 for an unknown rule id, including any safeguard id', async () => {
+    const { app } = adminApp();
+    const res = await request(app).put('/admin/rules/nie-ma').set(admin).send({ title: 'x', body: 'y' }).expect(404);
+    expect(res.body).toEqual({ code: 'not-found', message: 'Rule not found. Reload the rules list.' });
+    await request(app).put('/admin/rules/safeguard-1').set(admin).send({ title: 'x', body: 'y' }).expect(404);
+    await request(app).put('/admin/rules/safeguards').set(admin).send({ title: 'x', body: 'y' }).expect(404);
+    await request(app).put('/admin/safeguards').set(admin).send(['x']).expect(404);
+    const after = await request(app).get('/admin/rules').set(admin).expect(200);
+    expect(after.body.safeguards).toEqual([...SAFEGUARDS]);
+  });
+  it('saves trimmed text and shows it with the editor on the next GET', async () => {
+    const { app } = adminApp();
+    const put = await request(app).put('/admin/rules/principle-3').set(admin).send({ title: '  Nowy tytuł.  ', body: ' Nowa treść. ' }).expect(200);
+    expect(put.body).toMatchObject({ id: 'principle-3', kind: 'principle', position: 3, title: 'Nowy tytuł.', body: 'Nowa treść.', updatedBy: 'a1' });
+    const res = await request(app).get('/admin/rules').set(admin).expect(200);
+    expect(res.body.rules.find((r: { id: string }) => r.id === 'principle-3')).toEqual(put.body);
+    expect(put.body.updatedAt).toEqual(expect.any(String));
   });
 });

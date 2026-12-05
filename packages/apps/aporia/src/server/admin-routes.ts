@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { LOCALES } from '@cortex/platform-core';
 import type { AppServerContext } from '@cortex/platform-server';
 import { AdminError, getAdminCard, listAdminCards, listAdminSpreads, deckProgress, saveCard, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from './admin';
+import { RuleNotFoundError, SAFEGUARDS, listRules, updateRule } from './rules';
 import { SettingsError, getSettings, setSettings } from './settings';
 
 const ADMIN_STATUS: Record<AdminError['code'], number> = { invalid: 400, 'not-found': 404, precondition: 409 };
@@ -24,6 +25,8 @@ const SpreadBody = z.object({
   positions: z.array(z.object({ label: Field, meaning: Field }).strict()).min(1).max(10),
 }).strict();
 const SettingsBody = z.object({ sessionsPerDay: z.number().int(), dialogTurns: z.number().int(), checkinDays: z.number().int() }).partial().strict();
+const RuleBody = z.object({ title: z.string().trim().min(1).max(80), body: z.string().trim().min(1).max(1500) }).strict();
+const RuleIdParam = z.string().min(1).max(64);
 const CardIdParam = z.string().regex(/^[a-z][a-z0-9-]{1,40}$/, 'card id must be lowercase letters, digits and hyphens');
 const SpreadIdParam = z.coerce.number().int().min(1);
 const LocaleParam = z.enum(LOCALES);
@@ -60,11 +63,17 @@ export function adminRouter(ctx: AppServerContext, now: () => Date = () => new D
     const patch = Object.fromEntries(Object.entries(SettingsBody.parse(req.body)).filter(([, v]) => v !== undefined));
     res.json(setSettings(db, patch));
   });
+  r.get('/rules', (_req, res) => { res.json({ safeguards: [...SAFEGUARDS], rules: listRules(db) }); });
+  r.put('/rules/:id', (req, res) => {
+    res.json(updateRule(db, RuleIdParam.parse(req.params['id']), RuleBody.parse(req.body), ctx.currentUser(res).id, now()));
+  });
+
   r.get('/stats', (_req, res) => { res.json(stats(db, now())); });
 
   r.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) { next(err); return; }
     if (err instanceof AdminError) { res.status(ADMIN_STATUS[err.code]).json({ code: err.code, message: err.message }); return; }
+    if (err instanceof RuleNotFoundError) { res.status(404).json({ code: 'not-found', message: err.message }); return; }
     if (err instanceof SettingsError) { res.status(400).json({ code: 'invalid', message: err.message }); return; }
     if (err instanceof z.ZodError) {
       const issues = err.issues.map((i) => `${i.path.join('.') || 'value'}: ${i.message}`).join('; ');

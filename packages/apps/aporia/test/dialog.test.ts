@@ -6,6 +6,7 @@ import { buildDialogContext, dialogTurn, loadDialogInput, type DialogContextInpu
 import { getCardView } from '../src/server/deck';
 import { answerCheckin, closeSession, createSession, getSessionDetail, revealCard, updateCard } from '../src/server/sessions';
 import { setSettings } from '../src/server/settings';
+import { loadRulesBlock, updateRule } from '../src/server/rules';
 import { freshDb } from './helpers';
 
 const T0 = new Date('2026-12-05T10:00:00Z');
@@ -72,11 +73,17 @@ function contextInput(db: Db, over: Partial<DialogContextInput> = {}): DialogCon
       { positionLabel: 'Co zakładam', positionMeaning: 'Założenie bez sprawdzania.', card: arcana, rejected: false, insight: 'MÓJ-WGLĄD' },
       { positionLabel: 'Czego nie widzę', positionMeaning: 'To, co pomijam.', card: axiom, rejected: true, insight: null },
     ],
-    mode: 'self', history: [], turnsLeft: 8, ...over,
+    mode: 'self', history: [], turnsLeft: 8, rulesBlock: 'BLOK-ZASAD\n- zasada', ...over,
   };
 }
 
 describe('buildDialogContext', () => {
+  it('puts the rules block first in the system text, before the spread, the cards and the mode', () => {
+    const db = freshDb();
+    const { system } = buildDialogContext(contextInput(db));
+    expect(system.startsWith('BLOK-ZASAD\n- zasada\n')).toBe(true);
+    expect(system.indexOf('Spread:')).toBeGreaterThan(system.indexOf('- zasada'));
+  });
   it('lists every card with all its non-null parts and the position it was drawn for', () => {
     const db = freshDb();
     const { system } = buildDialogContext(contextInput(db));
@@ -162,7 +169,17 @@ describe('dialogTurn', () => {
     expect(await dialogTurn(db, ai, 'u1', id, 'self', null, T0)).toEqual({ kind: 'reply', text: 'Co widzisz na tej karcie?', turnsUsed: 1 });
     expect(calls[0]!.messages).toEqual([{ role: 'user', content: situation }]);
     expect(calls[0]!.system.split('\n').at(-2)).toBe(MODE_LINES.self);
+    expect(calls[0]!.system.startsWith(loadRulesBlock(db))).toBe(true);
     expect(dialogRows(db, id)).toEqual([{ mode: 'self', role: 'ai', body: 'Co widzisz na tej karcie?' }]);
+  });
+  it('sends an edited rule on the very next turn', async () => {
+    const { db, id } = single();
+    const { ai, calls } = fakeAi();
+    await dialogTurn(db, ai, 'u1', id, 'self', null, T0);
+    updateRule(db, 'manifest-2', { title: 'NOWY-MANIFEST', body: 'Nowa treść manifestu.' }, 'a1', T0);
+    await dialogTurn(db, ai, 'u1', id, 'self', 'Dalej.', T0);
+    expect(calls[0]!.system).not.toContain('NOWY-MANIFEST');
+    expect(calls[1]!.system).toContain('- NOWY-MANIFEST: Nowa treść manifestu.');
   });
   it('stores the user message and the reply under the mode', async () => {
     const { db, id } = single();

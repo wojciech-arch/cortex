@@ -33,6 +33,9 @@ export interface DeckProgress { arcana: { published: number; target: number }; a
 export interface SpreadTexts { name: string; purpose: string; positions: { label: string; meaning: string }[] }
 export interface AdminSpread { id: number; slug: string; cardCount: number; status: 'draft' | 'published'; sort: number; texts: Partial<Record<Locale, SpreadTexts>> }
 export interface Settings { sessionsPerDay: number; dialogTurns: number; checkinDays: number }
+export type RuleKind = 'principle' | 'manifest';
+export interface Rule { id: string; kind: RuleKind; position: number; title: string; body: string; updatedAt: string | null; updatedBy: string | null }
+export interface RulesData { safeguards: string[]; rules: Rule[] }
 export interface Stats { sessionsByDay: { day: string; count: number }[]; completionRate: number; checkinsDue: number; checkinsAnswered: number }
 
 export const api = {
@@ -54,6 +57,8 @@ export const api = {
   adminSpreads: () => apiFetch<{ spreads: AdminSpread[] }>(`${base}/admin/spreads`),
   saveSpreadTexts: (id: number, locale: Locale, body: SpreadTexts) => apiFetch<void>(`${base}/admin/spreads/${id}/texts/${locale}`, { method: 'PUT', json: body }),
   setSpreadStatus: (id: number, status: AdminSpread['status']) => apiFetch<void>(`${base}/admin/spreads/${id}/status`, { method: 'POST', json: { status } }),
+  adminRules: () => apiFetch<RulesData>(`${base}/admin/rules`),
+  saveRule: (id: string, body: { title: string; body: string }) => apiFetch<Rule>(`${base}/admin/rules/${encodeURIComponent(id)}`, { method: 'PUT', json: body }),
   settings: () => apiFetch<Settings>(`${base}/admin/settings`),
   saveSettings: (patch: Partial<Settings>) => apiFetch<Settings>(`${base}/admin/settings`, { method: 'PUT', json: patch }),
   stats: () => apiFetch<Stats>(`${base}/admin/stats`),

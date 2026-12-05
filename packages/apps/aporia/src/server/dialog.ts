@@ -3,6 +3,7 @@ import type { Db } from '@cortex/platform-db';
 import type { AiMessage, AppAi } from '@cortex/platform-ai';
 import type { CardView } from './deck';
 import { closeSession, getSessionDetail, SessionError, type SessionDetail } from './sessions';
+import { loadRulesBlock } from './rules';
 import { getSettings } from './settings';
 
 export const DIALOG_MODES = ['self', 'spread', 'confront', 'situation'] as const;
@@ -18,6 +19,7 @@ export interface DialogContextInput {
   mode: DialogMode;
   history: DialogMessage[];
   turnsLeft: number;
+  rulesBlock: string;
 }
 
 const MODE_LABEL: Record<DialogMode, string> = {
@@ -53,6 +55,7 @@ function cardLines(entry: DialogContextInput['cards'][number], idx: number): str
 
 export function buildDialogContext(input: DialogContextInput): { system: string; messages: AiMessage[] } {
   const system = [
+    input.rulesBlock,
     `Spread: ${input.spread.name} (${input.spread.cardCount} ${input.spread.cardCount === 1 ? 'card' : 'cards'}).`,
     ...input.cards.flatMap(cardLines),
     MODE_INSTRUCTION[input.mode],
@@ -67,7 +70,7 @@ export function buildDialogContext(input: DialogContextInput): { system: string;
   return { system, messages };
 }
 
-function toDialogInput(s: SessionDetail, mode: DialogMode): DialogContextInput {
+function toDialogInput(s: SessionDetail, mode: DialogMode, rulesBlock: string): DialogContextInput {
   return {
     locale: s.locale,
     situation: s.situation,
@@ -80,11 +83,12 @@ function toDialogInput(s: SessionDetail, mode: DialogMode): DialogContextInput {
     mode,
     history: s.dialog,
     turnsLeft: s.dialogTurns - s.dialogTurnsUsed,
+    rulesBlock,
   };
 }
 
 export function loadDialogInput(db: Db, userId: string, sessionId: string, mode: DialogMode): DialogContextInput {
-  return toDialogInput(getSessionDetail(db, userId, sessionId), mode);
+  return toDialogInput(getSessionDetail(db, userId, sessionId), mode, loadRulesBlock(db));
 }
 
 const TURN_LIMIT_MESSAGE = 'This dialog has used all its turns. Write your own insight on the cards, or finish the session.';
@@ -140,5 +144,5 @@ export async function dialogTurn(db: Db, ai: AppAi, userId: string, sessionId: s
   if (mode === 'spread' && s.spread.cardCount < 2) throw new SessionError('bad-request', 'Analiza rozkładu wymaga co najmniej dwóch kart.');
   if (s.dialogTurnsUsed >= s.dialogTurns) throw new SessionError('turn-limit', TURN_LIMIT_MESSAGE);
   if (inFlight.has(sessionId)) throw new SessionError('busy', 'Wait for the current reply before sending another message.');
-  return track(sessionId, () => runTurn(db, ai, userId, sessionId, toDialogInput(s, mode), body, now));
+  return track(sessionId, () => runTurn(db, ai, userId, sessionId, toDialogInput(s, mode, loadRulesBlock(db)), body, now));
 }

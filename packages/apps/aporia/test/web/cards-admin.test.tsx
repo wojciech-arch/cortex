@@ -100,7 +100,7 @@ describe('SettingsAdmin', () => {
 
 describe('web entry', () => {
   it('exposes routes, admin routes and locales', async () => {
-    expect(appWeb.adminRoutes.map((r) => r.path)).toEqual(['cards', 'spreads', 'settings', 'stats']);
+    expect(appWeb.adminRoutes.map((r) => r.path)).toEqual(['cards', 'rules', 'spreads', 'settings', 'stats']);
     expect((await appWeb.locales.en()).errors).toBeTruthy();
     expect(appWeb.welcomeNotice).toBeTruthy();
   });

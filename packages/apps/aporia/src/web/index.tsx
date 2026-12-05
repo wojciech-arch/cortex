@@ -3,6 +3,7 @@ import './aporia.css';
 import { Outlet } from 'react-router-dom';
 import type { AppWeb } from '@cortex/platform-ui';
 import { CardsAdmin } from './admin/CardsAdmin';
+import { RulesAdmin } from './admin/RulesAdmin';
 import { SettingsAdmin } from './admin/SettingsAdmin';
 import { SpreadsAdmin } from './admin/SpreadsAdmin';
 import { StatsAdmin } from './admin/StatsAdmin';
@@ -30,6 +31,7 @@ const appWeb: AppWeb = {
   }],
   adminRoutes: [
     { path: 'cards', label: { pl: 'Karty', en: 'Cards' }, element: <CardsAdmin /> },
+    { path: 'rules', label: { pl: 'Zasady', en: 'Rules' }, element: <RulesAdmin /> },
     { path: 'spreads', label: { pl: 'Rozkłady', en: 'Spreads' }, element: <SpreadsAdmin /> },
     { path: 'settings', label: { pl: 'Ustawienia', en: 'Settings' }, element: <SettingsAdmin /> },
     { path: 'stats', label: { pl: 'Statystyki', en: 'Stats' }, element: <StatsAdmin /> },
