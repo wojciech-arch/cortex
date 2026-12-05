@@ -4,7 +4,7 @@ import { getMigrations } from 'better-auth/db/migration';
 import type { Locale } from '@cortex/platform-core';
 import { runMigrations, type Db } from '@cortex/platform-db';
 import { authMigrations } from './migrations';
-import { phraseAccess } from './phrase/plugin';
+import { CLIENT_IP_HEADER, phraseAccess } from './phrase/plugin';
 
 export interface CreateAuthOptions {
   db: Db;
@@ -32,7 +32,9 @@ export function createAuth(opts: CreateAuthOptions) {
     trustedOrigins: opts.trustedOrigins ?? [],
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12 },
     // Better Auth turns both checks off by default when NODE_ENV=test; pin them on so tests exercise production behaviour.
-    advanced: { disableOriginCheck: false, disableCSRFCheck: false },
+    // The host overwrites CLIENT_IP_HEADER with Express req.ip (trust proxy: loopback), so this limiter and the phrase
+    // restore limiter share one trusted client-IP source; the default x-forwarded-for is client-controlled.
+    advanced: { disableOriginCheck: false, disableCSRFCheck: false, ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] } },
     // Off by default outside production. Database storage keeps counters per platform DB and across restarts,
     // where the memory store is one module-level map shared by every instance in the process.
     rateLimit: { enabled: true, storage: 'database' },
