@@ -15,6 +15,9 @@ describe('AiText', () => {
   it('strips underscore emphasis and a leading heading marker', () => {
     expect(paragraphs('## Pytanie\n\n__Co__ _teraz_?').map((p) => p.textContent)).toEqual(['Pytanie', 'Co teraz?']);
   });
+  it('leaves intraword asterisks alone', () => {
+    expect(paragraphs('Policz 2*3*4 albo a*b*c.').map((p) => p.textContent)).toEqual(['Policz 2*3*4 albo a*b*c.']);
+  });
   it('leaves lone markers and snake_case alone', () => {
     expect(paragraphs('2 * 3 = 6, plik moj_plik_v2 i #hashtag').map((p) => p.textContent)).toEqual(['2 * 3 = 6, plik moj_plik_v2 i #hashtag']);
   });

@@ -16,6 +16,8 @@ const SYSTEM_AUTHOR = 'system';
 /**
  * Seeds each default as active v1. A later default replaces the active version only while that version is a
  * system default: once an admin activates their own version, a code change never overrides it.
+ * Immediate, so a second instance booting on the same WAL file waits for the write lock instead of failing
+ * with SQLITE_BUSY_SNAPSHOT on a stale read.
  */
 export function ensureDefaultPrompts(db: Db, app: string, defaults: Readonly<Record<string, string>>): void {
   const exists = db.prepare('SELECT 1 FROM prompt_version WHERE app = ? AND key = ? LIMIT 1').pluck();
@@ -36,7 +38,7 @@ export function ensureDefaultPrompts(db: Db, app: string, defaults: Readonly<Rec
       deactivate.run(app, key);
       insertActive.run(app, key, typeof version === 'number' ? version : current.version + 1, body, SYSTEM_AUTHOR, now);
     }
-  })();
+  }).immediate();
 }
 
 export function getActivePrompt(db: Db, app: string, key: string): string | null {

@@ -3,12 +3,12 @@ import { Fragment } from 'react';
 const NOT_WORD = '(?<![\\p{L}\\p{N}_])';
 const NOT_WORD_AFTER = '(?![\\p{L}\\p{N}_])';
 
-// Only paired markers hugging their text count as emphasis, and `_` only at word edges, so "2 * 3" and
-// snake_case survive. Bold runs first so "**x**" is not read as "*" + "*x*" + "*".
+// Only paired markers hugging their text count as emphasis, and single `*`/`_` only at word edges, so "2 * 3",
+// "2*3*4" and snake_case survive. Bold runs first so "**x**" is not read as "*" + "*x*" + "*".
 const EMPHASIS: readonly RegExp[] = [
   /\*\*(?=\S)(.+?)(?<=\S)\*\*/gu,
   new RegExp(`${NOT_WORD}__(?=\\S)(.+?)(?<=\\S)__${NOT_WORD_AFTER}`, 'gu'),
-  /\*(?=\S)(.+?)(?<=\S)\*/gu,
+  new RegExp(`${NOT_WORD}\\*(?=\\S)(.+?)(?<=\\S)\\*${NOT_WORD_AFTER}`, 'gu'),
   new RegExp(`${NOT_WORD}_(?=\\S)(.+?)(?<=\\S)_${NOT_WORD_AFTER}`, 'gu'),
 ];
 const HEADING = /^#{1,6} +/gm;
