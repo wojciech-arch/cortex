@@ -4,7 +4,7 @@ import type { Db } from '@cortex/platform-db';
 import { DeckError, drawCards, getCardView, getSpreadById, getSpreadBySlug, type CardView, type SpreadView } from './deck';
 import { getSettings } from './settings';
 
-export type SessionErrorCode = 'not-found' | 'daily-limit' | 'situation-length' | 'closed' | 'turn-limit' | 'bad-position' | 'bad-request';
+export type SessionErrorCode = 'not-found' | 'daily-limit' | 'situation-length' | 'closed' | 'turn-limit' | 'bad-position' | 'bad-request' | 'busy';
 export class SessionError extends Error {
   constructor(readonly code: SessionErrorCode, message: string) {
     super(message);

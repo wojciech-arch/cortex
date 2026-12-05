@@ -50,48 +50,62 @@ export function loadReadingInput(db: Db, userId: string, sessionId: string, posi
     position: { label: position.label, meaning: position.meaning },
     card: card.card,
     history: card.messages.map((m) => ({ role: m.role, body: m.body })),
-    discussedCards: s.cards.filter((x) => x.positionIdx < positionIdx && x.aiTurns > 0).map((x) => x.card.name),
+    discussedCards: s.cards.filter((x) => x.positionIdx !== positionIdx && x.aiTurns > 0).map((x) => x.card.name),
     turnsLeft: s.turnsPerCard - card.aiTurns,
   };
 }
 
 export type ReadingResult = { kind: 'reply'; text: string; aiTurns: number } | { kind: 'crisis' };
 
-const inFlight = new Set<string>();
+const inFlight = new Map<string, Promise<ReadingResult>>();
 
-async function runTurn(db: Db, ai: AppAi, userId: string, sessionId: string, positionIdx: number, now: Date): Promise<ReadingResult> {
-  const input = loadReadingInput(db, userId, sessionId, positionIdx);
+function track(key: string, fn: () => Promise<ReadingResult>): Promise<ReadingResult> {
+  const p = fn().finally(() => {
+    inFlight.delete(key);
+  });
+  inFlight.set(key, p);
+  return p;
+}
+
+async function askAi(ai: AppAi, userId: string, input: ReadingContextInput) {
   const { system, messages } = buildReadingContext(input);
-  const result = await ai.run('reading', { userId, locale: input.locale, system, messages, promptKey: 'persona', maxOutputTokens: 500 });
+  return ai.run('reading', { userId, locale: input.locale, system, messages, promptKey: 'persona', maxOutputTokens: 500 });
+}
+
+// Cap and open-status are re-checked in the same transaction as the inserts, so a session closed or a cap
+// reached during the AI await cannot leave a stored message behind.
+function storeTurn(db: Db, sessionId: string, positionIdx: number, userBody: string | null, aiText: string, now: Date): number {
+  return db.transaction((): number => {
+    const status = db.prepare('SELECT status FROM session WHERE id = ?').pluck().get(sessionId);
+    if (status !== 'open') throw new SessionError('closed', 'This session was closed while the reply was being written. Start a new one from the home screen.');
+    if (aiTurnsUsed(db, sessionId, positionIdx) >= getSettings(db).turnsPerCard) {
+      throw new SessionError('turn-limit', 'This card has used all its turns. Write your own insight, or move to the next card.');
+    }
+    if (userBody !== null) appendMessage(db, sessionId, positionIdx, 'user', userBody, now);
+    appendMessage(db, sessionId, positionIdx, 'ai', aiText, now);
+    return aiTurnsUsed(db, sessionId, positionIdx);
+  })();
+}
+
+async function runTurn(db: Db, ai: AppAi, userId: string, sessionId: string, positionIdx: number, userBody: string | null, now: Date): Promise<ReadingResult> {
+  const loaded = loadReadingInput(db, userId, sessionId, positionIdx);
+  const input = userBody === null ? loaded : { ...loaded, history: [...loaded.history, { role: 'user' as const, body: userBody }] };
+  const result = await askAi(ai, userId, input);
   if (result.kind === 'crisis') {
     closeSession(db, userId, sessionId, now, 'crisis');
     return { kind: 'crisis' };
   }
-  // The cap is re-checked in the same transaction as the insert so it holds even if the in-process lock is bypassed.
-  return db.transaction((): ReadingResult => {
-    if (aiTurnsUsed(db, sessionId, positionIdx) >= getSettings(db).turnsPerCard) {
-      throw new SessionError('turn-limit', 'This card has used all its turns. Write your own insight, or move to the next card.');
-    }
-    appendMessage(db, sessionId, positionIdx, 'ai', result.text, now);
-    return { kind: 'reply', text: result.text, aiTurns: aiTurnsUsed(db, sessionId, positionIdx) };
-  })();
-}
-
-async function exclusive<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  if (inFlight.has(key)) throw new SessionError('turn-limit', 'Wait for the current reply before sending another message.');
-  inFlight.add(key);
-  try {
-    return await fn();
-  } finally {
-    inFlight.delete(key);
-  }
+  return { kind: 'reply', text: result.text, aiTurns: storeTurn(db, sessionId, positionIdx, userBody, result.text, now) };
 }
 
 export async function openReading(db: Db, ai: AppAi, userId: string, sessionId: string, positionIdx: number, now: Date): Promise<ReadingResult> {
   assertOpenPosition(db, userId, sessionId, positionIdx);
   const existing = db.prepare(`SELECT body FROM message WHERE session_id = ? AND position_idx = ? AND role = 'ai' ORDER BY id LIMIT 1`).pluck().get(sessionId, positionIdx);
   if (typeof existing === 'string') return { kind: 'reply', text: existing, aiTurns: aiTurnsUsed(db, sessionId, positionIdx) };
-  return exclusive(`${sessionId}:${positionIdx}`, () => runTurn(db, ai, userId, sessionId, positionIdx, now));
+  const key = `${sessionId}:${positionIdx}`;
+  const running = inFlight.get(key);
+  if (running) return running;
+  return track(key, () => runTurn(db, ai, userId, sessionId, positionIdx, null, now));
 }
 
 export async function replyToCard(db: Db, ai: AppAi, userId: string, sessionId: string, positionIdx: number, text: string, now: Date): Promise<ReadingResult> {
@@ -101,8 +115,7 @@ export async function replyToCard(db: Db, ai: AppAi, userId: string, sessionId: 
   const used = aiTurnsUsed(db, sessionId, positionIdx);
   if (used === 0) throw new SessionError('bad-position', 'Open the card reading first.');
   if (used >= getSettings(db).turnsPerCard) throw new SessionError('turn-limit', 'This card has used all its turns. Write your own insight, or move to the next card.');
-  return exclusive(`${sessionId}:${positionIdx}`, async () => {
-    appendMessage(db, sessionId, positionIdx, 'user', body, now);
-    return runTurn(db, ai, userId, sessionId, positionIdx, now);
-  });
+  const key = `${sessionId}:${positionIdx}`;
+  if (inFlight.has(key)) throw new SessionError('busy', 'Wait for the current reply before sending another message.');
+  return track(key, () => runTurn(db, ai, userId, sessionId, positionIdx, body, now));
 }
