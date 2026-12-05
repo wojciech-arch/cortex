@@ -87,6 +87,9 @@ export function saveCard(db: Db, input: { id: string; group: CardGroup; number: 
 export function setCardStatus(db: Db, id: string, status: 'draft' | 'published'): void {
   const card = getAdminCard(db, id);
   if (!card) throw new AdminError('not-found', `No card "${id}". Check the id or create the card first.`);
+  if (card.status === 'retired') {
+    throw new AdminError('precondition', 'This card is retired from the atlas deck and cannot be published or unpublished. Edit it only for the archive.');
+  }
   if (status === 'published' && !Object.values(card.texts).some((t) => missingFields(card.group, t).length === 0)) {
     throw new AdminError('precondition', `Add the complete card text (${requiredFields(card.group).join(', ')}) in at least one language before publishing.`);
   }

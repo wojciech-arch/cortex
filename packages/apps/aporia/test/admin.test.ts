@@ -64,6 +64,13 @@ describe('cards admin', () => {
     expect(() => saveCard(db, { id: 'Bad Id', group: 'arcana', number: null, texts: { pl: arcana } }, T0)).toThrow(/id/);
     expect(() => saveCard(db, { id: 'nowa', group: 'arcana', number: 23, texts: { pl: arcana } }, T0)).toThrow(/Number/);
   });
+  it('keeps a retired card retired: it cannot be published or unpublished', () => {
+    const db = freshDb();
+    expect(() => setCardStatus(db, 'architekt', 'published')).toThrow(/retired/);
+    expect(() => setCardStatus(db, 'architekt', 'draft')).toThrow(/retired/);
+    expect(getAdminCard(db, 'architekt')!.status).toBe('retired');
+    expect(drawableCardIds(db, 'pl')).not.toContain('architekt');
+  });
   it('cannot publish a card without any complete text', () => {
     const db = freshDb();
     saveCard(db, { id: 'pusta', group: 'air', number: null, texts: {} }, T0);
@@ -177,6 +184,12 @@ describe('admin routes', () => {
     expect(sp.body.spreads.length).toBeGreaterThan(0);
     const st = await request(app).get('/admin/stats').set(admin).expect(200);
     expect(Object.keys(st.body).sort()).toEqual(['checkinsAnswered', 'checkinsDue', 'completionRate', 'sessionsByDay']);
+  });
+  it('refuses to change the status of a retired card with 409', async () => {
+    const { app, db } = adminApp();
+    const res = await request(app).post('/admin/cards/architekt/status').set(admin).send({ status: 'published' }).expect(409);
+    expect(res.body).toMatchObject({ code: 'precondition', message: expect.stringMatching(/retired/) });
+    expect(getAdminCard(db, 'architekt')!.status).toBe('retired');
   });
   it('forbids members on every admin route', async () => {
     const { app } = adminApp();

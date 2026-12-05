@@ -35,6 +35,15 @@ describe('CardsAdmin', () => {
     expect(screen.getByText('archiwalna')).toBeTruthy();
   });
 
+  it('offers no publish toggle on a retired row', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(list)));
+    wrap(<CardsAdmin />);
+    const retiredRow = (await screen.findByText('archiwalna')).closest('tr')!;
+    expect(retiredRow.querySelectorAll('button')).toHaveLength(1);
+    expect(screen.queryByText('Opublikuj')).toBeNull();
+    expect(screen.getAllByText('Wycofaj')).toHaveLength(1);
+  });
+
   it('edits the archetype and author notes, and sends blank optional fields as null', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(json(list.cards[0])).mockResolvedValue(json(list));
     vi.stubGlobal('fetch', fetchMock);

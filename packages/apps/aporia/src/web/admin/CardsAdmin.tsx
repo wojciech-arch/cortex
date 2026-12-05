@@ -120,9 +120,11 @@ export function CardsAdmin() {
             <td>{Object.keys(c.texts).map((l) => <span key={l} className="mr-1 rounded bg-stone-200 px-1">{l}</span>)}</td>
             <td>{t(STATUS_LABEL[c.status])}</td>
             <td className="text-right">
-              <Button variant="secondary" disabled={status.isPending} onClick={() => status.mutate({ id: c.id, status: c.status === 'published' ? 'draft' : 'published' })}>
-                {c.status === 'published' ? t('admin.unpublish') : t('admin.publish')}
-              </Button>
+              {c.status === 'retired' ? null : (
+                <Button variant="secondary" disabled={status.isPending} onClick={() => status.mutate({ id: c.id, status: c.status === 'published' ? 'draft' : 'published' })}>
+                  {c.status === 'published' ? t('admin.unpublish') : t('admin.publish')}
+                </Button>
+              )}
             </td>
           </tr>
         ))}
