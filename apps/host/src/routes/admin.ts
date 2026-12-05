@@ -34,6 +34,7 @@ const PasswordBody = z.object({ password: z.string().min(12).max(200) });
 const ShareLinkBody = z.object({
   label: z.string().trim().min(1).max(80), maxUses: z.number().int().min(1).nullable(), expiresAt: z.string().datetime().nullable(),
 });
+const PAST_EXPIRY_MESSAGE = 'The expiry date is in the past. Pick a future date or leave it empty.';
 const OverrideBody = z.object({ task: z.string(), provider: z.enum(LLM_PROVIDERS), modelId: z.string().trim().min(1).max(200) });
 const BudgetBody = z.object({ monthlyUsd: z.number().finite().min(0) });
 const PromptBody = z.object({ body: z.string().min(1).max(MAX_PROMPT_CHARS) });
@@ -197,6 +198,7 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
     if (meta.access !== 'link-phrase') return bad(res, `${meta.slug} uses "${meta.access}" access; share links apply to link-phrase apps only.`);
     const body = ShareLinkBody.safeParse(req.body);
     if (!body.success) return bad(res, 'Send { label, maxUses: whole number ≥ 1 or null, expiresAt: ISO date-time or null }.');
+    if (body.data.expiresAt && new Date(body.data.expiresAt) <= new Date()) return bad(res, PAST_EXPIRY_MESSAGE);
     const { id, token } = createShareLink(db, {
       app: meta.slug, label: body.data.label, maxUses: body.data.maxUses,
       expiresAt: body.data.expiresAt ? new Date(body.data.expiresAt) : null, createdBy: actor(res).id,

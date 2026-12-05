@@ -9,7 +9,10 @@ export interface ShareLinkInfo {
   expiresAt: string | null;
   revokedAt: string | null;
   createdAt: string;
+  status: ShareLinkStatus;
 }
+
+export type ShareLinkStatus = 'active' | 'used-up' | 'expired' | 'revoked';
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -52,9 +55,14 @@ export function consumeShareLink(db: Db, token: string, now: Date): ConsumeShare
   }).immediate();
 }
 
-export function listShareLinks(db: Db, app: string): ShareLinkInfo[] {
-  return db.prepare(`SELECT id, label, max_uses AS maxUses, uses, expires_at AS expiresAt, revoked_at AS revokedAt, created_at AS createdAt
-    FROM share_link WHERE app = ? ORDER BY created_at DESC`).all(app) as ShareLinkInfo[];
+export function listShareLinks(db: Db, app: string, now: Date = new Date()): ShareLinkInfo[] {
+  const rows = db.prepare(`SELECT id, label, max_uses AS maxUses, uses, expires_at AS expiresAt, revoked_at AS revokedAt, created_at AS createdAt
+    FROM share_link WHERE app = ? ORDER BY created_at DESC`).all(app) as Omit<ShareLinkInfo, 'status'>[];
+  const iso = now.toISOString();
+  return rows.map((r) => ({
+    ...r,
+    status: r.revokedAt ? 'revoked' : r.expiresAt && r.expiresAt <= iso ? 'expired' : r.maxUses !== null && r.uses >= r.maxUses ? 'used-up' : 'active',
+  }));
 }
 
 export function revokeShareLink(db: Db, app: string, id: string): void {

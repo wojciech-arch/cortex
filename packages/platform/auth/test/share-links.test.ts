@@ -36,6 +36,19 @@ describe('share links', () => {
     expect(l).toMatchObject({ label: 'beta', maxUses: 30, uses: 0 });
     expect(JSON.stringify(l)).not.toMatch(/token/);
   });
+  it('reports active, used-up, expired and revoked status', () => {
+    const db = fresh();
+    const mk = (label: string, maxUses: number | null, expiresAt: Date | null) =>
+      createShareLink(db, { app: 'aporia', label, maxUses, expiresAt, createdBy: 'u' });
+    mk('active', null, new Date('2026-12-06T00:00:00Z'));
+    const used = mk('used', 1, null);
+    mk('expired', null, new Date('2026-12-04T00:00:00Z'));
+    const revoked = mk('revoked', null, new Date('2026-12-04T00:00:00Z'));
+    expect(consumeShareLink(db, used.token, now)).toMatchObject({ ok: true });
+    revokeShareLink(db, 'aporia', revoked.id);
+    const byLabel = Object.fromEntries(listShareLinks(db, 'aporia', now).map((l) => [l.label, l.status]));
+    expect(byLabel).toEqual({ active: 'active', used: 'used-up', expired: 'expired', revoked: 'revoked' });
+  });
   it('rejects a non-positive or fractional use limit', () => {
     const db = fresh();
     for (const maxUses of [0, -1, 1.5]) {

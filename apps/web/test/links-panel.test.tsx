@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi, beforeAll } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initI18n } from '@cortex/platform-i18n';
 import { LinksPanel } from '../src/admin/LinksPanel';
@@ -68,5 +68,58 @@ describe('LinksPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz link' }));
     await screen.findByText('https://x/ok');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  const link = (over: Record<string, unknown>) => ({ id: 'l1', label: 'beta', maxUses: null, uses: 0, expiresAt: null, revokedAt: null, createdAt: '2026-12-05T00:00:00Z', status: 'active', ...over });
+
+  it('shows a header row and a status badge per link, and Revoke only for active links', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ links: [
+      link({ id: 'a', label: 'act' }),
+      link({ id: 'u', label: 'usd', status: 'used-up', maxUses: 1, uses: 1 }),
+      link({ id: 'e', label: 'exp', status: 'expired', expiresAt: '2026-12-01T00:00:00Z' }),
+      link({ id: 'r', label: 'rev', status: 'revoked', revokedAt: '2026-12-02T00:00:00Z' }),
+    ] })));
+    render(<QueryClientProvider client={client()}><LinksPanel slug="aporia" /></QueryClientProvider>);
+    await screen.findByText('act');
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Etykieta', 'Użycia', 'Wygasa', 'Status', '']);
+    for (const text of ['Aktywny', 'Wykorzystany', 'Wygasły', 'Unieważniony']) expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Unieważnij' })).toHaveLength(1);
+  });
+
+  it('asks for confirmation before revoking and can cancel', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (_u: string, init?: RequestInit) => init?.method === 'DELETE' ? new Response(null, { status: 204 }) : json({ links: [link({})] }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<QueryClientProvider client={client()}><LinksPanel slug="aporia" /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Unieważnij' }));
+    expect(fetchMock.mock.calls.some(([, i]) => (i as RequestInit | undefined)?.method === 'DELETE')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Anuluj' }));
+    expect(screen.getByRole('button', { name: 'Unieważnij' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Unieważnij' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Potwierdź unieważnienie' }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => (i as RequestInit | undefined)?.method === 'DELETE')).toBe(true));
+  });
+
+  it('keeps every created link in its own banner until dismissed', async () => {
+    let n = 0;
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (_u: string, init?: RequestInit) =>
+      init?.method === 'POST' ? json({ id: `l${++n}`, url: `https://x/welcome#t=tok${n}` }, 201) : json({ links: [] })));
+    render(<QueryClientProvider client={client()}><LinksPanel slug="aporia" /></QueryClientProvider>);
+    fireEvent.change(await screen.findByLabelText('Etykieta'), { target: { value: 'a' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Utwórz link' }));
+    await screen.findByText('https://x/welcome#t=tok1');
+    fireEvent.click(screen.getByRole('button', { name: 'Utwórz link' }));
+    await screen.findByText('https://x/welcome#t=tok2');
+    expect(screen.getByText('https://x/welcome#t=tok1')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Kopiuj' })).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Zamknij' })[0]!);
+    expect(screen.queryByText('https://x/welcome#t=tok1')).toBeNull();
+    expect(screen.getByText('https://x/welcome#t=tok2')).toBeTruthy();
+  });
+
+  it('keeps touch targets at least 44px tall on a phone', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ links: [link({})] })));
+    render(<QueryClientProvider client={client()}><LinksPanel slug="aporia" /></QueryClientProvider>);
+    expect((await screen.findByRole('button', { name: 'Unieważnij' })).className).toContain('min-h-11');
+    expect(screen.getByRole('button', { name: 'Utwórz link' }).className).toContain('min-h-11');
   });
 });

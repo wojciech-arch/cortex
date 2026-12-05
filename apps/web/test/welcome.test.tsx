@@ -113,7 +113,7 @@ describe('Welcome', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     renderWelcome('/demo/welcome');
-    expect(await screen.findByText(/Ten link nie działa/)).toBeTruthy();
+    expect(await screen.findByText(/nie jest prawidłowy/)).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -130,11 +130,38 @@ describe('Welcome', () => {
     renderWelcome();
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/demo'));
   });
+});
 
-  it('shows localized text for an expired link, not the server message', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 'link-expired', message: 'SERVER TEXT' }), { status: 400 })));
+describe('Welcome broken links', () => {
+  const failWith = (code: string) => vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ code, message: 'SERVER TEXT' }), { status: 400 })));
+
+  it.each([
+    ['link-expired', /wygasł/],
+    ['link-revoked', /unieważniony/],
+    ['link-exhausted', /wykorzystany/],
+    ['link-invalid', /nie jest prawidłowy/],
+  ])('explains %s with its own text', async (code, text) => {
+    failWith(code);
     renderWelcome();
-    expect(await screen.findByText(/Ten link nie działa/)).toBeTruthy();
+    expect(await screen.findByText(text)).toBeTruthy();
     expect(screen.queryByText(/SERVER TEXT/)).toBeNull();
+  });
+
+  it('titles the error state with the app name, not the journal', async () => {
+    failWith('link-expired');
+    renderWelcome('/aporia/welcome#t=tok12345');
+    await screen.findByRole('alert');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Aporia');
+  });
+
+  it('redeems a second link pasted while the page is open', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => phraseResponse());
+    vi.stubGlobal('fetch', fetchMock);
+    renderWelcome('/demo/welcome#t=first1234');
+    await screen.findByText('alfa · beta · gamma · delta · omega');
+    window.history.pushState(null, '', '/demo/welcome#t=second1234');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String((fetchMock.mock.calls[1] as [unknown, RequestInit])[1].body))).toMatchObject({ token: 'second1234' });
   });
 });

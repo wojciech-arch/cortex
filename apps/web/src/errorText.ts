@@ -10,8 +10,11 @@ export function isAbort(err: unknown): boolean {
 /** Maps an error to localized copy by code only; server messages are never shown. */
 export function errorText(t: CommonT, err: unknown): string {
   if (!(err instanceof ApiError)) return t('errors.generic');
-  if (err.code.startsWith('link-')) return t('phrase.linkInvalid');
   switch (err.code) {
+    case 'link-expired': return t('phrase.linkExpired');
+    case 'link-revoked': return t('phrase.linkRevoked');
+    case 'link-exhausted': return t('phrase.linkExhausted');
+    case 'link-invalid': return t('phrase.linkInvalid');
     case 'network': return t('errors.network');
     case 'signed-out': case 'http-401': return t('errors.signedOut');
     case 'forbidden': case 'http-403': return t('errors.forbidden');

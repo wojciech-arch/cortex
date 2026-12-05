@@ -180,6 +180,14 @@ describe('admin API edges', () => {
     await s.post('/api/admin/apps/good/share-links').send({ label: 'bad', maxUses: 0, expiresAt: null }).expect(400);
     await s.post('/api/admin/apps/other/share-links').send({ label: 'x', maxUses: 1, expiresAt: null }).expect(400);
   });
+  it('share links: refuses an expiry in the past and lists the status', async () => {
+    const s = await superadminAgent();
+    const past = await s.post('/api/admin/apps/good/share-links').send({ label: 'old', maxUses: null, expiresAt: '2020-01-01T00:00:00Z' }).expect(400);
+    expect(past.body.message).toBe('The expiry date is in the past. Pick a future date or leave it empty.');
+    const { body } = await s.post('/api/admin/apps/good/share-links').send({ label: 'fresh', maxUses: null, expiresAt: null }).expect(201);
+    const listed = await s.get('/api/admin/apps/good/share-links').expect(200);
+    expect(listed.body.links.find((l: { id: string }) => l.id === body.id).status).toBe('active');
+  });
   it('clears an override and rejects unknown prompt keys and versions', async () => {
     const s = await superadminAgent();
     await s.put('/api/admin/apps/good/ai/override').send({ task: '_safety', provider: 'gemini', modelId: 'gemini-x' }).expect(204);

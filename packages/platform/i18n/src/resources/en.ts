@@ -17,7 +17,10 @@ export const commonEn: CommonResources = {
     unknown: 'No journal matches this phrase. Check the words and their order.',
     tooMany: 'Too many attempts. Try again in 15 minutes.',
     confirmMismatch: 'That is not the last word of the phrase. Check the phrase you wrote down and try again.',
-    linkInvalid: 'This link does not work. Ask the person who sent it for a new one.',
+    linkInvalid: 'This link is not valid. Check that it was copied in full, or ask the person who sent it for a new one.',
+    linkExpired: 'This link has expired. Ask the person who sent it for a new one.',
+    linkRevoked: 'This link was revoked. Ask the person who sent it for a new one.',
+    linkExhausted: 'This link has already been used the maximum number of times. Ask the person who sent it for a new one.',
   },
   errors: {
     generic: 'Something went wrong. Please try again.', appFailed: 'This app hit an error. The other apps work normally.',
@@ -47,7 +50,8 @@ export const commonEn: CommonResources = {
   admin: {
     members: 'Members', links: 'Links', ai: 'AI', prompts: 'Prompts', save: 'Save', cancel: 'Cancel', delete: 'Delete',
     anonymousCount: 'Anonymous users: {{count}}', createLink: 'Create link', label: 'Label', maxUses: 'Max uses',
-    expiresAt: 'Expires', unlimited: 'unlimited', revoke: 'Revoke', copyOnce: 'Copy the link now — we will not show it again.',
+    expiresAt: 'Expires', unlimited: 'unlimited', linkStatus: { active: 'Active', 'used-up': 'Used up', expired: 'Expired', revoked: 'Revoked' },
+    dismiss: 'Dismiss', confirmRevoke: 'Confirm revoke', status: 'Status', uses: 'Uses', revoke: 'Revoke', copyOnce: 'Copy the link now — we will not show it again.',
     budget: 'Monthly budget (USD)', spent: 'Spent this month', model: 'Model', provider: 'Provider', override: 'Override',
     reset: 'Reset to default', versions: 'Versions', active: 'active', activate: 'Activate', newVersion: 'New version',
     testScenarios: 'Test on scenarios', role: 'Role', addAccount: 'Add account',

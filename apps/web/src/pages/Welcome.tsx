@@ -27,6 +27,7 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
   const [confirmed, setConfirmed] = useState(false);
   const started = useRef(false);
   const noticeSlug = joinedApp ?? slug;
+  const appName = slug.charAt(0).toUpperCase() + slug.slice(1);
 
   useEffect(() => {
     const load = apps[noticeSlug];
@@ -39,6 +40,20 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
       })
       .catch(() => setNotice(undefined));
   }, [apps, noticeSlug, i18n.language]);
+
+  function redeem(token: string) {
+    setPhrase(null);
+    setJoinedApp(null);
+    setConfirmed(false);
+    setError(null);
+    apiFetch<{ phrase: string; app: string }>('/api/auth/phrase/join', { method: 'POST', json: { token, locale: isLocale(i18n.language) ? i18n.language : 'pl' } })
+      .then((r) => { setJoinedApp(r.app); setPhrase(r.phrase); })
+      .catch((e: unknown) => {
+        if (isAbort(e)) return;
+        if (e instanceof ApiError && e.code === 'already-joined') nav(`/${slug}`, { replace: true });
+        else setError(errorText(t, e));
+      });
+  }
 
   // Mount-only: the single-use token is read once and removed from the URL before the request, so reload/Back can never re-join.
   // Links carry it in the fragment (#t=), which never reaches server logs; ?t= is read for links issued before that.
@@ -53,13 +68,19 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
       return;
     }
     nav({ pathname: location.pathname, search: '', hash: '' }, { replace: true });
-    apiFetch<{ phrase: string; app: string }>('/api/auth/phrase/join', { method: 'POST', json: { token, locale: isLocale(i18n.language) ? i18n.language : 'pl' } })
-      .then((r) => { setJoinedApp(r.app); setPhrase(r.phrase); })
-      .catch((e: unknown) => {
-        if (isAbort(e)) return;
-        if (e instanceof ApiError && e.code === 'already-joined') nav(`/${slug}`, { replace: true });
-        else setError(errorText(t, e));
-      });
+    redeem(token);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A second link pasted into a tab already on this page only changes the fragment, so the mount effect never sees it.
+  useEffect(() => {
+    function onHashChange() {
+      const token = new URLSearchParams(window.location.hash.slice(1)).get('t');
+      if (!token) return;
+      nav({ pathname: window.location.pathname, search: '', hash: '' }, { replace: true });
+      redeem(token);
+    }
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -82,7 +103,7 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
   }
 
   return (
-    <Page title={t('phrase.welcomeTitle')}>
+    <Page title={error && !phrase ? appName : t('phrase.welcomeTitle')}>
       {Notice ? <div className="mb-6"><ErrorBoundary fallback={() => null}><Notice /></ErrorBoundary></div> : null}
       {error ? <p role="alert">{error}</p> : null}
       {phrase ? (

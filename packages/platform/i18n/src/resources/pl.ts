@@ -15,7 +15,10 @@ export const commonPl = {
     unknown: 'Żaden dziennik nie pasuje do tej frazy. Sprawdź słowa i ich kolejność.',
     tooMany: 'Zbyt wiele prób. Spróbuj ponownie za 15 minut.',
     confirmMismatch: 'To nie jest ostatnie słowo frazy. Sprawdź zapisaną frazę i spróbuj ponownie.',
-    linkInvalid: 'Ten link nie działa. Poproś osobę, która go wysłała, o nowy.',
+    linkInvalid: 'Ten link nie jest prawidłowy. Sprawdź, czy skopiowano go w całości, lub poproś osobę, która go wysłała, o nowy.',
+    linkExpired: 'Ten link wygasł. Poproś osobę, która go wysłała, o nowy.',
+    linkRevoked: 'Ten link został unieważniony. Poproś osobę, która go wysłała, o nowy.',
+    linkExhausted: 'Ten link został już wykorzystany maksymalną liczbę razy. Poproś osobę, która go wysłała, o nowy.',
   },
   errors: {
     generic: 'Coś poszło nie tak. Spróbuj ponownie.', appFailed: 'Ta aplikacja napotkała błąd. Pozostałe działają normalnie.',
@@ -45,7 +48,8 @@ export const commonPl = {
   admin: {
     members: 'Członkowie', links: 'Linki', ai: 'AI', prompts: 'Prompty', save: 'Zapisz', cancel: 'Anuluj', delete: 'Usuń',
     anonymousCount: 'Anonimowi użytkownicy: {{count}}', createLink: 'Utwórz link', label: 'Etykieta', maxUses: 'Maks. użyć',
-    expiresAt: 'Wygasa', unlimited: 'bez limitu', revoke: 'Unieważnij', copyOnce: 'Skopiuj link teraz — nie pokażemy go ponownie.',
+    expiresAt: 'Wygasa', unlimited: 'bez limitu', linkStatus: { active: 'Aktywny', 'used-up': 'Wykorzystany', expired: 'Wygasły', revoked: 'Unieważniony' },
+    dismiss: 'Zamknij', confirmRevoke: 'Potwierdź unieważnienie', status: 'Status', uses: 'Użycia', revoke: 'Unieważnij', copyOnce: 'Skopiuj link teraz — nie pokażemy go ponownie.',
     budget: 'Budżet miesięczny (USD)', spent: 'Wydano w tym miesiącu', model: 'Model', provider: 'Dostawca', override: 'Nadpisz',
     reset: 'Przywróć domyślny', versions: 'Wersje', active: 'aktywna', activate: 'Aktywuj', newVersion: 'Nowa wersja',
     testScenarios: 'Testuj na scenariuszach', role: 'Rola', addAccount: 'Dodaj konto',
