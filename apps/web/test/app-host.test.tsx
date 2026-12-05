@@ -50,6 +50,8 @@ describe('AppHost', () => {
     renderAt('/demo');
     const link = await screen.findByRole('link', { name: 'Administracja' });
     expect(link.getAttribute('href')).toBe('/demo/admin');
+    expect(link.className).toMatch(/\bmin-h-11\b/);
+    expect(link.className).toMatch(/\bmin-w-11\b/);
   });
   it('hides the admin link from members', async () => {
     stubApi('member');

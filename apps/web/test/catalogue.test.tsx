@@ -32,7 +32,11 @@ describe('Catalogue', () => {
     await screen.findByRole('link', { name: /Aporia/ });
     const admin = screen.queryByRole('link', { name: 'Administracja' });
     expect(Boolean(admin)).toBe(shown);
-    if (admin) expect(admin.getAttribute('href')).toBe('/aporia/admin');
+    if (admin) {
+      expect(admin.getAttribute('href')).toBe('/aporia/admin');
+      expect(admin.className).toMatch(/\bmin-h-11\b/);
+      expect(admin.className).toMatch(/\bmin-w-11\b/);
+    }
   });
 
   it('isAppAdmin accepts only owner and admin', () => {
