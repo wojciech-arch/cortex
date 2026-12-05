@@ -1,0 +1,119 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { initI18n, addAppNamespace } from '@cortex/platform-i18n';
+import { aporiaPl } from '../../src/web/locales/pl';
+import { aporiaEn } from '../../src/web/locales/en';
+import { Journal } from '../../src/web/pages/Journal';
+import { JournalEntry } from '../../src/web/pages/JournalEntry';
+
+beforeAll(async () => {
+  await initI18n('pl');
+  await addAppNamespace('aporia', { pl: async () => aporiaPl, en: async () => aporiaEn }, 'pl');
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+const home = { spreads: [], drawableCount: 9, openSessionId: null, checkins: [], sessionsLeftToday: 5 };
+const journal = { items: [
+  { id: 's1', createdAt: '2026-12-05T10:00:00Z', status: 'closed', situationExcerpt: 'Praca…', spreadName: 'Pojedynczy wgląd', cards: [{ name: 'Architekt', insight: 'Szukam pewności.' }] },
+  { id: 's2', createdAt: '2026-12-04T10:00:00Z', status: 'crisis', situationExcerpt: 'Trudny dzień', spreadName: 'Pojedynczy wgląd', cards: [] },
+] };
+
+function json(body: unknown, status = 200) { return new Response(JSON.stringify(body), { status }); }
+function Where() { return <p data-testid="where">{useLocation().pathname}</p>; }
+
+function renderJournal(qc = new QueryClient()) {
+  return render(<QueryClientProvider client={qc}><MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes>
+    <Route path="/" element={<Journal />} /><Route path="/no-access" element={<Where />} />
+  </Routes></MemoryRouter></QueryClientProvider>);
+}
+
+describe('Journal', () => {
+  it('lists sessions with insights and asks for the phrase before deleting everything', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (input: RequestInfo | URL) => json(String(input).includes('/home') ? home : journal)));
+    renderJournal();
+    expect(await screen.findByText('Szukam pewności.')).toBeTruthy();
+    expect(screen.getByText(/przerwana/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Pobierz dziennik/ }).getAttribute('href')).toBe('/api/a/aporia/journal/export');
+    fireEvent.click(screen.getByRole('button', { name: 'Usuń cały dziennik' }));
+    const confirm = screen.getByRole('button', { name: 'Usuń na zawsze' }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    const field = screen.getByLabelText(/Wpisz swoją frazę/) as HTMLInputElement;
+    expect(field.type).toBe('password');
+    fireEvent.change(field, { target: { value: 'a b c d e' } });
+    expect(confirm.disabled).toBe(false);
+  });
+
+  it('deletes everything, clears the platform user and leaves for /no-access', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/me/delete') return new Response(null, { status: 204 });
+      return json(url.includes('/home') ? home : journal);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const qc = new QueryClient();
+    qc.setQueryData(['me'], { id: 'u1' });
+    renderJournal(qc);
+    await screen.findByText('Szukam pewności.');
+    fireEvent.click(screen.getByRole('button', { name: 'Usuń cały dziennik' }));
+    fireEvent.change(screen.getByLabelText(/Wpisz swoją frazę/), { target: { value: 'a b c d e' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Usuń na zawsze' }));
+    expect((await screen.findByTestId('where')).textContent).toBe('/no-access');
+    expect(qc.getQueryData(['me'])).toBeNull();
+    const call = fetchMock.mock.calls.find((c) => c[0] === '/api/me/delete');
+    expect(JSON.parse(String((call?.[1] as RequestInit).body))).toEqual({ phrase: 'a b c d e' });
+  });
+
+  it.each([
+    [403, 'phrase-mismatch', /fraza nie pasuje/i],
+    [503, 'apps-unavailable', /chwilowo wstrzymane/i],
+    [500, 'cleanup-failed', /nie zostało dokończone/i],
+  ])('maps delete failure %s %s to translated text without echoing the phrase', async (status, code, text) => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/me/delete') return json({ code, message: 'RAW SERVER TEXT' }, status);
+      return json(url.includes('/home') ? home : journal);
+    }));
+    renderJournal();
+    await screen.findByText('Szukam pewności.');
+    fireEvent.click(screen.getByRole('button', { name: 'Usuń cały dziennik' }));
+    fireEvent.change(screen.getByLabelText(/Wpisz swoją frazę/), { target: { value: 'tajna fraza' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Usuń na zawsze' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(text);
+    expect(document.body.textContent).not.toContain('RAW SERVER TEXT');
+    expect(document.body.textContent).not.toContain('tajna fraza');
+  });
+
+  it('shows the invitation notice on 403', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json({ code: 'forbidden', message: 'x' }, 403)));
+    renderJournal();
+    expect(await screen.findByText(/potrzebujesz linku z zaproszeniem/)).toBeTruthy();
+  });
+});
+
+describe('JournalEntry', () => {
+  const detail = {
+    id: 's1', status: 'closed', locale: 'pl', situation: 'Moja sytuacja', createdAt: '2026-12-05T10:00:00Z', closedAt: null, turnsPerCard: 6,
+    spread: { id: 1, slug: 'single', cardCount: 1, name: 'Pojedynczy wgląd', purpose: 'p', positions: [{ idx: 0, label: 'Sedno', meaning: 'm' }] },
+    cards: [{ positionIdx: 0, card: { id: 'c1', group: 'major', number: 1, name: 'Architekt', subtitle: 's', potential: 'pp', shadow: 'sh', question: 'q', move: 'Zrób krok' }, insight: 'Wgląd', moveAccepted: true, checkinDueAt: null, checkinNote: 'Zrobione', checkinAt: null, aiTurns: 1, messages: [{ role: 'ai', body: 'Pytanie?', createdAt: 'x' }] }],
+  };
+
+  it('shows the entry and deletes the session only after confirmation', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'DELETE') return new Response(null, { status: 204 });
+      return json(detail);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/aporia/journal/s1"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes>
+      <Route path="/aporia/journal/:id" element={<JournalEntry />} /><Route path="/aporia/journal" element={<Where />} />
+    </Routes></MemoryRouter></QueryClientProvider>);
+    expect(await screen.findByText('Moja sytuacja')).toBeTruthy();
+    expect(screen.getByText(/Zrobione/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Usuń tę sesję' }));
+    expect(fetchMock.mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === 'DELETE')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Usuń sesję' }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/aporia/journal'));
+  });
+});

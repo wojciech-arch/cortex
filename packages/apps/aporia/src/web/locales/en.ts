@@ -27,6 +27,8 @@ export const aporiaEn: AporiaResources = {
     title: 'Journal', empty: 'The journal is empty.', export: 'Download journal (JSON)', deleteSession: 'Delete this session',
     deleteAll: 'Delete the whole journal', deleteAllConfirm: 'Type your phrase to permanently delete the journal and the account.',
     confirmDelete: 'Delete forever', statusOpen: 'open', statusClosed: 'closed', statusCrisis: 'stopped',
+    cancel: 'Cancel', deleteSessionConfirm: 'Delete this session? This cannot be undone.', deleteSessionYes: 'Delete session',
+    deleteAllForbidden: 'This account cannot delete itself. Administrator accounts are removed by the superadmin.', lists: 'Sessions',
   },
   welcome: {
     what: 'APORIA is a deck for analytical insight. It does not predict the future or diagnose anything — it asks questions.',
@@ -60,6 +62,9 @@ export const aporiaEn: AporiaResources = {
     forbidden: "You don't have access to this.",
     signedOut: 'Your session expired. Sign in again.',
     invalid: 'Fill in every field correctly.',
+    phraseMismatch: 'That phrase does not match this journal. Nothing was deleted — check the phrase and try again.',
+    appsUnavailable: 'Deletion is paused because an app is unavailable. Nothing was deleted — try again later.',
+    cleanupFailed: 'Deletion did not finish. Your account and phrase still work — try again later.',
     precondition: 'Complete the required fields first.',
   },
 };

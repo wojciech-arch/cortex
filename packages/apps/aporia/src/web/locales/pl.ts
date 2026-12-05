@@ -25,6 +25,8 @@ export const aporiaPl = {
     title: 'Dziennik', empty: 'Dziennik jest pusty.', export: 'Pobierz dziennik (JSON)', deleteSession: 'Usuń tę sesję',
     deleteAll: 'Usuń cały dziennik', deleteAllConfirm: 'Wpisz swoją frazę, aby trwale usunąć dziennik i konto.',
     confirmDelete: 'Usuń na zawsze', statusOpen: 'otwarta', statusClosed: 'zakończona', statusCrisis: 'przerwana',
+    cancel: 'Anuluj', deleteSessionConfirm: 'Usunąć tę sesję? Tej operacji nie można cofnąć.', deleteSessionYes: 'Usuń sesję',
+    deleteAllForbidden: 'To konto nie może się usunąć samo. Konta administratorów usuwa superadmin.', lists: 'Sesje',
   },
   welcome: {
     what: 'APORIA to talia do analitycznego wglądu. Nie przepowiada przyszłości i nie stawia diagnoz — zadaje pytania.',
@@ -59,6 +61,9 @@ export const aporiaPl = {
     signedOut: 'Sesja wygasła. Zaloguj się ponownie.',
     invalid: 'Uzupełnij poprawnie wszystkie pola.',
     precondition: 'Najpierw uzupełnij wymagane pola.',
+    phraseMismatch: 'Ta fraza nie pasuje do dziennika. Nic nie zostało usunięte — sprawdź frazę i spróbuj ponownie.',
+    appsUnavailable: 'Usuwanie jest chwilowo wstrzymane, bo jedna z aplikacji jest niedostępna. Nic nie zostało usunięte — spróbuj później.',
+    cleanupFailed: 'Usuwanie nie zostało dokończone. Twoje konto i fraza nadal działają — spróbuj ponownie później.',
   },
 };
 export type AporiaResources = typeof aporiaPl;
