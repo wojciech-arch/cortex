@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initI18n } from '@cortex/platform-i18n';
+import type { AppWeb } from '@cortex/platform-ui';
 import { Welcome } from '../src/pages/Welcome';
 
 beforeAll(async () => { await initI18n('pl'); });
@@ -20,7 +21,7 @@ function Where() {
 }
 
 const future = { v7_startTransition: true, v7_relativeSplatPath: true } as const;
-function renderWelcome(entry = '/demo/welcome#t=tok12345', me: { isAnonymous: boolean } | null = null) {
+function renderWelcome(entry = '/demo/welcome#t=tok12345', me: { isAnonymous: boolean } | null = null, apps: Readonly<Record<string, () => Promise<{ default: AppWeb }>>> = {}) {
   const qc = new QueryClient();
   qc.setQueryData(['me'], me);
   return render(
@@ -28,7 +29,7 @@ function renderWelcome(entry = '/demo/welcome#t=tok12345', me: { isAnonymous: bo
       <QueryClientProvider client={qc}>
         <MemoryRouter initialEntries={[entry]} future={future}>
           <Routes>
-            <Route path="/:slug/welcome" element={<><Welcome apps={{}} /><Where /></>} />
+            <Route path="/:slug/welcome" element={<><Welcome apps={apps} /><Where /></>} />
             <Route path="/:slug" element={<Where />} />
           </Routes>
         </MemoryRouter>
@@ -152,6 +153,25 @@ describe('Welcome broken links', () => {
     renderWelcome('/aporia/welcome#t=tok12345');
     await screen.findByRole('alert');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Aporia');
+  });
+
+  // On a 375 px phone the app notice (with its manifest) fills several screens, so the phrase and link errors come first.
+  describe('with an app notice', () => {
+    const withNotice = { demo: async () => ({ default: { routes: [], adminRoutes: [], locales: { pl: async () => ({}), en: async () => ({}) }, welcomeNotice: () => <p>Długa nota aplikacji</p> } }) };
+    const precedes = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+    it('shows the phrase form before the notice', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => phraseResponse()));
+      renderWelcome('/demo/welcome#t=tok12345', null, withNotice);
+      const phrase = await screen.findByText('alfa · beta · gamma · delta · omega');
+      expect(precedes(phrase, await screen.findByText('Długa nota aplikacji'))).toBe(true);
+    });
+    it('shows a broken-link error before the notice', async () => {
+      failWith('link-revoked');
+      renderWelcome('/demo/welcome#t=tok12345', null, withNotice);
+      const alert = await screen.findByRole('alert');
+      expect(precedes(alert, await screen.findByText('Długa nota aplikacji'))).toBe(true);
+    });
   });
 
   it('redeems a second link pasted while the page is open', async () => {

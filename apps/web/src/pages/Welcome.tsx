@@ -104,7 +104,6 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
 
   return (
     <Page title={error && !phrase ? appName : t('phrase.welcomeTitle')}>
-      {Notice ? <div className="mb-6"><ErrorBoundary fallback={() => null}><Notice /></ErrorBoundary></div> : null}
       {error ? <p role="alert">{error}</p> : null}
       {phrase ? (
         <form onSubmit={confirm} className="space-y-4">
@@ -115,6 +114,7 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
           <Button type="submit">{t('phrase.confirm')}</Button>
         </form>
       ) : null}
+      {Notice ? <div className="mt-6"><ErrorBoundary fallback={() => null}><Notice /></ErrorBoundary></div> : null}
     </Page>
   );
 }
