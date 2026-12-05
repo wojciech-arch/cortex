@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { setUserPassword, addExistingUserToApp, createMemberAccount, createSuperadmin, ensureAppOrganizations, findSuperadminId, getAppRole, getOrganizationId, roleSatisfies, deleteUserEverywhere } from '../src';
+import { setUserPassword, verifyUserPassword, addExistingUserToApp, createMemberAccount, createSuperadmin, ensureAppOrganizations, findSuperadminId, getAppRole, getOrganizationId, roleSatisfies, deleteUserEverywhere } from '../src';
 import { httpRequest, makeAuth, sessionCookie } from './helpers';
 
 describe('superadmin and organizations', () => {
@@ -216,6 +216,20 @@ describe('setUserPassword', () => {
     expect(await ctx.internalAdapter.listSessions(userId)).toHaveLength(0);
     await expect(sessionCookie(auth, 'author@example.com', 'another long pass')).rejects.toThrow(/401/);
     await expect(sessionCookie(auth, 'author@example.com', 'brand new password')).resolves.toContain('=');
+  });
+  it('verifies the stored password without opening a session, so a reset leaves the person signed out', async () => {
+    const { auth, userId } = await withMember();
+    await setUserPassword(auth, userId, 'brand new password');
+    expect(await verifyUserPassword(auth, userId, 'brand new password')).toBe(true);
+    expect(await verifyUserPassword(auth, userId, 'another long pass')).toBe(false);
+    const ctx = await auth.$context;
+    expect(await ctx.internalAdapter.listSessions(userId)).toHaveLength(0);
+  });
+  it('reports false for a user without a credential account', async () => {
+    const { auth } = await withMember();
+    const ctx = await auth.$context;
+    const anon = await ctx.internalAdapter.createUser({ email: 'anon2@example.com', name: 'Anon', emailVerified: true, role: 'user' }, { method: 'admin' });
+    expect(await verifyUserPassword(auth, anon.id, 'brand new password')).toBe(false);
   });
   it('rejects a password shorter than 12 characters and leaves the old one working', async () => {
     const { auth, userId } = await withMember();

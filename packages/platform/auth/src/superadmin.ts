@@ -97,6 +97,14 @@ export async function setUserPassword(auth: CortexAuth, userId: string, password
   await ctx.internalAdapter.deleteUserSessions(userId);
 }
 
+/** Checks a password against the stored hash without signing in, so no session is created. */
+export async function verifyUserPassword(auth: CortexAuth, userId: string, password: string): Promise<boolean> {
+  const ctx = await auth.$context;
+  const accounts = await ctx.internalAdapter.findAccounts(userId);
+  const hash = accounts.find((account) => account.providerId === 'credential')?.password;
+  return typeof hash === 'string' && hash.length > 0 && ctx.password.verify({ hash, password });
+}
+
 export async function deleteUserEverywhere(auth: CortexAuth, db: Db, userId: string): Promise<void> {
   const ctx = await auth.$context;
   db.prepare('DELETE FROM member WHERE userId = ?').run(userId);

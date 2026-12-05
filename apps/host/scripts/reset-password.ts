@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { openDb } from '@cortex/platform-db';
-import { WORDLISTS, createAuth, migratePlatformAuth, setUserPassword } from '@cortex/platform-auth';
+import { WORDLISTS, createAuth, migratePlatformAuth, setUserPassword, verifyUserPassword } from '@cortex/platform-auth';
 import { loadConfig } from '../src/config';
 
 const email = process.argv[2];
@@ -26,9 +26,9 @@ if (typeof userId !== 'string') {
   process.exit(1);
 }
 await setUserPassword(auth, userId, password);
-const signedIn = await auth.api.signInEmail({ body: { email, password }, asResponse: true });
-if (signedIn.status !== 200) {
-  console.error(`The password was saved but a test sign-in returned ${signedIn.status}. Check the server log and try again.`);
+// Checked against the stored hash, not by signing in: a test sign-in would leave the person with a live session.
+if (!(await verifyUserPassword(auth, userId, password))) {
+  console.error('The password was saved but does not verify against the stored hash. Run pnpm reset:password again; if it repeats, check the server log.');
   process.exit(1);
 }
 console.log(`Password reset for ${email}. All their sessions were ended.`);
