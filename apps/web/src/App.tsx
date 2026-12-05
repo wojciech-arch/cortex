@@ -33,7 +33,7 @@ export function App() {
       <Routes>
         <Route path="/" element={signedIn ? <Catalogue /> : <Navigate to="/no-access" replace />} />
         <Route path="/login" element={<Login />} />
-        <Route path="/no-access" element={<NoAccess />} />
+        <Route path="/no-access" element={<NoAccess appSlugs={Object.keys(webApps)} />} />
         <Route path="/:slug/welcome" element={<Welcome apps={webApps} />} />
         <Route path="/:slug/restore" element={<Restore />} />
         <Route path="/:slug/admin/*" element={signedIn ? <AdminShell apps={webApps} /> : <Navigate to="/login" replace />} />

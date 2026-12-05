@@ -27,4 +27,11 @@ describe('App', () => {
     renderApp();
     expect(await screen.findByText(/Potrzebujesz linku/)).toBeTruthy();
   });
+  it('offers a signed-out phrase user the way back to their journal next to the admin login', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 'signed-out', message: 'x' }), { status: 401 })));
+    renderApp();
+    const restore = await screen.findByRole('link', { name: 'Mam już dziennik' });
+    expect(restore.getAttribute('href')).toBe('/aporia/restore');
+    expect(screen.getByRole('link', { name: /konto administratora/ }).getAttribute('href')).toBe('/login');
+  });
 });
