@@ -76,7 +76,7 @@ describe('journal and check-ins', () => {
     expect(closeStaleSessions(db, 'u1', later(25))).toBe(1);
     expect(getSessionDetail(db, 'u1', id).status).toBe('closed');
   });
-  it('closed sessions reject new messages and updates', () => {
+  it('closed sessions reject card updates', () => {
     const db = freshDb();
     const { id } = start(db);
     closeSession(db, 'u1', id, T0);
@@ -133,6 +133,77 @@ describe('text limits', () => {
     updateCard(db, 'u1', id, 0, { moveAccepted: true }, T0);
     expect(dueCheckins(db, 'u2', later(100), 'pl')).toEqual([]);
     expect(() => answerCheckin(db, 'u2', id, 0, 'x', later(100))).toThrow(expect.objectContaining({ code: 'not-found' }));
+  });
+});
+
+describe('fix round', () => {
+  const counts = (db: ReturnType<typeof freshDb>, userId: string) => ({
+    sessions: db.prepare('SELECT count(*) FROM session WHERE user_id = ?').pluck().get(userId) as number,
+    cards: db.prepare('SELECT count(*) FROM session_card WHERE session_id IN (SELECT id FROM session WHERE user_id = ?)').pluck().get(userId) as number,
+    messages: db.prepare('SELECT count(*) FROM message WHERE session_id IN (SELECT id FROM session WHERE user_id = ?)').pluck().get(userId) as number,
+  });
+  it('deleteSession and deleteUserData remove only the owner rows and children', () => {
+    const db = freshDb();
+    const a = start(db, 'u1');
+    const b = start(db, 'u2');
+    appendMessage(db, a.id, 0, 'ai', 'a', T0);
+    appendMessage(db, b.id, 0, 'ai', 'b', T0);
+    deleteSession(db, 'u1', a.id);
+    expect(counts(db, 'u1')).toEqual({ sessions: 0, cards: 0, messages: 0 });
+    expect(counts(db, 'u2')).toEqual({ sessions: 1, cards: 1, messages: 1 });
+    const c = start(db, 'u1');
+    appendMessage(db, c.id, 0, 'ai', 'c', T0);
+    deleteUserData(db, 'u1');
+    expect(counts(db, 'u1')).toEqual({ sessions: 0, cards: 0, messages: 0 });
+    expect(counts(db, 'u2')).toEqual({ sessions: 1, cards: 1, messages: 1 });
+  });
+  it("closeStaleSessions leaves another user's stale session open", () => {
+    const db = freshDb();
+    start(db, 'u1');
+    const other = start(db, 'u2');
+    expect(closeStaleSessions(db, 'u1', later(25))).toBe(1);
+    expect(getSessionDetail(db, 'u2', other.id).status).toBe('open');
+  });
+  it('crisis sessions reject card updates', () => {
+    const db = freshDb();
+    const { id } = start(db);
+    closeSession(db, 'u1', id, T0, 'crisis');
+    expect(() => updateCard(db, 'u1', id, 0, { insight: 'x' }, T0)).toThrow(expect.objectContaining({ code: 'closed' }));
+  });
+  it('re-accepting a move does not postpone the check-in', () => {
+    const db = freshDb();
+    const { id } = start(db);
+    updateCard(db, 'u1', id, 0, { moveAccepted: true }, T0);
+    updateCard(db, 'u1', id, 0, { moveAccepted: true }, later(48));
+    expect(dueCheckins(db, 'u1', later(72), 'pl')).toHaveLength(1);
+  });
+  it('un-accepting clears the check-in so re-accepting re-arms a fresh one', () => {
+    const db = freshDb();
+    const { id } = start(db);
+    updateCard(db, 'u1', id, 0, { moveAccepted: true }, T0);
+    answerCheckin(db, 'u1', id, 0, 'note', later(73));
+    updateCard(db, 'u1', id, 0, { moveAccepted: false }, later(74));
+    expect(getSessionDetail(db, 'u1', id).cards[0]).toMatchObject({ checkinDueAt: null, checkinAt: null, checkinNote: null });
+    updateCard(db, 'u1', id, 0, { moveAccepted: true }, later(75));
+    expect(dueCheckins(db, 'u1', later(75 + 71), 'pl')).toEqual([]);
+    expect(dueCheckins(db, 'u1', later(75 + 72), 'pl')).toHaveLength(1);
+  });
+  it('answering a check-in twice is rejected', () => {
+    const db = freshDb();
+    const { id } = start(db);
+    updateCard(db, 'u1', id, 0, { moveAccepted: true }, T0);
+    answerCheckin(db, 'u1', id, 0, 'first', later(73));
+    expect(() => answerCheckin(db, 'u1', id, 0, 'second', later(74))).toThrow(expect.objectContaining({ code: 'bad-position' }));
+    expect(getSessionDetail(db, 'u1', id).cards[0]!.checkinNote).toBe('first');
+  });
+  it('crisis applies to an already-closed session; closed on a non-open session is a no-op', () => {
+    const db = freshDb();
+    const { id } = start(db);
+    closeSession(db, 'u1', id, T0);
+    closeSession(db, 'u1', id, later(1));
+    expect(getSessionDetail(db, 'u1', id)).toMatchObject({ status: 'closed', closedAt: T0.toISOString() });
+    closeSession(db, 'u1', id, later(2), 'crisis');
+    expect(getSessionDetail(db, 'u1', id)).toMatchObject({ status: 'crisis', closedAt: T0.toISOString() });
   });
 });
 

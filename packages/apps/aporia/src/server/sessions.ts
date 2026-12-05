@@ -61,6 +61,7 @@ export function createSession(db: Db, input: { userId: string; locale: Locale; s
   return { id };
 }
 
+/** Does not check ownership: call assertOpenPosition(db, userId, ...) first. */
 export function aiTurnsUsed(db: Db, sessionId: string, positionIdx: number): number {
   return db.prepare(`SELECT count(*) FROM message WHERE session_id = ? AND position_idx = ? AND role = 'ai'`).pluck().get(sessionId, positionIdx) as number;
 }
@@ -96,6 +97,7 @@ export function assertOpenPosition(db: Db, userId: string, sessionId: string, po
   return { locale: toLocale(s.locale) };
 }
 
+/** Does not check ownership: call assertOpenPosition(db, userId, ...) first. */
 export function appendMessage(db: Db, sessionId: string, positionIdx: number, role: 'user' | 'ai', body: string, now: Date): void {
   db.prepare('INSERT INTO message (session_id, position_idx, role, body, created_at) VALUES (?, ?, ?, ?, ?)').run(sessionId, positionIdx, role, body, now.toISOString());
 }
@@ -108,15 +110,26 @@ export function updateCard(db: Db, userId: string, sessionId: string, positionId
     db.prepare('UPDATE session_card SET insight = ? WHERE session_id = ? AND position_idx = ?').run(insight, sessionId, positionIdx);
   }
   if (patch.moveAccepted !== undefined) {
-    const due = patch.moveAccepted ? new Date(now.getTime() + getSettings(db).checkinDays * 86_400_000).toISOString() : null;
-    db.prepare('UPDATE session_card SET move_accepted = ?, checkin_due_at = ? WHERE session_id = ? AND position_idx = ?')
-      .run(patch.moveAccepted ? 1 : 0, due, sessionId, positionIdx);
+    const accepted = patch.moveAccepted;
+    const days = getSettings(db).checkinDays;
+    db.transaction(() => {
+      const was = db.prepare('SELECT move_accepted FROM session_card WHERE session_id = ? AND position_idx = ?').pluck().get(sessionId, positionIdx) as number;
+      if (accepted && was === 0) {
+        const due = new Date(now.getTime() + days * 86_400_000).toISOString();
+        db.prepare('UPDATE session_card SET move_accepted = 1, checkin_due_at = ?, checkin_note = NULL, checkin_at = NULL WHERE session_id = ? AND position_idx = ?')
+          .run(due, sessionId, positionIdx);
+      } else if (!accepted) {
+        db.prepare('UPDATE session_card SET move_accepted = 0, checkin_due_at = NULL, checkin_note = NULL, checkin_at = NULL WHERE session_id = ? AND position_idx = ?')
+          .run(sessionId, positionIdx);
+      }
+    })();
   }
 }
 
 export function closeSession(db: Db, userId: string, sessionId: string, now: Date, status: 'closed' | 'crisis' = 'closed'): void {
   ownSession(db, userId, sessionId);
-  db.prepare(`UPDATE session SET status = ?, closed_at = COALESCE(closed_at, ?) WHERE id = ? AND status = 'open'`).run(status, now.toISOString(), sessionId);
+  const guard = status === 'crisis' ? `status != 'crisis'` : `status = 'open'`;
+  db.prepare(`UPDATE session SET status = ?, closed_at = COALESCE(closed_at, ?) WHERE id = ? AND ${guard}`).run(status, now.toISOString(), sessionId);
 }
 
 export function closeStaleSessions(db: Db, userId: string, now: Date): number {
@@ -160,9 +173,9 @@ export function answerCheckin(db: Db, userId: string, sessionId: string, positio
   ownSession(db, userId, sessionId);
   const clean = note?.trim() || null;
   if (clean && clean.length > 2000) throw new SessionError('bad-request', 'Keep the note under 2000 characters.');
-  const r = db.prepare('UPDATE session_card SET checkin_note = ?, checkin_at = ? WHERE session_id = ? AND position_idx = ? AND move_accepted = 1')
+  const r = db.prepare('UPDATE session_card SET checkin_note = ?, checkin_at = ? WHERE session_id = ? AND position_idx = ? AND move_accepted = 1 AND checkin_at IS NULL')
     .run(clean, now.toISOString(), sessionId, positionIdx);
-  if (r.changes === 0) throw new SessionError('bad-position', 'There is no check-in for this card.');
+  if (r.changes === 0) throw new SessionError('bad-position', 'There is no open check-in for this card: it was never scheduled or is already answered.');
 }
 
 export function deleteSession(db: Db, userId: string, sessionId: string): void {
