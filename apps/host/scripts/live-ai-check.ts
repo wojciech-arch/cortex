@@ -7,8 +7,10 @@ import { DEFAULT_PERSONA, SCENARIOS } from '../../../packages/apps/aporia/src/se
 
 // Spends real money (about $0.30): runs every APORIA admin scenario against the configured models,
 // exactly as Admin → Prompts → Test does, and fails if any turn errors or the crisis scenario is missed.
-if (!process.env['ANTHROPIC_API_KEY'] && (process.env['AI_PROVIDER'] || 'anthropic') === 'anthropic') {
-  console.error('ANTHROPIC_API_KEY is not set. Add it to .env (cp .env.example .env first), then run pnpm ai:live-check again.');
+const KEY_VAR: Record<string, string> = { openai: 'OPENAI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', gemini: 'GOOGLE_GENERATIVE_AI_API_KEY' };
+const keyVar = KEY_VAR[process.env['AI_PROVIDER'] || 'openai'];
+if (keyVar && !process.env[keyVar]) {
+  console.error(`${keyVar} is not set. Add it to .env (cp .env.example .env first), then run pnpm ai:live-check again.`);
   process.exit(1);
 }
 

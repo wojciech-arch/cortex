@@ -9,6 +9,10 @@ describe('resolveModel', () => {
     expect(resolveModel(fresh(), 'aporia', 'reading', 'reasoning', { AI_PROVIDER: 'anthropic' }))
       .toEqual({ provider: 'anthropic', modelId: 'claude-opus-5-5', source: 'default' });
   });
+  it('defaults to openai when AI_PROVIDER is unset or empty', () => {
+    expect(resolveModel(fresh(), 'aporia', 'reading', 'reasoning', {})).toEqual({ provider: 'openai', modelId: 'gpt-6-astra', source: 'default' });
+    expect(resolveModel(fresh(), 'aporia', 'reading', 'trivial', { AI_PROVIDER: '' }).provider).toBe('openai');
+  });
   it('prefers tier env over provider-wide env', () => {
     const env = { AI_PROVIDER: 'anthropic', ANTHROPIC_MODEL: 'x', ANTHROPIC_MODEL_TRIVIAL: 'y' };
     expect(resolveModel(fresh(), 'aporia', 't', 'trivial', env).modelId).toBe('y');

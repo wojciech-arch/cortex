@@ -33,7 +33,7 @@ export function resolveModel(db: Db, app: string, task: string, tier: TaskTier, 
     | undefined;
   if (row && isLlmProvider(row.provider)) return { provider: row.provider, modelId: row.model, source: 'override' };
 
-  const provider = env['AI_PROVIDER'] ?? 'anthropic';
+  const provider = env['AI_PROVIDER'] || 'openai';
   if (!isLlmProvider(provider)) {
     throw new Error(`AI_PROVIDER="${provider}" is not supported. Use one of: ${LLM_PROVIDERS.join(', ')}.`);
   }

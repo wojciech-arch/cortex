@@ -21,11 +21,15 @@ pnpm dev:web
 3. Add `"@cortex/app-<slug>": "workspace:*"` to `dependencies` in both `apps/host/package.json` and `apps/web/package.json` so the generated registries resolve.
 4. Run `pnpm build`. Each app is type-checked and tested; apps that fail are excluded from the registries (and reported) instead of breaking the platform build.
 
+## AI providers
+
+`AI_PROVIDER` picks the provider (`openai` by default; also `anthropic`, `bedrock`, `gemini`), with the matching key in `.env`. Default models per tier are in `packages/platform/ai/src/provider.ts`; override them with `<PREFIX>_MODEL_<TIER>` in `.env` or per app and task in Admin → AI. Run `pnpm ai:live-check` (about $0.30) after changing a provider or model: it runs the APORIA admin scenarios against the real models.
+
 ## AI prices
 
-`MODEL_PRICES` in `packages/platform/ai/src/prices.ts` holds Anthropic first-party list prices in USD per million tokens (input/output): `claude-opus-5-5` 4/20, `claude-sonnet-5-5` 2/10, `claude-haiku-5-5` 0.10/0.50. Thinking tokens are billed as output. Any other model id, including Bedrock ids, is charged at the conservative fallback of 15/75 and logs one warning per unpriced model; add its list price to the table to make spend exact. Check the prices against Anthropic's pricing page before a deploy.
+`MODEL_PRICES` in `packages/platform/ai/src/prices.ts` holds Anthropic first-party list prices in USD per million tokens (input/output): `claude-opus-5-5` 4/20, `claude-sonnet-5-5` 2/10, `claude-haiku-5-5` 0.10/0.50. Thinking tokens are billed as output. Any other model id, including the OpenAI and Bedrock ids, is charged at the conservative fallback of 15/75 and logs one warning per unpriced model; add its list price to the table to make spend exact. Check the prices against Anthropic's pricing page before a deploy.
 
-Each user may make `AI_USER_DAILY_CALLS` AI calls per app per UTC day (default 80; each APORIA turn is two calls: the safety check and the reply). A value that is not a positive whole number makes the app fail to load. Model calls time out after 90 seconds.
+Each user may make `AI_USER_DAILY_CALLS` AI calls per app per UTC day (default 80; each APORIA turn is two calls: the safety check and the reply). A value that is not a positive whole number makes the app fail to load. A turn has 100 seconds: the safety check gets up to 20 and the reply the rest, at most 75.
 
 ## Deploy
 
