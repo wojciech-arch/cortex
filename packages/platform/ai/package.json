@@ -1,0 +1,19 @@
+{
+  "name": "@cortex/platform-ai",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "test": "vitest run", "typecheck": "tsc --noEmit" },
+  "dependencies": {
+    "@cortex/platform-core": "workspace:*",
+    "@cortex/platform-db": "workspace:*",
+    "ai": "^6",
+    "@ai-sdk/anthropic": "^3",
+    "@ai-sdk/openai": "^3",
+    "@ai-sdk/google": "^3",
+    "@ai-sdk/amazon-bedrock": "^4",
+    "@ai-sdk/provider": "^3"
+  },
+  "devDependencies": { "vitest": "^2.1.9", "typescript": "^5.4.0", "@types/node": "^22" }
+}
