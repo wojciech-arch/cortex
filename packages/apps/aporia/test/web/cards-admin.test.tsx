@@ -34,10 +34,24 @@ describe('CardsAdmin', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(list)));
     wrap(<CardsAdmin />);
     expect(await screen.findByText('Arcana: 21 / 22, Aksjomaty: 3 / 3')).toBeTruthy();
-    expect(screen.getByText('KONSTRUKCJA')).toBeTruthy();
+    expect(screen.getAllByText('KONSTRUKCJA').length).toBeGreaterThan(0);
     expect(screen.getAllByText('pl')).toHaveLength(1);
-    expect(screen.getByText('opublikowana')).toBeTruthy();
+    expect(screen.getAllByText(/opublikowana/).length).toBeGreaterThan(0);
     expect(screen.queryByText('Architekt', { selector: 'td button' })).toBeNull();
+  });
+
+  it('stacks cards below md and shows the table only from md, with no text-sm on card rows', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(list)));
+    wrap(<CardsAdmin />);
+    await screen.findAllByText('KONSTRUKCJA');
+    const stacked = document.querySelector('ul.md\\:hidden')!;
+    expect(stacked.querySelectorAll('li')).toHaveLength(1);
+    expect(stacked.querySelectorAll('button')).toHaveLength(3);
+    const table = document.querySelector('table')!;
+    expect(table.className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(table.className).toMatch(/md:table/);
+    expect(stacked.innerHTML + table.innerHTML).not.toMatch(/text-sm/);
+    expect(table.className).toMatch(/text-base/);
   });
 
   it('keeps archived cards in a collapsed Zarchiwizowane list and restores one as published', async () => {
@@ -57,7 +71,7 @@ describe('CardsAdmin', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValue(json(list));
     vi.stubGlobal('fetch', fetchMock);
     wrap(<CardsAdmin />);
-    fireEvent.click(await screen.findByText('Archiwizuj'));
+    fireEvent.click((await screen.findAllByText('Archiwizuj'))[0]!);
     await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(2));
     const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(url).toContain('/admin/cards/arcana-01/status');
@@ -71,7 +85,7 @@ describe('CardsAdmin', () => {
   ])('shows translated copy for %s when a status change is refused', async (code, copy) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(json({ code, message: 'raw' }, 409)).mockResolvedValue(json(list)));
     wrap(<CardsAdmin />);
-    fireEvent.click(await screen.findByText('Archiwizuj'));
+    fireEvent.click((await screen.findAllByText('Archiwizuj'))[0]!);
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(copy));
     expect(document.body.textContent).not.toContain('raw');
   });
@@ -79,12 +93,12 @@ describe('CardsAdmin', () => {
   it('shows who last changed the card in the editor, and the deleted-user label when the name is gone', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(list)));
     wrap(<CardsAdmin />);
-    fireEvent.click(await screen.findByText('KONSTRUKCJA'));
+    fireEvent.click((await screen.findAllByText('KONSTRUKCJA'))[0]!);
     expect(screen.getByText(/Ostatnia zmiana: .* · Anna Admin/)).toBeTruthy();
     cleanup();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ ...list, cards: [{ ...list.cards[0], updatedByName: null }] })));
     wrap(<CardsAdmin />);
-    fireEvent.click(await screen.findByText('KONSTRUKCJA'));
+    fireEvent.click((await screen.findAllByText('KONSTRUKCJA'))[0]!);
     expect(screen.getByText(/· \(usunięty użytkownik\)/)).toBeTruthy();
   });
 
@@ -92,7 +106,7 @@ describe('CardsAdmin', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(json(list.cards[0])).mockResolvedValue(json(list));
     vi.stubGlobal('fetch', fetchMock);
     wrap(<CardsAdmin />);
-    fireEvent.click(await screen.findByText('KONSTRUKCJA'));
+    fireEvent.click((await screen.findAllByText('KONSTRUKCJA'))[0]!);
     expect((screen.getByLabelText('Archetyp (tylko admin)') as HTMLInputElement).value).toBe('Architekt');
     expect((screen.getByLabelText('Zaplecze autorskie (tylko admin)') as HTMLTextAreaElement).value).toBe('Lazarus i Folkman');
     fireEvent.change(screen.getByLabelText('Cień'), { target: { value: '' } });
@@ -107,7 +121,7 @@ describe('CardsAdmin', () => {
   it('renders one form, one column and a picker listing the main language first and English as missing', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(list)));
     wrap(<CardsAdmin />);
-    fireEvent.click(await screen.findByText('KONSTRUKCJA'));
+    fireEvent.click((await screen.findAllByText('KONSTRUKCJA'))[0]!);
     expect(document.querySelectorAll('form')).toHaveLength(1);
     const picker = screen.getByLabelText('Tłumaczenie') as HTMLSelectElement;
     expect([...picker.options].map((o) => [o.value, o.textContent])).toEqual([['pl', 'polski (główny)'], ['en', 'angielski — brak']]);
@@ -119,7 +133,7 @@ describe('CardsAdmin', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValue(json(list));
     vi.stubGlobal('fetch', fetchMock);
     wrap(<CardsAdmin />);
-    fireEvent.click(await screen.findByText('KONSTRUKCJA'));
+    fireEvent.click((await screen.findAllByText('KONSTRUKCJA'))[0]!);
     fireEvent.change(screen.getByLabelText('Tłumaczenie'), { target: { value: 'en' } });
     const source = screen.getAllByText('KONSTRUKCJA').find((el) => el.tagName === 'P')!;
     expect(source.className).toMatch(/text-stone-600/);
@@ -139,7 +153,7 @@ describe('CardsAdmin', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(json({ code: 'main-required', message: 'raw' }, 400)).mockResolvedValue(json(list));
     vi.stubGlobal('fetch', fetchMock);
     wrap(<CardsAdmin />);
-    fireEvent.click(await screen.findByText('KONSTRUKCJA'));
+    fireEvent.click((await screen.findAllByText('KONSTRUKCJA'))[0]!);
     fireEvent.change(screen.getByLabelText('Esencja'), { target: { value: '' } });
     fireEvent.click(screen.getByText('Zapisz'));
     expect((await screen.findByRole('alert')).textContent).toBe(aporiaPl.errors.mainRequired);

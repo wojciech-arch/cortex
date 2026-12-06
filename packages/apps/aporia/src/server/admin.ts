@@ -81,7 +81,7 @@ const stampCard = (db: Db, id: string, actor: Actor, now: Date): void => {
 export function saveCard(db: Db, input: { id: string; group: CardGroup; number: number | null; texts: Partial<Record<Locale, AdminCardTexts>> }, actor: Actor, now: Date): AdminCard {
   if (!/^[a-z][a-z0-9-]{1,40}$/.test(input.id)) throw new AdminError('invalid', 'Card id must start with a lowercase letter and use only lowercase letters, digits and hyphens (e.g. "maska").');
   if (!GROUPS.includes(input.group)) throw new AdminError('invalid', `Group must be one of: ${GROUPS.join(', ')}.`);
-  if (input.number !== null && (!Number.isInteger(input.number) || input.number < 0 || input.number > MAX_ARCANA_NUMBER)) throw new AdminError('invalid', `Number must be 0–${MAX_ARCANA_NUMBER} or empty.`);
+  if (input.number !== null && (!Number.isInteger(input.number) || input.number < 1 || input.number > MAX_ARCANA_NUMBER)) throw new AdminError('invalid', `Number must be 1–${MAX_ARCANA_NUMBER} or empty.`);
   assertNumberFree(db, input.group, input.number, input.id);
   for (const locale of LOCALES) {
     const t = input.texts[locale];
@@ -145,6 +145,9 @@ export function createCard(db: Db, input: { group: 'arcana' | 'axiom'; number: n
   if (missing.length) throw mainRequired(missing, main);
   assertNumberFree(db, group, number, '');
   const id = cardId(db, group, number, texts);
+  if (db.prepare('SELECT 1 FROM card WHERE id = ?').get(id)) {
+    throw new AdminError('number-taken', `A card with the id ${id} already exists, so arcanum number ${number} is taken. Pick a free number from 1 to ${MAX_ARCANA_NUMBER}.`);
+  }
   const iso = now.toISOString();
   db.transaction(() => {
     db.prepare(`INSERT INTO card (id, "group", number, status, image_path, created_at, updated_at, updated_by, updated_by_name) VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?)`)
@@ -173,9 +176,9 @@ export function setCardStatus(db: Db, id: string, status: CardStatusChange, acto
       throw new TranslationError('main-incomplete', `Complete the main-language (${main}) text of "${id}" (${missing.join(', ')}) before publishing or restoring it.`, [id], 1);
     }
   }
-  if (status === 'retired' && card.status === 'published') {
+  if (status !== 'published' && card.status === 'published') {
     const published = db.prepare(`SELECT count(*) FROM card WHERE status = 'published'`).pluck().get() as number;
-    if (published <= 1) throw new AdminError('last-card', 'This is the last published card, and archiving it would leave nothing to draw. Publish another card first.');
+    if (published <= 1) throw new AdminError('last-card', 'This is the last published card, and archiving or unpublishing it would leave nothing to draw. Publish another card first.');
   }
   db.transaction(() => {
     db.prepare('UPDATE card SET status = ? WHERE id = ?').run(status, id);

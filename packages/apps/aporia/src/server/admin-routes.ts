@@ -23,7 +23,7 @@ const Text = z.object({
 }).strict();
 const CardBody = z.object({
   group: z.enum(['arcana', 'axiom', 'major', 'water', 'air', 'fire', 'earth']),
-  number: z.number().int().min(0).max(99).nullable(),
+  number: z.number().int().min(1).max(99).nullable(),
   texts: z.object({ pl: Text.optional(), en: Text.optional() }).strict(),
 }).strict();
 // imageId is checked against the allowed list in createCard, so an unknown id gets the bad-symbol code, not a bare 400.

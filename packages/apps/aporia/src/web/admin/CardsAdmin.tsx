@@ -57,7 +57,7 @@ function Editor({ card, main, onSaved, onCancel }: { card: AdminCard; main: Loca
       {isMain ? (
         <div className="flex flex-wrap gap-3">
           <label className="text-base">{t('admin.group')}<select name="group" defaultValue={card.group} className={INPUT_CLASS}>{GROUPS.map((g) => <option key={g} value={g}>{t(`admin.groups.${g}`)}</option>)}</select></label>
-          <label className="text-base">{t('admin.number')}<input name="number" type="number" min={0} max={99} defaultValue={card.number ?? ''} className={`${INPUT_CLASS} w-24`} /></label>
+          <label className="text-base">{t('admin.number')}<input name="number" type="number" min={1} max={99} defaultValue={card.number ?? ''} className={`${INPUT_CLASS} w-24`} /></label>
         </div>
       ) : null}
       <fieldset key={`${card.id}:${locale}`} className="space-y-3">
@@ -97,6 +97,14 @@ export function CardsAdmin() {
   const nameOf = (c: AdminCard) => c.texts[main]?.name || c.texts.pl?.name || c.texts.en?.name || c.id;
   const failureText = (err: unknown): string =>
     err instanceof ApiError && err.code === 'main-incomplete' ? t('admin.card.mainIncomplete') : errorText(err, t);
+  const rowButtons = (c: AdminCard) => (
+    <>
+      <Button variant="secondary" disabled={status.isPending} onClick={() => { status.mutate({ id: c.id, status: c.status === 'published' ? 'draft' : 'published' }); }}>
+        {c.status === 'published' ? t('admin.unpublish') : t('admin.publish')}
+      </Button>
+      <Button variant="secondary" disabled={status.isPending} onClick={() => { status.mutate({ id: c.id, status: 'retired' }); }}>{t('admin.card.archive')}</Button>
+    </>
+  );
   return (
     <section className="space-y-6">
       {q.data ? (
@@ -113,19 +121,23 @@ export function CardsAdmin() {
       {editing && q.data ? <Editor key={editing.id} card={editing} main={main} onSaved={(id) => { setEditingId(id); flash(); }} onCancel={() => { setEditingId(null); }} /> : null}
       {!adding && !editing ? <Button onClick={() => { setEditingId(''); }}>{t('admin.newCard')}</Button> : null}
       {status.isError ? <p role="alert" className="text-red-700">{failureText(status.error)}</p> : null}
-      <table className="w-full text-sm"><tbody>
+      <ul className="space-y-3 md:hidden">
+        {live.map((c) => (
+          <li key={c.id} className="space-y-2 rounded border bg-white p-3 text-base">
+            <button type="button" className="min-h-11 text-left font-medium underline" onClick={() => { setEditingId(c.id); }}>{nameOf(c)}</button>
+            <p>{t(`admin.groups.${c.group}`)}{c.number === null ? '' : ` · ${c.number}`} · {t(STATUS_LABEL[c.status])}</p>
+            <div className="flex flex-wrap gap-2">{rowButtons(c)}</div>
+          </li>
+        ))}
+      </ul>
+      <table className="hidden w-full text-base md:table"><tbody>
         {live.map((c) => (
           <tr key={c.id} className="border-t">
             <td className="py-2"><button type="button" className="min-h-11 underline" onClick={() => { setEditingId(c.id); }}>{nameOf(c)}</button></td>
             <td>{t(`admin.groups.${c.group}`)}</td>
             <td>{Object.keys(c.texts).map((l) => <span key={l} className="mr-1 rounded bg-stone-200 px-1">{l}</span>)}</td>
             <td>{t(STATUS_LABEL[c.status])}</td>
-            <td className="space-x-2 text-right">
-              <Button variant="secondary" disabled={status.isPending} onClick={() => { status.mutate({ id: c.id, status: c.status === 'published' ? 'draft' : 'published' }); }}>
-                {c.status === 'published' ? t('admin.unpublish') : t('admin.publish')}
-              </Button>
-              <Button variant="secondary" disabled={status.isPending} onClick={() => { status.mutate({ id: c.id, status: 'retired' }); }}>{t('admin.card.archive')}</Button>
-            </td>
+            <td><div className="flex flex-wrap justify-end gap-2">{rowButtons(c)}</div></td>
           </tr>
         ))}
       </tbody></table>

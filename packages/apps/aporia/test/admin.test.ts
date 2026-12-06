@@ -701,6 +701,22 @@ describe('adding, archiving and restoring cards', () => {
     expect(adminError(() => createCard(db, { ...newArcana, texts: { ...arcana, move: '' } }, A1, T1))).toMatchObject({ code: 'main-required', message: expect.stringMatching(/move/) });
     expect(getAdminCard(db, 'arcana-23')).toBeNull();
   });
+  it('refuses to unpublish the last published card, like archiving it', () => {
+    const db = freshDb();
+    db.prepare(`UPDATE card SET status = 'draft' WHERE id != 'arcana-01' AND status = 'published'`).run();
+    expect(adminError(() => setCardStatus(db, 'arcana-01', 'draft', A1, T1)).code).toBe('last-card');
+    expect(getAdminCard(db, 'arcana-01')!.status).toBe('published');
+  });
+  it('answers number-taken, not a crash, when the arcana-NN id exists under another number', () => {
+    const db = freshDb();
+    db.prepare(`INSERT INTO card (id, "group", number, status, created_at, updated_at) VALUES ('arcana-23', 'major', NULL, 'retired', 'x', 'x')`).run();
+    expect(adminError(() => createCard(db, newArcana, A1, T1)).code).toBe('number-taken');
+  });
+  it('refuses arcana number 0 in createCard and saveCard', () => {
+    const db = freshDb();
+    expect(adminError(() => createCard(db, { ...newArcana, number: 0 }, A1, T1)).code).toBe('invalid');
+    expect(adminError(() => saveCard(db, { id: 'nowa', group: 'arcana', number: 0, texts: { pl: arcana } }, A1, T1)).code).toBe('invalid');
+  });
   it('stores a symbol from the allowed list and refuses anything else with bad-symbol', () => {
     const db = freshDb();
     expect(createCard(db, { ...newArcana, imageId: 'arcana-05' }, A1, T1).imagePath).toBe('/apps/aporia/cards/arcana-05.svg');
