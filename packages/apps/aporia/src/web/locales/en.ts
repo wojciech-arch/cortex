@@ -55,6 +55,7 @@ export const aporiaEn: AporiaResources = {
   languages: { pl: 'Polish', en: 'English' },
   admin: {
     mainLanguage: 'Main language',
+    mainIncompleteItems: 'This language cannot become the main language yet. First complete it for: {{items}}.', itemsAndMore: '{{items}} and {{count}} more',
     cards: 'Cards', spreads: 'Spreads', settings: 'Settings', stats: 'Stats',
     progress: 'Arcana: {{arcana}} / {{arcanaTarget}}, Axioms: {{axioms}} / {{axiomsTarget}}', newCard: 'New card', id: 'Id', group: 'Group',
     number: 'Number', status: 'Status', publish: 'Publish', unpublish: 'Unpublish', save: 'Save', name: 'Name', subtitle: 'Subtitle',

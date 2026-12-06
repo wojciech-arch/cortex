@@ -6,8 +6,9 @@ import { getMainLanguage } from './settings';
 
 export type TranslationState = 'complete' | 'partial' | 'missing';
 
+/** `ids` are the first incomplete items (card ids, spread slugs, rule ids); `total` counts all of them. */
 export class TranslationError extends Error {
-  constructor(readonly code: 'main-incomplete', message: string) {
+  constructor(readonly code: 'main-incomplete', message: string, readonly ids: readonly string[], readonly total: number) {
     super(message);
     this.name = 'TranslationError';
   }

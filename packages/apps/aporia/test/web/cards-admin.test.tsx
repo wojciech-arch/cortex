@@ -8,9 +8,10 @@ import { CardsAdmin } from '../../src/web/admin/CardsAdmin';
 import { SettingsAdmin } from '../../src/web/admin/SettingsAdmin';
 import appWeb from '../../src/web/index';
 
+let i18n: Awaited<ReturnType<typeof initI18n>>;
 beforeAll(async () => {
-  await initI18n('pl');
-  await addAppNamespace('aporia', { pl: async () => aporiaPl, en: async () => aporiaEn }, 'pl');
+  i18n = await initI18n('pl');
+  await addAppNamespace('aporia', { pl: async () => aporiaPl, en: async () => aporiaEn }, 'en');
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -134,7 +135,7 @@ describe('SettingsAdmin main language', () => {
   it('offers Język główny with polski and angielski, sends the choice and explains a 409 main-incomplete', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(json({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 3, mainLanguage: 'pl' }))
-      .mockResolvedValueOnce(json({ code: 'main-incomplete', message: 'raw' }, 409));
+      .mockResolvedValueOnce(json({ code: 'main-incomplete', message: 'raw', ids: ['arcana-07', 'pojedynczy-wglad', 'manifest-2'], total: 3 }, 409));
     vi.stubGlobal('fetch', fetchMock);
     wrap(<SettingsAdmin />);
     const select = await screen.findByLabelText('Język główny') as HTMLSelectElement;
@@ -143,9 +144,34 @@ describe('SettingsAdmin main language', () => {
     expect(select.className).toMatch(/(^|\s)min-h-11(\s|$)/);
     fireEvent.change(select, { target: { value: 'en' } });
     fireEvent.click(screen.getByText('Zapisz'));
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(aporiaPl.errors.mainIncomplete));
+    await waitFor(() => expect(screen.getByRole('alert').textContent)
+      .toBe('Tego języka nie można ustawić jako głównego. Najpierw uzupełnij w nim: arcana-07, pojedynczy-wglad, manifest-2.'));
     const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toEqual({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 3, mainLanguage: 'en' });
+  });
+});
+
+describe('SettingsAdmin main language in English', () => {
+  afterEach(async () => { await i18n.changeLanguage('pl'); });
+  it('names the first five incomplete items and how many more there are', async () => {
+    await i18n.changeLanguage('en');
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(json({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 3, mainLanguage: 'pl' }))
+      .mockResolvedValueOnce(json({ code: 'main-incomplete', message: 'raw', ids: ['arcana-01', 'arcana-02', 'arcana-03', 'arcana-04', 'arcana-05'], total: 25 }, 409)));
+    wrap(<SettingsAdmin />);
+    fireEvent.change(await screen.findByLabelText('Main language'), { target: { value: 'en' } });
+    fireEvent.click(screen.getByText('Save'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent)
+      .toBe('This language cannot become the main language yet. First complete it for: arcana-01, arcana-02, arcana-03, arcana-04, arcana-05 and 20 more.'));
+  });
+  it('falls back to the general message when the reply carries no ids', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(json({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 3, mainLanguage: 'pl' }))
+      .mockResolvedValueOnce(json({ code: 'main-incomplete', message: 'raw' }, 409)));
+    wrap(<SettingsAdmin />);
+    fireEvent.change(await screen.findByLabelText('Język główny'), { target: { value: 'en' } });
+    fireEvent.click(screen.getByText('Zapisz'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(aporiaPl.errors.mainIncomplete));
   });
 });
 

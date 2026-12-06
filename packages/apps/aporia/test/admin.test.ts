@@ -175,8 +175,19 @@ describe('admin routes', () => {
     const res = await request(app).put('/admin/settings').set(admin).send({ checkinDays: 9, mainLanguage: 'en' }).expect(409);
     expect(res.body.code).toBe('main-incomplete');
     expect(res.body.message).toContain('arcana-12');
+    expect(res.body).toMatchObject({ ids: ['arcana-12'], total: 1 });
     expect(getSettings(db).checkinDays).toBe(3);
     expect(getMainLanguage(db)).toBe('pl');
+  });
+  it('names at most five incomplete items in the 409, card ids, spread slugs and rule ids alike, with the total', async () => {
+    const { app, db } = adminApp();
+    translateAll(db, 'en');
+    db.prepare(`DELETE FROM card_text WHERE locale = 'en' AND card_id IN ('arcana-03', 'arcana-04', 'arcana-05', 'arcana-06')`).run();
+    db.prepare(`DELETE FROM spread_text WHERE locale = 'en'`).run();
+    db.prepare(`UPDATE rule_text SET body = '' WHERE locale = 'en' AND rule_id = 'manifest-1'`).run();
+    const res = await request(app).put('/admin/settings').set(admin).send({ mainLanguage: 'en' }).expect(409);
+    expect(res.body).toMatchObject({ code: 'main-incomplete', ids: ['arcana-03', 'arcana-04', 'arcana-05', 'arcana-06', 'pojedynczy-wglad'], total: 6 });
+    expect(res.body.message).toContain('arcana-03, arcana-04, arcana-05, arcana-06, pojedynczy-wglad and 1 more');
   });
   it('switches the main language once everything is complete in it', async () => {
     const { app, db } = adminApp();

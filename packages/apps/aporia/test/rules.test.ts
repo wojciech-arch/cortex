@@ -176,4 +176,11 @@ describe('rule texts in the main language', () => {
     expect(first).toEqual({ title: 'Inner contradiction', body: ATLAS_MANIFEST[0]!.body });
     expect(listManifest(db)[0]).toEqual({ title: ATLAS_MANIFEST[0]!.title, body: ATLAS_MANIFEST[0]!.body });
   });
+  it('never shows a pl reader another language for a field the main-language row leaves empty', () => {
+    const db = freshDb();
+    db.prepare(`UPDATE rule_text SET body = '' WHERE rule_id = 'manifest-1' AND locale = 'pl'`).run();
+    db.prepare(`INSERT INTO rule_text (rule_id, locale, title, body) VALUES ('manifest-1', 'en', 'EN title', 'EN body')`).run();
+    expect(listManifest(db, 'pl')[0]).toEqual({ title: ATLAS_MANIFEST[0]!.title, body: '' });
+    expect(listManifest(db, 'en')[0]).toEqual({ title: 'EN title', body: 'EN body' });
+  });
 });

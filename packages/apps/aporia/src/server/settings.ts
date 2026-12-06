@@ -50,9 +50,11 @@ export function setMainLanguage(db: Db, locale: Locale): void {
   if (locale === getMainLanguage(db)) return;
   const incomplete = incompleteInLanguage(db, locale);
   if (incomplete.length > 0) {
+    const ids = incomplete.slice(0, LISTED_IDS);
     const more = incomplete.length > LISTED_IDS ? ` and ${incomplete.length - LISTED_IDS} more` : '';
     throw new TranslationError('main-incomplete',
-      `Complete the "${locale}" text of ${incomplete.slice(0, LISTED_IDS).join(', ')}${more} before making it the main language: every published card and spread, and every rule, must be complete in it.`);
+      `Complete the "${locale}" text of ${ids.join(', ')}${more} before making it the main language: every published card and spread, and every rule, must be complete in it.`,
+      ids, incomplete.length);
   }
   db.prepare('INSERT INTO settings_text (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(MAIN_LANGUAGE_KEY, locale);
 }

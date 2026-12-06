@@ -1,9 +1,12 @@
 import { z } from 'zod';
 
+/** `body` is the parsed error reply, for callers that read structured details beyond `code` and `message`. */
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string, options?: { cause?: unknown }) {
-    super(message, options);
+  readonly body: unknown;
+  constructor(readonly status: number, readonly code: string, message: string, options?: { cause?: unknown; body?: unknown }) {
+    super(message, options?.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'ApiError';
+    this.body = options?.body;
   }
 }
 
@@ -40,7 +43,7 @@ export async function apiFetch<T>(path: string, init: RequestInit & { json?: unk
     const parsed = errorBody.safeParse(data);
     const code = parsed.success ? parsed.data.code : `http-${res.status}`;
     const message = parsed.success && typeof parsed.data.message === 'string' && parsed.data.message ? parsed.data.message : `Request failed (${res.status}).`;
-    throw new ApiError(res.status, code, message);
+    throw new ApiError(res.status, code, message, { body: data });
   }
   if (text && data === undefined) {
     throw new ApiError(res.status, 'invalid-response', 'The server returned a reply that is not JSON. Try again later.');

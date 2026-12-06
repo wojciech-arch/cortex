@@ -15,6 +15,10 @@ describe('apiFetch', () => {
     await expect(apiFetch('/api/x')).rejects.toMatchObject({ status: 403, code: 'forbidden', message: 'no' });
     await expect(apiFetch('/api/x')).rejects.toBeInstanceOf(ApiError);
   });
+  it('keeps the parsed error body on the ApiError, so a caller can read structured details', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify({ code: 'conflict', message: 'no', ids: ['a', 'b'] }), { status: 409 })));
+    await expect(apiFetch('/api/x')).rejects.toMatchObject({ status: 409, code: 'conflict', body: { code: 'conflict', message: 'no', ids: ['a', 'b'] } });
+  });
   it('returns undefined for 204', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
     expect(await apiFetch('/api/x')).toBeUndefined();

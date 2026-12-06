@@ -3,6 +3,7 @@ import * as deck from '../src/server/deck';
 import { DeckError, drawCards, drawableCardIds, getCardView, getSpreadBySlug, listPublishedSpreads } from '../src/server/deck';
 import { ATLAS_CARDS } from '../src/server/seed/atlas.pl';
 import { getMainLanguage } from '../src/server/settings';
+import { loadRulesBlock } from '../src/server/rules';
 import { freshDb } from './helpers';
 
 const ATLAS_IDS = ATLAS_CARDS.map((c) => c.id).sort();
@@ -94,5 +95,30 @@ describe('deck', () => {
       { idx: 1, label: 'What I miss', meaning: 'To, co moja obecna narracja pomija.' },
       { idx: 2, label: 'Co mogę sprawdzić', meaning: 'Obserwacja lub eksperyment, który przetestuje założenie.' },
     ]);
+  });
+  it('never borrows a field from a third language when the main-language row exists: an en potential on an axiom stays hidden from pl readers', () => {
+    const db = freshDb();
+    db.prepare(`INSERT INTO card_text (card_id, locale, name, subtitle, essence, potential, shadow, question, move)
+      VALUES ('axiom-czas', 'en', 'TIME', 'Questions permanence', 'E', 'EN potential', 'EN shadow', 'Q?', 'EN move')`).run();
+    expect(getCardView(db, 'axiom-czas', 'pl')).toMatchObject({ name: 'CZAS', potential: null, shadow: null, move: null });
+    expect(getCardView(db, 'axiom-czas', 'en')).toMatchObject({ name: 'TIME', potential: 'EN potential', move: 'EN move' });
+    expect(loadRulesBlock(db)).not.toContain('EN ');
+  });
+  it('never borrows a spread or position field from a third language when the main-language row exists', () => {
+    const db = freshDb();
+    const id = db.prepare(`SELECT id FROM spread WHERE slug = 'slepy-punkt'`).pluck().get() as number;
+    db.prepare(`UPDATE spread_text SET purpose = '' WHERE spread_id = ? AND locale = 'pl'`).run(id);
+    db.prepare(`UPDATE spread_position SET meaning = '' WHERE spread_id = ? AND locale = 'pl' AND idx = 0`).run(id);
+    db.prepare(`INSERT INTO spread_text (spread_id, locale, name, purpose) VALUES (?, 'en', 'Blind spot', 'EN purpose')`).run(id);
+    db.prepare(`INSERT INTO spread_position (spread_id, idx, locale, label, meaning) VALUES (?, 0, 'en', 'EN label', 'EN meaning')`).run(id);
+    const pl = getSpreadBySlug(db, 'slepy-punkt', 'pl')!;
+    expect(pl.purpose).toBe('');
+    expect(pl.positions[0]).toEqual({ idx: 0, label: 'Co zakładam', meaning: '' });
+  });
+  it('uses another language only for an item with no row in the requested or main language', () => {
+    const db = freshDb();
+    db.prepare(`INSERT INTO card (id, "group", number, status, created_at, updated_at) VALUES ('en-only', 'axiom', null, 'draft', 'now', 'now')`).run();
+    db.prepare(`INSERT INTO card_text (card_id, locale, name, subtitle, essence, question) VALUES ('en-only', 'en', 'ONLY', 'S', 'E', 'Q?')`).run();
+    expect(getCardView(db, 'en-only', 'pl')).toMatchObject({ name: 'ONLY', essence: 'E' });
   });
 });

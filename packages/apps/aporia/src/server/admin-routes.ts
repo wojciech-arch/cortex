@@ -96,7 +96,7 @@ export function adminRouter(ctx: AppServerContext, now: () => Date = () => new D
     if (err instanceof AdminError) { res.status(ADMIN_STATUS[err.code]).json({ code: err.code, message: err.message }); return; }
     if (err instanceof RuleNotFoundError) { res.status(404).json({ code: 'not-found', message: err.message }); return; }
     if (err instanceof SettingsError) { res.status(400).json({ code: 'invalid', message: err.message }); return; }
-    if (err instanceof TranslationError) { res.status(409).json({ code: err.code, message: err.message }); return; }
+    if (err instanceof TranslationError) { res.status(409).json({ code: err.code, message: err.message, ids: err.ids, total: err.total }); return; }
     if (err instanceof z.ZodError) {
       const issues = err.issues.map((i) => `${i.path.join('.') || 'value'}: ${i.message}`).join('; ');
       res.status(400).json({ code: 'bad-request', message: `The request is not valid (${issues}). Fix these fields and try again.` });

@@ -1,11 +1,14 @@
 import type { FormEvent } from 'react';
 import { LOCALES, isLocale } from '@cortex/platform-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button } from '@cortex/platform-ui';
+import { z } from 'zod';
+import { ApiError, Button } from '@cortex/platform-ui';
 import { api } from '../api';
 import { useAporiaT } from '../t';
 import { errorText } from '../useLocale';
 import { useFlash } from './useFlash';
+
+const IncompleteItems = z.object({ ids: z.array(z.string()).min(1).max(5), total: z.number().int().min(1) });
 
 export function SettingsAdmin() {
   const t = useAporiaT();
@@ -16,6 +19,13 @@ export function SettingsAdmin() {
     mutationFn: api.saveSettings,
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['aporia', 'admin', 'settings'] }); flash(); },
   });
+  function saveErrorText(err: unknown): string {
+    const details = err instanceof ApiError && err.code === 'main-incomplete' ? IncompleteItems.safeParse(err.body) : null;
+    if (!details?.success) return errorText(err, t);
+    const { ids, total } = details.data;
+    const listed = ids.join(', ');
+    return t('admin.mainIncompleteItems', { items: total > ids.length ? t('admin.itemsAndMore', { items: listed, count: total - ids.length }) : listed });
+  }
   if (q.isError) return <p role="alert" className="text-red-700">{errorText(q.error, t)}</p>;
   if (!q.data) return null;
   // Narrowing of q.data does not survive into the field closure below (TS18048), so bind it.
@@ -45,7 +55,7 @@ export function SettingsAdmin() {
           {LOCALES.map((l) => <option key={l} value={l}>{t(`languages.${l}`)}</option>)}
         </select>
       </label>
-      {save.isError ? <p role="alert" className="text-red-700">{errorText(save.error, t)}</p> : null}
+      {save.isError ? <p role="alert" className="text-red-700">{saveErrorText(save.error)}</p> : null}
       {saved ? <p role="status">{t('admin.saved')}</p> : null}
       <Button type="submit" disabled={save.isPending}>{save.isPending ? t('admin.saving') : t('admin.save')}</Button>
     </form>

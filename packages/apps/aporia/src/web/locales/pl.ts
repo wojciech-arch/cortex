@@ -53,6 +53,7 @@ export const aporiaPl = {
   languages: { pl: 'polski', en: 'angielski' },
   admin: {
     mainLanguage: 'Język główny',
+    mainIncompleteItems: 'Tego języka nie można ustawić jako głównego. Najpierw uzupełnij w nim: {{items}}.', itemsAndMore: '{{items}} i jeszcze {{count}}',
     cards: 'Karty', spreads: 'Rozkłady', settings: 'Ustawienia', stats: 'Statystyki',
     progress: 'Arcana: {{arcana}} / {{arcanaTarget}}, Aksjomaty: {{axioms}} / {{axiomsTarget}}', newCard: 'Nowa karta', id: 'Identyfikator', group: 'Grupa',
     number: 'Numer', status: 'Status', publish: 'Opublikuj', unpublish: 'Wycofaj', save: 'Zapisz', name: 'Nazwa', subtitle: 'Podtytuł',
