@@ -146,7 +146,8 @@ Rules:
 - Port centurion's `services/llm/provider.ts`: providers OpenAI, Anthropic, Bedrock, Gemini;
   tiers reasoning / regular / trivial / vision; precedence admin override > env > default.
   The default provider is OpenAI (`AI_PROVIDER` unset means `openai`; changed 2026-12-05, QA-13),
-  with `gpt-6.2-astra` / `gpt-6.2-sol` / `gpt-6-luna` / `gpt-6.2-sol` for the four tiers. The
+  with `gpt-6.2-astra` / `gpt-6.2-sol` / `gpt-6.2-sol` / `gpt-6.2-sol` for the four tiers
+  (trivial moved from `gpt-6-luna` on 2026-12-06: it runs the safety check, which needs the stronger model). The
   Anthropic defaults stay available with `AI_PROVIDER=anthropic` (Opus 5.5 / Sonnet 5.5 /
   Haiku 5.5). The ids live in `packages/platform/ai/src/provider.ts`.
 - Overrides are per app and task (`ai_model_override(app, task, provider, model)`), not global.

@@ -13,6 +13,9 @@ describe('resolveModel', () => {
     expect(resolveModel(fresh(), 'aporia', 'reading', 'reasoning', {})).toEqual({ provider: 'openai', modelId: 'gpt-6.2-astra', source: 'default' });
     expect(resolveModel(fresh(), 'aporia', 'reading', 'regular', { AI_PROVIDER: '' })).toMatchObject({ provider: 'openai', modelId: 'gpt-6.2-sol' });
   });
+  it('runs the openai safety check (trivial tier) on gpt-6.2-sol', () => {
+    expect(resolveModel(fresh(), 'aporia', '_safety', 'trivial', {})).toEqual({ provider: 'openai', modelId: 'gpt-6.2-sol', source: 'default' });
+  });
   it('prefers tier env over provider-wide env', () => {
     const env = { AI_PROVIDER: 'anthropic', ANTHROPIC_MODEL: 'x', ANTHROPIC_MODEL_TRIVIAL: 'y' };
     expect(resolveModel(fresh(), 'aporia', 't', 'trivial', env).modelId).toBe('y');

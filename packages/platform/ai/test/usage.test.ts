@@ -19,6 +19,12 @@ describe('estimateCostUsd', () => {
     expect(estimateCostUsd('claude-opus-5-5', 1_000_000, 1_000_000)).toBe(24);
     expect(estimateCostUsd('claude-haiku-5-5', 2_000_000, 2_000_000)).toBeCloseTo(1.2, 10);
   });
+  it('prices the openai default models at their standard list rates', () => {
+    expect(MODEL_PRICES['gpt-6.2-astra']).toEqual({ inputPerMTok: 8, outputPerMTok: 40 });
+    expect(MODEL_PRICES['gpt-6.2-sol']).toEqual({ inputPerMTok: 2, outputPerMTok: 10 });
+    expect(MODEL_PRICES['gpt-6-luna']).toEqual({ inputPerMTok: 0.1, outputPerMTok: 0.5 });
+    expect(estimateCostUsd('gpt-6.2-sol', 1_000_000, 1_000_000)).toBe(12);
+  });
   it('falls back to a conservative price for unknown models, including Bedrock ids', () => {
     expect(estimateCostUsd('eu.anthropic.claude-opus-4-8', 1_000_000, 0)).toBe(15);
     expect(estimateCostUsd('unknown', 1_000_000, 0, {})).toBe(15);
