@@ -488,39 +488,72 @@
 - [ ] **Step 4:** Run `pnpm -r test && pnpm -r typecheck && pnpm build`. Expected: PASS.
 - [ ] **Step 5:** `git commit -m "feat(aporia): spread board with a horizontal deck on desktop and a stacked list on phones"`
 
-### Task 12: Header menu (spec §1, user ruling 2026-12-06)
+### Task 12: Header with the app nav and an account menu (spec §1 Header, §2 App nav, user rulings 2026-12-06)
+
+**Interfaces:**
+- **`packages/platform/ui/src/types.ts`:** `AppWeb` gains `brand?: string` (the app name shown in the header) and `HeaderActions?: ComponentType`. `HeaderActions` holds the app's own header links and is rendered by the header only on that app's routes when signed in.
+- **`packages/platform/ui/src/theme.ts`:** the chrome context (`ChromeThemeContext`, `useChromeTheme`) gains `headerApp: HeaderApp | null` and `setHeaderApp`, where `interface HeaderApp { slug: string; isAdmin: boolean; brand?: string; Actions?: ComponentType }`.
+  - `AppRoutes` in `apps/web/src/pages/AppHost.tsx` sets it in the same effect that sets `themeClass` and clears it on unmount, so neutral pages get no app header.
+  - `App.tsx` keeps the state next to `themeClass`.
 
 **Files:**
 - Create: `apps/web/src/HeaderMenu.tsx`.
-  - **Trigger:** a disclosure button, not an ARIA `menu`, because the panel holds groups of toggle buttons. It carries `aria-expanded` and `aria-controls`, at ≥44 px. Its label:
-    - `me.name` for an account, truncated with an ellipsis and `max-w-[12rem]`
+  - **Trigger:** a disclosure button, not an ARIA `menu`, because the panel holds groups of toggle buttons. It carries `aria-expanded` and `aria-controls`, at ≥44 px. Its text:
+    - `me.name` for an account, truncated with an ellipsis and `max-w-[10rem]`
     - `t('nav.guest')` for a guest (`me.isAnonymous`)
     - `t('nav.menu')` when signed out
-  - **Panel:** right-aligned (`absolute right-0`) and `w-72 max-w-[calc(100vw-2rem)]`, so there is no horizontal scroll at 375 px. It contains:
-    1. the language group (the existing PL/EN `aria-pressed` buttons, labelled `nav.language`)
-    2. `ThemeSwitch`, only when `useChromeTheme().themeClass` is set
-    3. sign-out, only when signed in, with the existing guest confirmation (`nav.signOutConfirm` / `nav.signOutAnyway` / `nav.stay`)
+  - **Trigger below `sm`:** an inline person-icon SVG (`aria-hidden`), with that text as `aria-label`. The visible text appears from `sm` (`hidden sm:inline`).
+  - **Panel:** right-aligned (`absolute right-0`) and `w-72 max-w-[calc(100vw-2rem)]`. It contains, in order:
+    1. an **Administracja** link (common `nav.admin`) to `/${headerApp.slug}/admin`, only when `headerApp?.isAdmin`
+    2. the language group (the existing PL/EN `aria-pressed` buttons, labelled `nav.language`)
+    3. `ThemeSwitch`, only when `themeClass` is set
+    4. sign-out, only when signed in, with the existing guest confirmation (`nav.signOutConfirm` / `nav.signOutAnyway` / `nav.stay`)
   - **Behaviour:**
     - Picking a language or theme keeps the panel open.
-    - Escape closes the panel and returns focus to the trigger.
-    - A pointer-down outside the panel closes it.
-    - After sign-out the panel closes.
-  - **Colours:** `--chrome-*` variables with the current neutral fallbacks (R-P1). The panel background is `var(--chrome-bg,#fafaf9)` with a `--chrome-line` border.
-- Modify:
-  - `apps/web/src/Header.tsx`: a single row, `justify-end`, rendering only `HeaderMenu` plus the sign-out error alert.
-  - `packages/platform/i18n/src/resources/pl.ts`: add `nav.menu` "Menu" and `nav.guest` "Gość".
-  - `packages/platform/i18n/src/resources/en.ts`: add `nav.menu` "Menu" and `nav.guest` "Guest".
-- Test: `apps/web/test/header.test.tsx` (update; it moves the existing header tests behind opening the menu).
+    - Following Administracja closes it.
+    - Escape closes it and focuses the trigger.
+    - A pointer-down outside closes it.
+    - After sign-out it closes.
+  - **Colours:** `--chrome-*` variables with the current neutral fallbacks (R-P1). The panel uses `var(--chrome-bg,#fafaf9)` with a `--chrome-line` border.
+- Modify `apps/web/src/Header.tsx`: one row, `flex items-center gap-2`.
+  - **Left:** when `headerApp?.brand`, a link to `/${slug}` showing the brand (`font-medium tracking-wide`, ≥44 px).
+  - **Then:** `ml-auto`, `<headerApp.Actions />` (when signed in), then `HeaderMenu`.
+  - **Below:** the sign-out error alert.
+- Modify `apps/web/src/pages/AppHost.tsx`: delete `AdminBar` (the menu replaces it for every app) and its `ownNav` check, and remove `ownNav` from `AppWeb` if nothing else reads it.
+- Create `packages/apps/aporia/src/web/components/HeaderActions.tsx`. It renders, in order:
+  1. a **Nowa sesja** `Link` to `/aporia/start` (`primaryLinkClass`)
+  2. a **Dziennik** `Link` to `/aporia/journal`: an inline history-icon SVG (a clock with a counter-clockwise arrow, `aria-hidden`, 24 px), with `aria-label` and `title` set to `t('nav.journal')`, at `min-h-11 min-w-11`
+  - Both set `aria-current="page"` on their own route.
+- Modify `packages/apps/aporia/src/web/index.tsx` (the `AppWeb` export): add `brand: 'APORIA'` and `HeaderActions`.
+- Delete `packages/apps/aporia/src/web/components/AppNav.tsx`, and remove `<AppNav />` from `Home.tsx`, `SessionPage.tsx`, `Start.tsx`, `Journal.tsx`, `JournalEntry.tsx` and `SignedOut.tsx`.
+  - Keep `linkClass` and `primaryLinkClass`: move them to `components/linkClasses.ts`.
+- Modify `packages/platform/i18n/src/resources/pl.ts` and `packages/platform/i18n/src/resources/en.ts`: add `nav.menu` ("Menu"/"Menu") and `nav.guest` ("Gość"/"Guest").
+- Test:
+  - `apps/web/test/header.test.tsx` (update)
+  - `apps/web/test/app-host.test.tsx` (update: no AdminBar)
+  - `packages/apps/aporia/test/web/app-nav.test.tsx`: rename it to `header-actions.test.tsx` and update it
+  - the aporia page tests that asserted the nav row
 
 **Steps:**
 - [ ] **Step 1: Write failing tests.**
-  - **Collapsed:** the header shows no PL/EN or theme buttons until the trigger is clicked, and the trigger has `aria-expanded="false"`.
-  - **Labels:** an account shows its name; a guest shows "Gość"; signed out shows "Menu".
-  - **Open:** after a click, `aria-expanded="true"`, and the panel has the language group with `aria-pressed`, plus the theme group on an app route (absent on `/` and `/admin`).
-  - **Language:** picking EN switches the language and the panel stays open.
-  - **Escape:** it closes the panel and focuses the trigger.
-  - **Sign-out:** an account signs out straight from the panel. A guest gets the confirmation, and "Zostań" keeps them signed in.
-- [ ] **Step 2:** Run `pnpm -F @cortex/web test`. Expected: FAIL.
+  - **Header, collapsed:** no PL/EN or theme buttons until the trigger is clicked, and the trigger has `aria-expanded="false"`.
+  - **Header, labels:** an account shows its name, a guest shows "Gość", signed out shows "Menu". Below `sm` the accessible name is the same.
+  - **Header, open:**
+    - `aria-expanded="true"`
+    - the language group has `aria-pressed`
+    - the theme group shows on an app route and is absent on `/`
+    - Administracja shows on an app route for an admin, and is absent for a member and on `/`
+  - **Header, language:** picking EN switches the language and the panel stays open.
+  - **Header, Escape:** it closes the panel and focuses the trigger.
+  - **Header, sign-out:** an account signs out straight from the panel. A guest gets the confirmation, and "Zostań" keeps them signed in.
+  - **Header, app:** on an app route when signed in, the brand links home and `HeaderActions` renders. Signed out, there are no actions.
+  - **AppHost:** no separate admin bar is rendered for an admin.
+  - **HeaderActions:**
+    - Nowa sesja links to `/aporia/start`.
+    - The Dziennik link's accessible name is "Dziennik", it has no visible text, and it links to `/aporia/journal`.
+    - `aria-current="page"` is set on the current route.
+  - **Aporia pages:** they no longer render a `nav` landmark of their own.
+- [ ] **Step 2:** Run `pnpm -F @cortex/web test && pnpm -F @cortex/app-aporia test`. Expected: FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Run `pnpm -r test && pnpm -r typecheck && pnpm build`. Expected: PASS.
-- [ ] **Step 5:** `git commit -m "feat(web): collapse language, theme and sign-out into a header menu"`
+- [ ] **Step 5:** `git commit -m "feat(web): header with the app nav and an account menu"`

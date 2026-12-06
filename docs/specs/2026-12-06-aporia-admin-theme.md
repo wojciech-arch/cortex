@@ -35,13 +35,18 @@ Date: 2026-12-06. This spec builds on `2026-12-05-aporia-alpha.md`, which is liv
   - A pure `resolveTheme(stored, systemPrefersDark)` returns `'light'` or `'dark'`.
   - The stored choice (`auto` | `light` | `dark`) lives in `localStorage` under `cortex.theme`. The default is `auto`, which follows `prefers-color-scheme` and reacts when the system setting changes.
   - A segmented switch **Auto · Jasny · Ciemny** sits next to PL/EN. Each part is ≥44 px, with `aria-pressed`. It shows only on app pages.
-  - **Header menu** (user ruling 2026-12-06). The language, theme and sign-out controls move out of the header row into one menu button on the right of the header.
-    - **Button label:**
-      - the user's name for an account
-      - **Gość** for a guest (an anonymous phrase holder)
-      - **Menu** when signed out
-    - **Panel:** **Język** (PL/EN), then **Motyw** (Auto · Jasny · Ciemny, on app pages only), then **Wyloguj**, only when signed in. A guest still gets the keep-your-phrase confirmation.
-    - The header row is then one ≥44 px button high.
+  - **Header** (user rulings 2026-12-06). It is one row, one ≥44 px button high.
+    - **Left:** on app routes, the app name, linking to the app home.
+    - **Right**, on app routes when signed in:
+      1. **Nowa sesja**, the primary button
+      2. **Dziennik** as a history icon only. It has `aria-label` and `title` set to "Dziennik" and is ≥44 px.
+    - **Menu button**, rightmost:
+      - **Label:** the user's name for an account, **Gość** for a guest (an anonymous phrase holder), **Menu** when signed out. Below `sm` it is a person icon with that text as its accessible name.
+      - **Panel:**
+        1. **Administracja**, only for the app admin or superadmin on an app route
+        2. **Język** (PL/EN)
+        3. **Motyw** (Auto · Jasny · Ciemny, app pages only)
+        4. **Wyloguj** (signed in only; a guest still gets the keep-your-phrase confirmation)
 - **Chrome.** On app routes, the platform wraps the header and the app in the app's theme class, taken from the web app manifest (`themeClass`). The header uses the tokens there. The catalogue, login and admin pages keep the neutral platform look (alpha spec §2).
 - **Cards.**
   - Arcana: `--aporia-card` with ink text and accent labels.
@@ -50,12 +55,7 @@ Date: 2026-12-06. This spec builds on `2026-12-05-aporia-alpha.md`, which is liv
 
 ## 2. Navigation
 
-- **App nav.** One row under the header on every app page:
-  1. **Nowa sesja**: a primary button to `/:slug/start`
-  2. **Dziennik**
-  3. **Administracja**: only for users with the admin role in the app, or the superadmin
-
-  It replaces the separate admin-link bar and the per-page "Strona główna / Dziennik" links. The app name links home. At 375 px all three items fit on one line at ≥44 px.
+- **App nav.** It lives in the header (§1 Header): the app name, **Nowa sesja**, the **Dziennik** icon, and **Administracja** in the menu. It replaces the separate admin-link bar, the per-page "Strona główna / Dziennik" links and the in-page nav row. At 375 px the whole header fits on one line at ≥44 px.
 - **Home.** "Z czym dzisiaj przychodzisz?" becomes the heading above a **Nowa sesja** button. Admins and the superadmin start sessions like any member; no invite link is needed. That already works on the server; only the entry point was unclear.
 - **Admin nav.**
   - A **← Wróć do aplikacji** link.
