@@ -28,15 +28,17 @@ const detail = (n: number, revealed: number[] = []) => ({
 type Detail = ReturnType<typeof detail>;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-function fakeServer(initial: Detail) {
+function fakeServer(initial: Detail, opts: { patchStatus?: number; revealStatus?: number } = {}) {
   const state: Detail = structuredClone(initial);
   const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
     const path = String(url).replace('/api/a/aporia', '');
     const method = init?.method ?? 'GET';
     if (method === 'GET') return json(state);
     const reveal = /\/cards\/(\d+)\/reveal$/.exec(path);
+    if (reveal && opts.revealStatus) return json({ code: 'internal', message: 'RAW' }, opts.revealStatus);
     if (reveal) { const c = state.cards[Number(reveal[1])]; if (c) c.revealedAt = REVEALED; return new Response(null, { status: 204 }); }
     const patch = /\/cards\/(\d+)$/.exec(path);
+    if (method === 'PATCH' && patch && opts.patchStatus) return json({ code: 'internal', message: 'RAW' }, opts.patchStatus);
     if (method === 'PATCH' && patch) { Object.assign(state.cards[Number(patch[1])] ?? {}, JSON.parse(String(init?.body))); return new Response(null, { status: 204 }); }
     return json({ code: 'not-found', message: 'RAW' }, 404);
   });
@@ -136,5 +138,26 @@ describe('SpreadBoard', () => {
     fireEvent.click(screen.getByRole('button', { name: aporiaPl.dialog.finish }));
     await waitFor(() => expect(calls(fetchMock)).toContain('POST /sessions/s1/close'));
     expect(calls(fetchMock).filter((c) => c.startsWith('PATCH'))).toEqual(['PATCH /sessions/s1/cards/0']);
+  });
+
+  it('does not carry a failed "Nie pasuje" from one card to the next selected card', async () => {
+    fakeServer(detail(2, [0, 1]), { patchStatus: 500 });
+    mount();
+    const g = await grid();
+    fireEvent.click(within(panel()).getByRole('button', { name: aporiaPl.card.rejected }));
+    expect(await within(panel()).findByText(aporiaPl.errors.internal)).toBeTruthy();
+    fireEvent.click(g.getByRole('button', { name: 'Karta 2' }));
+    expect(within(panel()).getByText('Karta 2')).toBeTruthy();
+    expect(within(panel()).queryByText(aporiaPl.errors.internal)).toBeNull();
+    expect(within(panel()).getByRole('button', { name: aporiaPl.card.rejected }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('names the card whose reveal failed in the desktop alert', async () => {
+    fakeServer(detail(3), { revealStatus: 500 });
+    mount();
+    const g = await grid();
+    fireEvent.click(g.getAllByRole('button', { name: aporiaPl.card.reveal })[1] as HTMLElement);
+    const alerts = await screen.findAllByText(new RegExp(`Pozycja 2 · Pozycja-2: ${aporiaPl.errors.internal}`));
+    expect(alerts.length).toBeGreaterThan(0);
   });
 });

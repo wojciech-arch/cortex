@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { Fragment, useId, useState, type ReactNode } from 'react';
 import type { SessionCard, SpreadView } from '../api';
 import { useAporiaT } from '../t';
 import { errorText } from '../useLocale';
@@ -62,9 +62,13 @@ export function SpreadBoard({ sessionId, cards, positions, open, renderDetail }:
             selected={selected === c} onSelect={() => onCell(c)} />
         ))}
       </div>
-      {cards.map((c) => {
+      {cards.map((c, i) => {
         const error = reveals.errorFor(c);
-        return error ? <p key={c.positionIdx} role="alert" className="mt-3 hidden text-base text-ap-alert md:block">{errorText(error, t)}</p> : null;
+        return error ? (
+          <p key={c.positionIdx} role="alert" className="mt-3 hidden text-base text-ap-alert md:block">
+            {t('card.position', { n: i + 1 })} · {info(c)?.label ?? ''}: {errorText(error, t)}
+          </p>
+        ) : null;
       })}
       <section aria-live="polite" className="mt-8 hidden max-w-2xl md:block">
         {selected && reveals.isShown(selected) ? (
@@ -74,7 +78,7 @@ export function SpreadBoard({ sessionId, cards, positions, open, renderDetail }:
             </p>
             <p className="text-base">{selectedInfo?.meaning ?? ''}</p>
             <CardView card={selected.card} />
-            {renderDetail(selected)}
+            <Fragment key={selected.positionIdx}>{renderDetail(selected)}</Fragment>
           </div>
         ) : null}
       </section>
@@ -117,7 +121,7 @@ function GridCell({ card, number, position, shown, selected, onSelect }: CellPro
           <>
             <span aria-hidden="true" className="text-xs font-medium tracking-[0.3em]">{t('card.signature')}</span>
             {card.card.imagePath ? <img src={card.card.imagePath} alt="" className="aspect-square w-16 max-w-full" /> : null}
-            <span className="text-base font-medium uppercase tracking-wide">{card.card.name}</span>
+            <span className="max-w-full break-words text-base font-medium uppercase tracking-wide">{card.card.name}</span>
           </>
         ) : <span className="tracking-widest">{t('card.reveal')}</span>}
       </button>
