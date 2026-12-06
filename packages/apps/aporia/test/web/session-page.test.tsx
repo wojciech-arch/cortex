@@ -126,12 +126,22 @@ describe('SessionPage — page and cards', () => {
     fakeServer(detail(3, {}, { revealedAt: null }));
     mount();
     await screen.findByRole('heading', { level: 1 });
-    expect(phoneList().getAllByRole('button', { name: aporiaPl.card.reveal })).toHaveLength(3);
+    const backs = phoneList().getAllByRole('button', { name: aporiaPl.card.reveal });
+    expect(backs).toHaveLength(3);
+    expect(backs.every((back) => back.classList.contains('max-w-36'))).toBe(true);
     for (const n of [1, 2, 3]) {
       expect(phoneList().getByText(new RegExp(`Pozycja-${n}`))).toBeTruthy();
       expect(phoneList().getByText(`Znaczenie ${n}`)).toBeTruthy();
     }
     expect(screen.queryByRole('button', { name: /Następna karta/ })).toBeNull();
+  });
+
+  it('keeps the original card back for a one-card spread', async () => {
+    fakeServer(detail(1, {}, { revealedAt: null }));
+    mount();
+    const back = await screen.findByRole('button', { name: aporiaPl.card.reveal });
+    expect(back.classList.contains('max-w-xs')).toBe(true);
+    expect(back.classList.contains('max-w-36')).toBe(false);
   });
 
   it('numbers the cards in order when an archived position leaves a gap in idx, and reveals by idx', async () => {
@@ -247,6 +257,35 @@ describe('SessionPage — page and cards', () => {
     expect(screen.getByText('Tak')).toBeTruthy();
     expect(screen.queryByText('DIALOG')).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Twoja odpowiedź…' })).toBeNull();
+  });
+
+  it('shows saved details in a closed legacy session and leaves undrawn content face down', async () => {
+    const { fetchMock } = fakeServer(detail(2, {
+      status: 'closed',
+      cards: [
+        sessionCard(0, {
+          revealedAt: null,
+          messages: [{ role: 'ai', body: 'Zapisane pytanie', createdAt: REVEALED }],
+          insight: 'Zapisany wgląd',
+          rejected: true,
+          moveAccepted: true,
+          checkinNote: 'Zapisana notatka',
+        }),
+        sessionCard(1, { revealedAt: null }),
+      ],
+    }));
+    mount();
+    expect(await screen.findByText('Sesja zakończona')).toBeTruthy();
+    expect(phoneList().getByText('Zapisane pytanie')).toBeTruthy();
+    expect(phoneList().getByText('Zapisany wgląd')).toBeTruthy();
+    expect(phoneList().getByText('Nie pasuje')).toBeTruthy();
+    expect(phoneList().getByText(/Zapisana notatka/)).toBeTruthy();
+    expect(phoneList().getByText('Karta nieodkryta')).toBeTruthy();
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: aporiaPl.card.reveal })).toBeNull();
+    expect(screen.queryByRole('button', { name: aporiaPl.dialog.finish })).toBeNull();
+    expect(calls(fetchMock)).toEqual(['GET /sessions/s1']);
   });
 });
 
@@ -390,7 +429,10 @@ describe('SessionPage — DIALOG panel', () => {
     fakeServer(detail(1, { status: 'closed', dialog: [{ mode: 'self', role: 'ai', body: 'Zamknięte pytanie?', createdAt: REVEALED }], dialogTurnsUsed: 1 }));
     mount();
     expect(await screen.findByText('Zamknięte pytanie?')).toBeTruthy();
-    expect(textbox().disabled).toBe(true);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('group', { name: aporiaPl.dialog.switchMode })).toBeNull();
+    expect(screen.queryByRole('button', { name: aporiaPl.dialog.collapse })).toBeNull();
+    expect(screen.queryByText(INTRO)).toBeNull();
   });
 
   it('fits a 375 px phone: full-width rows, 44 px targets, 16 px text', async () => {

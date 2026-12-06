@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiFetch, Button, Page, type AppWeb } from '@cortex/platform-ui';
 import { useCommonT } from '@cortex/platform-i18n';
 import { errorText, isAbort } from '../errorText';
+import { authReturn } from '../authReturn';
 import { useAppTheme } from '../useAppTheme';
 
 export function Restore({ apps }: { apps: Readonly<Record<string, () => Promise<{ default: AppWeb }>>> }) {
@@ -11,6 +12,7 @@ export function Restore({ apps }: { apps: Readonly<Record<string, () => Promise<
   useAppTheme(apps, slug);
   const t = useCommonT();
   const nav = useNavigate();
+  const { search } = useLocation();
   const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -20,8 +22,10 @@ export function Restore({ apps }: { apps: Readonly<Record<string, () => Promise<
     setError(null);
     try {
       await apiFetch('/api/auth/phrase/restore', { method: 'POST', json: { phrase: String(new FormData(e.currentTarget).get('phrase') ?? '') } });
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
       await qc.invalidateQueries({ queryKey: ['me'] });
-      nav(`/${slug}`);
+      const destination = authReturn(search, slug);
+      nav(destination ?? `/${encodeURIComponent(slug)}`, { replace: destination !== null });
     } catch (err) {
       if (!isAbort(err)) setError(errorText(t, err));
     } finally {

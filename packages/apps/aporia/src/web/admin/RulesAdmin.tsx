@@ -5,6 +5,7 @@ import { Button } from '@cortex/platform-ui';
 import { api, type Rule, type RuleKind, type RuleText } from '../api';
 import { useAporiaT } from '../t';
 import { errorText, useLocale } from '../useLocale';
+import { AdminDisclosure } from './AdminDisclosure';
 import { FIELD_CLASS, FieldWithSource } from './FieldWithSource';
 import { TranslationPicker } from './TranslationPicker';
 import { useFlash } from './useFlash';
@@ -37,7 +38,7 @@ function RuleForm({ rule, number, isFirst, isLast, main }: { rule: Rule; number:
   const t = useAporiaT();
   const uiLocale = useLocale();
   const qc = useQueryClient();
-  const headingId = useId();
+  const titleId = useId();
   const [locale, setLocale] = useState<Locale>(main);
   const [saved, flash] = useFlash();
   const save = useMutation({
@@ -55,45 +56,47 @@ function RuleForm({ rule, number, isFirst, isLast, main }: { rule: Rule; number:
     save.mutate({ locale, text: { title: String(f.get('title') ?? ''), body: String(f.get('body') ?? '') } });
   }
   return (
-    <form onSubmit={submit} aria-labelledby={headingId} className="space-y-3 rounded-lg border bg-white p-4">
-      <div className="flex items-center gap-2">
-        <h3 id={headingId} className="flex-1 text-sm font-medium uppercase tracking-wide text-stone-600">{t(RULE_LABEL[rule.kind], { n: number })}</h3>
-        <button type="button" aria-label={t('admin.rules.moveUp')} disabled={isFirst || change.isPending} onClick={() => { change.mutate({ move: 'up' }); }} className={ICON_BUTTON}>
-          <span aria-hidden="true">↑</span>
-        </button>
-        <button type="button" aria-label={t('admin.rules.moveDown')} disabled={isLast || change.isPending} onClick={() => { change.mutate({ move: 'down' }); }} className={ICON_BUTTON}>
-          <span aria-hidden="true">↓</span>
-        </button>
-      </div>
-      <TranslationPicker value={locale} locales={LOCALES} main={main} states={rule.translations} onChange={(l) => { save.reset(); setLocale(l); }} />
-      <RuleFields key={`${locale}:${rule.updatedAt ?? 'seed'}`} rule={rule} locale={locale} main={main} />
-      {rule.updatedAt ? (
-        <p className="text-sm text-stone-600">
-          {t('admin.rules.lastChange', {
-            date: new Intl.DateTimeFormat(uiLocale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(rule.updatedAt)),
-            who: rule.updatedByName ?? t('admin.rules.deletedUser'),
-          })}
-        </p>
-      ) : null}
-      {save.isError ? <p role="alert" className="text-base text-red-700">{errorText(save.error, t)}</p> : null}
-      {change.isError ? <p role="alert" className="text-base text-red-700">{errorText(change.error, t)}</p> : null}
-      {saved ? <p role="status" className="text-base">{t('admin.saved')}</p> : null}
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Button type="submit" disabled={save.isPending} className="w-full sm:w-auto">
-          {save.isPending ? t('admin.saving') : t('admin.save')}
-        </Button>
-        <Button type="button" variant="secondary" disabled={change.isPending} onClick={() => { change.mutate({ status: 'archived' }); }} className="w-full sm:w-auto">
-          {t('admin.rules.archive')}
-        </Button>
-      </div>
-    </form>
+    <AdminDisclosure title={rule.title} titleId={titleId} description={t(RULE_LABEL[rule.kind], { n: number })}>
+      <form onSubmit={submit} aria-labelledby={titleId} className="space-y-3">
+        <div className="flex items-center gap-2">
+          <button type="button" aria-label={t('admin.rules.moveUp')} disabled={isFirst || change.isPending} onClick={() => { change.mutate({ move: 'up' }); }} className={ICON_BUTTON}>
+            <span aria-hidden="true">↑</span>
+          </button>
+          <button type="button" aria-label={t('admin.rules.moveDown')} disabled={isLast || change.isPending} onClick={() => { change.mutate({ move: 'down' }); }} className={ICON_BUTTON}>
+            <span aria-hidden="true">↓</span>
+          </button>
+        </div>
+        <TranslationPicker value={locale} locales={LOCALES} main={main} states={rule.translations} onChange={(l) => { save.reset(); setLocale(l); }} />
+        <RuleFields key={`${locale}:${rule.updatedAt ?? 'seed'}`} rule={rule} locale={locale} main={main} />
+        {rule.updatedAt ? (
+          <p className="text-sm text-stone-600">
+            {t('admin.rules.lastChange', {
+              date: new Intl.DateTimeFormat(uiLocale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(rule.updatedAt)),
+              who: rule.updatedByName ?? t('admin.rules.deletedUser'),
+            })}
+          </p>
+        ) : null}
+        {save.isError ? <p role="alert" className="text-base text-red-700">{errorText(save.error, t)}</p> : null}
+        {change.isError ? <p role="alert" className="text-base text-red-700">{errorText(change.error, t)}</p> : null}
+        {saved ? <p role="status" className="text-base">{t('admin.saved')}</p> : null}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button type="submit" disabled={save.isPending} className="w-full sm:w-auto">
+            {save.isPending ? t('admin.saving') : t('admin.save')}
+          </Button>
+          <Button type="button" variant="secondary" disabled={change.isPending} onClick={() => { change.mutate({ status: 'archived' }); }} className="w-full sm:w-auto">
+            {t('admin.rules.archive')}
+          </Button>
+        </div>
+      </form>
+    </AdminDisclosure>
   );
 }
 
 function AddRuleForm({ kind }: { kind: RuleKind }) {
   const t = useAporiaT();
   const qc = useQueryClient();
-  const headingId = useId();
+  const titleId = useId();
+  const title = t(kind === 'principle' ? 'admin.rules.addPrinciple' : 'admin.rules.addManifest');
   const [fresh, setFresh] = useState(0);
   const [added, flash] = useFlash();
   const create = useMutation({
@@ -106,18 +109,19 @@ function AddRuleForm({ kind }: { kind: RuleKind }) {
     create.mutate({ title: String(f.get('title') ?? ''), body: String(f.get('body') ?? '') });
   }
   return (
-    <form key={fresh} onSubmit={submit} aria-labelledby={headingId} className="space-y-3 rounded-lg border border-dashed bg-white p-4">
-      <h3 id={headingId} className="text-base font-medium">{t(kind === 'principle' ? 'admin.rules.addPrinciple' : 'admin.rules.addManifest')}</h3>
-      <FieldWithSource label={t('admin.rules.title')}>
-        <input name="title" required maxLength={80} className={FIELD_CLASS} />
-      </FieldWithSource>
-      <FieldWithSource label={t('admin.rules.body')}>
-        <textarea name="body" required maxLength={1500} rows={4} className={FIELD_CLASS} />
-      </FieldWithSource>
-      {create.isError ? <p role="alert" className="text-base text-red-700">{errorText(create.error, t)}</p> : null}
-      {added ? <p role="status" className="text-base">{t('admin.rules.added')}</p> : null}
-      <Button type="submit" disabled={create.isPending} className="w-full sm:w-auto">{t('admin.rules.add')}</Button>
-    </form>
+    <AdminDisclosure title={title} titleId={titleId}>
+      <form key={fresh} onSubmit={submit} aria-labelledby={titleId} className="space-y-3">
+        <FieldWithSource label={t('admin.rules.title')}>
+          <input name="title" required maxLength={80} className={FIELD_CLASS} />
+        </FieldWithSource>
+        <FieldWithSource label={t('admin.rules.body')}>
+          <textarea name="body" required maxLength={1500} rows={4} className={FIELD_CLASS} />
+        </FieldWithSource>
+        {create.isError ? <p role="alert" className="text-base text-red-700">{errorText(create.error, t)}</p> : null}
+        {added ? <p role="status" className="text-base">{t('admin.rules.added')}</p> : null}
+        <Button type="submit" disabled={create.isPending} className="w-full sm:w-auto">{t('admin.rules.add')}</Button>
+      </form>
+    </AdminDisclosure>
   );
 }
 
@@ -129,9 +133,8 @@ function ArchivedRules({ rules }: { rules: Rule[] }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: QUERY_KEY }),
   });
   return (
-    <details className="rounded-lg border bg-white">
-      <summary className="flex min-h-11 cursor-pointer items-center px-4 text-base">{t('admin.rules.archived', { n: rules.length })}</summary>
-      <ul className="space-y-2 px-4 pb-4">
+    <AdminDisclosure title={t('admin.rules.archived', { n: rules.length })}>
+      <ul className="space-y-2">
         {rules.map((r) => (
           <li key={r.id} className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <span className="flex-1 text-base">{r.title}</span>
@@ -141,8 +144,8 @@ function ArchivedRules({ rules }: { rules: Rule[] }) {
           </li>
         ))}
       </ul>
-      {restore.isError ? <p role="alert" className="px-4 pb-4 text-base text-red-700">{errorText(restore.error, t)}</p> : null}
-    </details>
+      {restore.isError ? <p role="alert" className="text-base text-red-700">{errorText(restore.error, t)}</p> : null}
+    </AdminDisclosure>
   );
 }
 
@@ -154,7 +157,15 @@ function RuleGroup({ kind, rules, main }: { kind: RuleKind; rules: Rule[]; main:
   return (
     <section aria-labelledby={headingId} className="space-y-4">
       <h2 id={headingId} className="text-lg font-medium">{t(GROUP_TITLE[kind], { n: active.length })}</h2>
-      {active.map((r, i) => <RuleForm key={r.id} rule={r} number={i + 1} isFirst={i === 0} isLast={i === active.length - 1} main={main} />)}
+      {active.length > 0 ? (
+        <ul className="space-y-2">
+          {active.map((r, i) => (
+            <li key={r.id}>
+              <RuleForm rule={r} number={i + 1} isFirst={i === 0} isLast={i === active.length - 1} main={main} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <AddRuleForm kind={kind} />
       {archived.length > 0 ? <ArchivedRules rules={archived} /> : null}
     </section>
@@ -170,12 +181,13 @@ export function RulesAdmin() {
   const { safeguards, rules, mainLanguage } = q.data;
   return (
     <div className="max-w-2xl space-y-8">
-      <section aria-labelledby={lockedId} className="space-y-3 rounded-lg border border-stone-300 bg-stone-100 p-4">
-        <h2 id={lockedId} className="text-lg font-medium">{t('admin.rules.safeguardsTitle')}</h2>
-        <ol className="list-decimal space-y-2 pl-5 text-base">
-          {safeguards.map((s) => <li key={s}>{s}</li>)}
-        </ol>
-        <p className="text-sm text-stone-600">{t('admin.rules.safeguardsNote')}</p>
+      <section aria-labelledby={lockedId}>
+        <AdminDisclosure title={t('admin.rules.safeguardsTitle')} titleId={lockedId}>
+          <ol className="list-decimal space-y-2 pl-5 text-base">
+            {safeguards.map((s) => <li key={s}>{s}</li>)}
+          </ol>
+          <p className="text-sm text-stone-600">{t('admin.rules.safeguardsNote')}</p>
+        </AdminDisclosure>
       </section>
       <RuleGroup kind="principle" rules={rules.filter((r) => r.kind === 'principle')} main={mainLanguage} />
       <RuleGroup kind="manifest" rules={rules.filter((r) => r.kind === 'manifest')} main={mainLanguage} />

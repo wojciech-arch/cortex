@@ -170,6 +170,7 @@ describe('JournalEntry — the full record', () => {
   it('has no navigation row of its own, and focuses the h1 once loaded', async () => {
     mountEntry(full);
     const h1 = await screen.findByRole('heading', { level: 1, name: 'Dwie karty' });
+    expect(h1.nextElementSibling?.textContent).toBe('Sesja zakończona');
     await waitFor(() => expect(document.activeElement).toBe(h1));
     expect(screen.queryByRole('navigation')).toBeNull();
   });

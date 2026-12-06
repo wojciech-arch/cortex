@@ -15,6 +15,11 @@ import { Welcome } from './pages/Welcome';
 import { webApps } from './registry.generated';
 import { useMe } from './useMe';
 
+function CatalogueEntry() {
+  const { data } = useMe();
+  return data ? <Catalogue /> : <Navigate to="/no-access" replace />;
+}
+
 export function App() {
   const t = useCommonT();
   const me = useMe();
@@ -38,7 +43,7 @@ export function App() {
         <ChromeFrame>
           <Header />
           <Routes>
-            <Route path="/" element={signedIn ? <Catalogue /> : <Navigate to="/no-access" replace />} />
+            <Route path="/" element={<CatalogueEntry />} />
             <Route path="/login" element={<Login />} />
             <Route path="/no-access" element={<NoAccess appSlugs={Object.keys(webApps)} />} />
             <Route path="/:slug/welcome" element={<Welcome apps={webApps} />} />

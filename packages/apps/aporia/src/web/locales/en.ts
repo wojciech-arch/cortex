@@ -4,7 +4,7 @@ export const aporiaEn: AporiaResources = {
   home: {
     tagline: "The cards don't know. Neither do you. That's where we begin.",
     start: 'What are you bringing today?', continue: 'Back to your open session',
-    haveJournal: 'I already have a journal', sessionsLeft_one: 'You can start {{count}} more session today',
+    sessionsLeft_one: 'You can start {{count}} more session today',
     sessionsLeft_few: 'You can start {{count}} more sessions today', sessionsLeft_many: 'You can start {{count}} more sessions today',
     sessionsLeft_other: 'You can start {{count}} more sessions today', noSessionsLeft: "That's enough for today. Come back tomorrow, or reread your journal.",
     deckNotReady: 'The deck is not ready yet.',
@@ -13,7 +13,7 @@ export const aporiaEn: AporiaResources = {
     loading: 'Loading…', retry: 'Try again',
   },
   nav: { journal: 'Journal', newSession: 'New session', admin: 'Admin' },
-  signedOut: { title: 'You are not signed in.', restore: 'I already have a journal', login: 'Sign in' },
+  signedOut: { title: 'You are not signed in.' },
   manifest: { title: 'Manifesto' },
   checkin: { title: 'What happened?', move: 'The move you accepted', note: 'Short note', save: 'Save', dismiss: 'Skip' },
   start: {
@@ -24,7 +24,7 @@ export const aporiaEn: AporiaResources = {
     spread: 'Choose a spread', draw: 'Draw the cards', notEnough: 'The deck has too few cards for this spread.',
   },
   card: { reveal: 'Reveal the card', board: 'Spread cards', rejected: "Doesn't fit", signature: 'A P O R I A', intervention: 'Intervention', essence: 'Essence', potential: 'Potential', shadow: 'Shadow', question: 'Confronting question', move: 'Move', position: 'Position {{n}}', atlasInsight: 'Atlas insight', atlasInsightLoading: 'Atlas is reading the card…' },
-  session: { situation: 'Your situation' },
+  session: { situation: 'Your situation', closed: 'Session closed', savedInsight: 'Your insight', unrevealed: 'Unrevealed card' },
   dialog: {
     you: 'You', guide: 'Aporia', placeholder: 'Your answer…', send: 'Send', thinking: 'Aporia is thinking…',
     title: 'DIALOG', subtitle: 'APORIA / REFLECTION PARTNER',
@@ -87,7 +87,7 @@ export const aporiaEn: AporiaResources = {
     },
     spread: {
       newTitle: 'New spread', add: 'Add spread', added: 'Added.', addSlot: 'Add position',
-      archive: 'Archive', restore: 'Restore', statusArchived: 'archived',
+      archiveSpread: 'Archive spread', archiveSlot: 'Archive position', restore: 'Restore', statusArchived: 'archived',
       archived: 'Archived spreads ({{n}})', archivedSlots: 'Archived positions ({{n}})',
       mainIncomplete: 'Complete the name, purpose and every active position of the spread in the main language. A published spread must be complete in it.',
     },

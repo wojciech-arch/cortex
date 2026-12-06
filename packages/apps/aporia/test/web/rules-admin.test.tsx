@@ -28,6 +28,12 @@ const data = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const noContent = () => new Response(null, { status: 204 });
+async function openForm(title: string) {
+  const summary = (await screen.findByText(title, { selector: 'summary > span' })).closest('summary')!;
+  fireEvent.click(summary);
+  return screen.getByRole('form', { name: title });
+}
+
 const wrap = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RulesAdmin /></QueryClientProvider>);
 
 describe('RulesAdmin', () => {
@@ -35,6 +41,11 @@ describe('RulesAdmin', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(data)));
     wrap();
     const locked = await screen.findByRole('region', { name: 'Zabezpieczenia — wbudowane, tylko do odczytu' });
+    const summary = locked.querySelector('summary')!;
+    const details = summary.closest('details')!;
+    expect(details.open).toBe(false);
+    fireEvent.click(summary);
+    expect(details.open).toBe(true);
     for (const s of data.safeguards) expect(within(locked).getByText(s)).toBeTruthy();
     expect(within(locked).getByText('Te zasady są zapisane w kodzie i zawsze poprzedzają zasady poniżej.')).toBeTruthy();
     expect(locked.querySelectorAll('input, textarea, button')).toHaveLength(0);
@@ -45,13 +56,24 @@ describe('RulesAdmin', () => {
     wrap();
     expect(await screen.findByRole('heading', { name: 'Zasady działania (7)' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Manifest (3)' })).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Zapisz' })).toHaveLength(10);
+    const summary = screen.getByText('principle 1 tytuł').closest('summary')!;
+    const details = summary.closest('details')!;
+    expect(details.open).toBe(false);
+    expect(summary.className).toMatch(/(^|\s)min-h-11(\s|$)/);
+    const form = await openForm('principle 1 tytuł');
+    expect(details.open).toBe(true);
+    fireEvent.change(within(form).getByLabelText('Tytuł'), { target: { value: 'Szkic' } });
+    fireEvent.click(summary);
+    expect(details.open).toBe(false);
+    await openForm('principle 1 tytuł');
+    expect((within(form).getByLabelText('Tytuł') as HTMLInputElement).value).toBe('Szkic');
+    expect(screen.getByText('principle 2 tytuł').closest('details')?.open).toBe(false);
   });
 
   it("shows when a rule was last changed and the editor's name, never their id, and only for edited rules", async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(data)));
     wrap();
-    const form = await screen.findByRole('form', { name: 'Manifest 1' });
+    const form = await openForm('manifest 1 tytuł');
     expect(within(form).getByText(/^Ostatnia zmiana: .*2026.* · Anna Admin$/)).toBeTruthy();
     expect(screen.queryByText(/admin-7/)).toBeNull();
     expect(screen.getAllByText(/Ostatnia zmiana/)).toHaveLength(2);
@@ -60,7 +82,7 @@ describe('RulesAdmin', () => {
   it('shows "(usunięty użytkownik)" when the editor was deleted', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(data)));
     wrap();
-    const form = await screen.findByRole('form', { name: 'Manifest 2' });
+    const form = await openForm('manifest 2 tytuł');
     expect(within(form).getByText(/^Ostatnia zmiana: .*2026.* · \(usunięty użytkownik\)$/)).toBeTruthy();
   });
 
@@ -72,7 +94,7 @@ describe('RulesAdmin', () => {
       .mockResolvedValue(json({ ...data, rules: data.rules.map((r) => (r.id === 'principle-2' ? fromServer : r)) }));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    const form = await screen.findByRole('form', { name: 'Zasada 2' });
+    const form = await openForm('principle 2 tytuł');
     fireEvent.change(within(form).getByLabelText('Tytuł'), { target: { value: 'Mój tytuł.' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Zapisz' }));
     expect(await within(form).findByText('Zapisano.')).toBeTruthy();
@@ -88,7 +110,7 @@ describe('RulesAdmin', () => {
       .mockResolvedValue(json(data));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    const form = await screen.findByRole('form', { name: 'Zasada 3' });
+    const form = await openForm('principle 3 tytuł');
     fireEvent.change(within(form).getByLabelText('Tytuł'), { target: { value: 'Nowy tytuł.' } });
     fireEvent.change(within(form).getByLabelText('Treść'), { target: { value: 'Nowa treść.' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Zapisz' }));
@@ -105,7 +127,7 @@ describe('RulesAdmin', () => {
       .mockResolvedValueOnce(json({ code: 'not-found', message: 'Rule not found. Reload the rules list.' }, 404));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    const form = await screen.findByRole('form', { name: 'Zasada 1' });
+    const form = await openForm('principle 1 tytuł');
     fireEvent.click(within(form).getByRole('button', { name: 'Zapisz' }));
     expect((await within(form).findByRole('alert')).textContent).toBe(aporiaPl.errors.notFound);
   });
@@ -113,7 +135,7 @@ describe('RulesAdmin', () => {
   it('is phone-first at 375 px: single column, 44 px touch targets and 16 px text', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(data)));
     wrap();
-    const form = await screen.findByRole('form', { name: 'Zasada 1' });
+    const form = await openForm('principle 1 tytuł');
     for (const el of [within(form).getByLabelText('Tytuł'), within(form).getByLabelText('Treść'), within(form).getByRole('button', { name: 'Zapisz' })]) {
       expect(el.className).toMatch(/(^|\s)min-h-11(\s|$)/);
       expect(el.className).toMatch(/(^|\s)text-base(\s|$)/);
@@ -127,7 +149,7 @@ describe('RulesAdmin', () => {
   it('renders one form per rule, with the picker listing the main language first and English as missing', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(data)));
     wrap();
-    const form = await screen.findByRole('form', { name: 'Zasada 1' });
+    const form = await openForm('principle 1 tytuł');
     expect(screen.getAllByRole('form')).toHaveLength(12);
     const picker = within(form).getByLabelText('Tłumaczenie') as HTMLSelectElement;
     expect([...picker.options].map((o) => [o.value, o.textContent])).toEqual([['pl', 'polski (główny)'], ['en', 'angielski — brak']]);
@@ -139,7 +161,7 @@ describe('RulesAdmin', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(data)).mockResolvedValueOnce(noContent()).mockResolvedValue(json(data));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    const form = await screen.findByRole('form', { name: 'Zasada 1' });
+    const form = await openForm('principle 1 tytuł');
     fireEvent.change(within(form).getByLabelText('Tłumaczenie'), { target: { value: 'en' } });
     expect(within(form).getByText('principle 1 tytuł').className).toMatch(/text-stone-600/);
     expect(within(form).getByText('principle 1 treść')).toBeTruthy();
@@ -156,7 +178,7 @@ describe('RulesAdmin', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(data)).mockResolvedValueOnce(json(rule('principle', 8), 201)).mockResolvedValue(json(data));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    const form = await screen.findByRole('form', { name: 'Dodaj zasadę' });
+    const form = await openForm('Dodaj zasadę');
     fireEvent.change(within(form).getByLabelText('Tytuł'), { target: { value: 'Nowy tytuł.' } });
     fireEvent.change(within(form).getByLabelText('Treść'), { target: { value: 'Nowa treść.' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Dodaj' }));
@@ -166,18 +188,18 @@ describe('RulesAdmin', () => {
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ kind: 'principle', title: 'Nowy tytuł.', body: 'Nowa treść.' });
     expect((within(screen.getByRole('form', { name: 'Dodaj zasadę' })).getByLabelText('Tytuł') as HTMLInputElement).value).toBe('');
-    expect(screen.getByRole('form', { name: 'Dodaj punkt manifestu' })).toBeTruthy();
+    expect(await openForm('Dodaj punkt manifestu')).toBeTruthy();
   });
 
   it('moves a rule with 44 px up and down buttons and disables the ends', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(data)).mockResolvedValueOnce(noContent()).mockResolvedValue(json(data));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    const first = await screen.findByRole('form', { name: 'Zasada 1' });
+    const first = await openForm('principle 1 tytuł');
     expect((within(first).getByRole('button', { name: 'Przesuń wyżej' }) as HTMLButtonElement).disabled).toBe(true);
-    const last = screen.getByRole('form', { name: 'Zasada 7' });
+    const last = await openForm('principle 7 tytuł');
     expect((within(last).getByRole('button', { name: 'Przesuń niżej' }) as HTMLButtonElement).disabled).toBe(true);
-    const form = screen.getByRole('form', { name: 'Zasada 3' });
+    const form = await openForm('principle 3 tytuł');
     for (const name of ['Przesuń wyżej', 'Przesuń niżej']) {
       const b = within(form).getByRole('button', { name });
       expect(b.className).toMatch(/(^|\s)min-h-11(\s|$)/);
@@ -194,7 +216,7 @@ describe('RulesAdmin', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(data)).mockResolvedValueOnce(json({ code: 'edge', message: 'This rule is already last in its list. Nothing to move.' }, 409));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    const form = await screen.findByRole('form', { name: 'Zasada 3' });
+    const form = await openForm('principle 3 tytuł');
     fireEvent.click(within(form).getByRole('button', { name: 'Przesuń niżej' }));
     expect((await within(form).findByRole('alert')).textContent).toBe('To już ostatnia pozycja.');
   });
@@ -204,7 +226,7 @@ describe('RulesAdmin', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(data)).mockResolvedValueOnce(noContent()).mockResolvedValueOnce(json(archived)).mockResolvedValueOnce(noContent()).mockResolvedValue(json(data));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    const form = await screen.findByRole('form', { name: 'Zasada 2' });
+    const form = await openForm('principle 2 tytuł');
     fireEvent.click(within(form).getByRole('button', { name: 'Archiwizuj' }));
     const summary = await screen.findByText('Zarchiwizowane (1)');
     const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
@@ -214,8 +236,9 @@ describe('RulesAdmin', () => {
     expect(screen.queryByText('Zarchiwizowane (0)')).toBeNull();
     const details = summary.closest('details') as HTMLDetailsElement;
     expect(details.open).toBe(false);
-    expect(summary.className).toMatch(/(^|\s)min-h-11(\s|$)/);
+    expect(summary.closest('summary')?.className).toMatch(/(^|\s)min-h-11(\s|$)/);
     expect(within(details).getByText('principle 2 tytuł')).toBeTruthy();
+    fireEvent.click(summary);
     fireEvent.click(within(details).getByRole('button', { name: 'Przywróć' }));
     await screen.findByRole('heading', { name: 'Zasady działania (7)' });
     const [url2, init2] = fetchMock.mock.calls[3] as [string, RequestInit];

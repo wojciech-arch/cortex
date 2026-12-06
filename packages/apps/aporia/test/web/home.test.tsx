@@ -81,7 +81,8 @@ describe('Home', () => {
     mount(<Home />);
     await expectManifest();
     expect(screen.getByText(aporiaPl.home.tagline)).toBeTruthy();
-    expect(screen.getByRole('link', { name: aporiaPl.home.haveJournal }).getAttribute('href')).toBe('/aporia/restore');
+    expect(screen.getByRole('link', { name: 'Odzyskaj dostęp za pomocą frazy' }).getAttribute('href')).toBe('/aporia/restore');
+    expect(screen.getByRole('link', { name: 'Zaloguj się e-mailem i hasłem' }).getAttribute('href')).toBe('/login');
     expect(fetchMock.mock.calls.map((c) => String(c[0]))).toContain('/api/a/aporia/manifest');
   });
 

@@ -2,7 +2,7 @@ export const aporiaPl = {
   home: {
     tagline: 'Karty nie wiedzą. Ty też nie. Od tego zaczynamy.',
     start: 'Z czym dzisiaj przychodzisz?', continue: 'Wróć do otwartej sesji',
-    haveJournal: 'Mam już dziennik', sessionsLeft_one: 'Dziś możesz rozpocząć jeszcze {{count}} sesję',
+    sessionsLeft_one: 'Dziś możesz rozpocząć jeszcze {{count}} sesję',
     sessionsLeft_few: 'Dziś możesz rozpocząć jeszcze {{count}} sesje', sessionsLeft_many: 'Dziś możesz rozpocząć jeszcze {{count}} sesji',
     sessionsLeft_other: 'Dziś możesz rozpocząć jeszcze {{count}} sesji', noSessionsLeft: 'Na dziś wystarczy. Wróć jutro albo przeczytaj dziennik.',
     deckNotReady: 'Talia nie jest jeszcze gotowa.',
@@ -11,7 +11,7 @@ export const aporiaPl = {
     loading: 'Wczytywanie…', retry: 'Spróbuj ponownie',
   },
   nav: { journal: 'Dziennik', newSession: 'Nowa sesja', admin: 'Administracja' },
-  signedOut: { title: 'Nie jesteś zalogowany.', restore: 'Mam już dziennik', login: 'Zaloguj się' },
+  signedOut: { title: 'Nie jesteś zalogowany.' },
   manifest: { title: 'Manifest' },
   checkin: { title: 'Co się wydarzyło?', move: 'Ruch, który przyjąłeś(-aś)', note: 'Krótka notatka', save: 'Zapisz', dismiss: 'Pomiń' },
   start: {
@@ -22,7 +22,7 @@ export const aporiaPl = {
     spread: 'Wybierz rozkład', draw: 'Wylosuj karty', notEnough: 'W talii jest za mało kart na ten rozkład.',
   },
   card: { reveal: 'Odkryj kartę', board: 'Karty rozkładu', rejected: 'Nie pasuje', signature: 'A P O R I A', intervention: 'Interwencja', essence: 'Esencja', potential: 'Potencjał', shadow: 'Cień', question: 'Pytanie konfrontacyjne', move: 'Ruch', position: 'Pozycja {{n}}', atlasInsight: 'Wgląd Atlasu', atlasInsightLoading: 'Atlas czyta kartę…' },
-  session: { situation: 'Twoja sytuacja' },
+  session: { situation: 'Twoja sytuacja', closed: 'Sesja zakończona', savedInsight: 'Twój wgląd', unrevealed: 'Karta nieodkryta' },
   dialog: {
     you: 'Ty', guide: 'Aporia', placeholder: 'Twoja odpowiedź…', send: 'Wyślij', thinking: 'Aporia zastanawia się…',
     title: 'DIALOG', subtitle: 'APORIA / PARTNER REFLEKSJI',
@@ -85,7 +85,7 @@ export const aporiaPl = {
     },
     spread: {
       newTitle: 'Nowy rozkład', add: 'Dodaj rozkład', added: 'Dodano.', addSlot: 'Dodaj pozycję',
-      archive: 'Archiwizuj', restore: 'Przywróć', statusArchived: 'zarchiwizowany',
+      archiveSpread: 'Archiwizuj rozkład', archiveSlot: 'Archiwizuj pozycję', restore: 'Przywróć', statusArchived: 'zarchiwizowany',
       archived: 'Zarchiwizowane rozkłady ({{n}})', archivedSlots: 'Zarchiwizowane pozycje ({{n}})',
       mainIncomplete: 'Uzupełnij w języku głównym nazwę, cel i wszystkie aktywne pozycje rozkładu. Opublikowany rozkład musi być w nim kompletny.',
     },

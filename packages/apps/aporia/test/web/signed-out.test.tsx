@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { addAppNamespace, initI18n } from '@cortex/platform-i18n';
 import { aporiaPl } from '../../src/web/locales/pl';
 import { aporiaEn } from '../../src/web/locales/en';
+import { Journal } from '../../src/web/pages/Journal';
 import { JournalEntry } from '../../src/web/pages/JournalEntry';
 import { SessionPage } from '../../src/web/pages/SessionPage';
 import { Start } from '../../src/web/pages/Start';
@@ -26,14 +27,16 @@ const mount = (path: string, route: string, element: JSX.Element) => render(
 describe.each([
   ['/aporia/start', '/aporia/start', <Start />],
   ['/aporia/s/s1', '/aporia/s/:id', <SessionPage />],
+  ['/aporia/journal', '/aporia/journal', <Journal />],
   ['/aporia/journal/s1', '/aporia/journal/:id', <JournalEntry />],
 ])('signed out on %s', (path, route, element) => {
   it('says so and offers the journal restore and the sign-in, with no form and no expired-session text', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify({ code: 'signed-out', message: 'RAW' }), { status: 401 })));
     mount(path, route, element);
     expect(await screen.findByText('Nie jesteś zalogowany.')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Mam już dziennik' }).getAttribute('href')).toBe('/aporia/restore');
-    expect(screen.getByRole('link', { name: 'Zaloguj się' }).getAttribute('href')).toBe('/login');
+    const returnTo = new URLSearchParams({ returnTo: path });
+    expect(screen.getByRole('link', { name: 'Odzyskaj dostęp za pomocą frazy' }).getAttribute('href')).toBe(`/aporia/restore?${returnTo}`);
+    expect(screen.getByRole('link', { name: 'Zaloguj się e-mailem i hasłem' }).getAttribute('href')).toBe(`/login?${returnTo}`);
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
     expect(document.body.textContent).not.toContain(aporiaPl.errors.signedOut);

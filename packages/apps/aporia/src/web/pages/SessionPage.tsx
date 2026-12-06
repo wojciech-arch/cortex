@@ -2,9 +2,10 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, CrisisScreen, Page } from '@cortex/platform-ui';
-import { api, type SessionCard } from '../api';
+import { api, type SessionCard, type SessionDetail } from '../api';
 import { CardDetail, sessionKey, useReveals } from '../components/CardDetail';
 import { DialogPanel } from '../components/DialogPanel';
+import { DialogRecord } from '../components/DialogRecord';
 import { RevealCard } from '../components/RevealCard';
 import { SpreadBoard } from '../components/SpreadBoard';
 import { SignedOut } from '../components/SignedOut';
@@ -38,7 +39,14 @@ function SessionView({ id }: { id: string }) {
   });
   const close = useMutation({
     mutationFn: () => api.closeSession(id),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['aporia', 'home'] }); nav('/aporia/journal'); },
+    onSuccess: async () => {
+      qc.setQueryData<SessionDetail>(sessionKey(id), (session) => session ? { ...session, status: 'closed' } : undefined);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['aporia', 'home'] }),
+        qc.invalidateQueries({ queryKey: ['aporia', 'journal'] }),
+      ]);
+      nav('/aporia/journal');
+    },
   });
 
   const s = q.data;
@@ -95,6 +103,7 @@ function SessionView({ id }: { id: string }) {
   return (
     <Page className={board ? 'md:max-w-5xl' : ''}>
       <h1 ref={heading} tabIndex={-1} className={`text-3xl tracking-wide outline-none ${reading}`}>{s.spread.name}</h1>
+      {!isOpen ? <p className="mt-2 text-base font-medium text-ap-muted">{t('session.closed')}</p> : null}
       <figure className={`mt-4 ${reading}`}>
         <figcaption className="sr-only">{t('session.situation')}</figcaption>
         <blockquote className="whitespace-pre-wrap border-l-2 border-[color:var(--aporia-accent)] pl-4 text-base italic leading-relaxed">{s.situation}</blockquote>
@@ -113,10 +122,12 @@ function SessionView({ id }: { id: string }) {
           })}
         </ol>
       )}
-      {!legacy && allRevealed && (isOpen || s.dialog.length > 0) ? <div className={reading}><DialogPanel session={s} onCrisis={() => setCrisis(true)} /></div> : null}
-      {close.error ? <p role="alert" className="mt-6 text-base text-ap-alert">{errorText(close.error, t)}</p> : null}
+      {isOpen ? (
+        !legacy && allRevealed ? <div className={reading}><DialogPanel session={s} onCrisis={() => setCrisis(true)} /></div> : null
+      ) : <DialogRecord session={s} className={`mt-12 ${reading}`} />}
       {isOpen ? (
         <div className={`mt-12 ${reading}`}>
+          {close.error ? <p role="alert" className="mb-3 text-base text-ap-alert">{errorText(close.error, t)}</p> : null}
           <Button onClick={() => void finish(s.cards)} disabled={close.isPending || insight.isPending} className="w-full sm:w-auto">
             {t('dialog.finish')}
           </Button>
@@ -138,7 +149,7 @@ function CardItem({ sessionId, card, open, label, meaning, children }: { session
         {t('card.position', { n: 1 })} · {label}
       </h2>
       <p className="mb-4 mt-1 text-base">{meaning}</p>
-      <RevealCard card={card.card} revealed={reveals.isShown(card)} onReveal={() => reveals.reveal(card)} describedBy={headingId} />
+      <RevealCard card={card.card} revealed={reveals.isShown(card)} onReveal={open ? () => reveals.reveal(card) : undefined} describedBy={headingId} />
       {error ? <p role="alert" className="mt-3 text-base text-ap-alert">{errorText(error, t)}</p> : null}
       {reveals.isShown(card) ? <div className="mt-4">{children}</div> : null}
     </li>

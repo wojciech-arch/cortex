@@ -37,7 +37,12 @@ const lastCall = (fetchMock: ReturnType<typeof vi.fn>, path: string) => {
   if (!init) throw new Error(`no write to ${path}`);
   return { method: init.method, body: JSON.parse(String(init.body)) as unknown };
 };
-const article = (name: string) => screen.getByRole('heading', { name, level: 2 }).closest('article')!;
+const spread = (name: string) => screen.getByText(name, { selector: 'summary > span' }).closest('details')!;
+async function openSpread(name = 'Dwa lustra') {
+  const title = await screen.findByText(name, { selector: 'summary > span' });
+  fireEvent.click(title);
+  return spread(name);
+}
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const wrap = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SpreadsAdmin /></QueryClientProvider>);
 
@@ -45,11 +50,22 @@ describe('SpreadsAdmin', () => {
   it('renders one form in one column with the main language first and the English state in the picker', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(list)));
     wrap();
-    expect(await screen.findByRole('heading', { name: 'Dwa lustra' })).toBeTruthy();
-    expect(within(article('Dwa lustra')).getAllByRole('textbox').length).toBe(2 + 2 * 2 + 2);
+    const summary = (await screen.findByText('Dwa lustra', { selector: 'summary > span' })).closest('summary')!;
+    expect(spread('Dwa lustra').open).toBe(false);
+    expect(spread('Nowy rozkład').open).toBe(false);
+    expect(summary.className).toMatch(/(^|\s)min-h-11(\s|$)/);
+    await openSpread();
+    expect(spread('Dwa lustra').open).toBe(true);
+    expect(within(spread('Dwa lustra')).getAllByRole('textbox').length).toBe(2 + 2 * 2 + 2);
     const picker = screen.getByLabelText('Tłumaczenie') as HTMLSelectElement;
     expect([...picker.options].map((o) => [o.value, o.textContent])).toEqual([['pl', 'polski (główny)'], ['en', 'angielski — częściowe']]);
-    expect((within(article('Dwa lustra')).getByLabelText('Nazwa') as HTMLInputElement).value).toBe('Dwa lustra');
+    const name = within(spread('Dwa lustra')).getByLabelText('Nazwa') as HTMLInputElement;
+    expect(name.value).toBe('Dwa lustra');
+    fireEvent.change(name, { target: { value: 'Szkic' } });
+    fireEvent.click(summary);
+    expect(spread('Dwa lustra').open).toBe(false);
+    await openSpread();
+    expect(name.value).toBe('Szkic');
     expect(document.body.innerHTML).not.toMatch(/grid-cols-2/);
   });
 
@@ -57,13 +73,13 @@ describe('SpreadsAdmin', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValue(json(list));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    await screen.findByRole('heading', { name: 'Dwa lustra' });
+    await openSpread();
     fireEvent.change(screen.getByLabelText('Tłumaczenie'), { target: { value: 'en' } });
     const source = screen.getAllByText('Jak widzi mnie świat').find((el) => el.tagName === 'P')!;
     expect(source.className).toMatch(/text-stone-600/);
     expect(screen.getAllByText('Dwa lustra').some((el) => el.tagName === 'P')).toBe(true);
-    expect((within(article('Dwa lustra')).getByLabelText('Nazwa') as HTMLInputElement).value).toBe('Two mirrors');
-    fireEvent.change(within(article('Dwa lustra')).getByLabelText('Znaczenie 2'), { target: { value: 'How the world sees me' } });
+    expect((within(spread('Dwa lustra')).getByLabelText('Nazwa') as HTMLInputElement).value).toBe('Two mirrors');
+    fireEvent.change(within(spread('Dwa lustra')).getByLabelText('Znaczenie 2'), { target: { value: 'How the world sees me' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Zapisz' })[0]!);
     expect(await screen.findByText('Zapisano.')).toBeTruthy();
     const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
@@ -79,7 +95,7 @@ describe('SpreadsAdmin', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(json({ code: 'main-required', message: 'raw' }, 400)).mockResolvedValue(json(list));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    await screen.findByRole('heading', { name: 'Dwa lustra' });
+    await openSpread();
     fireEvent.click(screen.getAllByRole('button', { name: 'Zapisz' })[0]!);
     expect((await screen.findByRole('alert')).textContent).toBe(aporiaPl.errors.mainRequired);
   });
@@ -88,7 +104,7 @@ describe('SpreadsAdmin', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(json(list.spreads[0], 201)).mockResolvedValue(json(list));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    await screen.findByRole('heading', { name: 'Dwa lustra' });
+    await openSpread('Nowy rozkład');
     const form = within(screen.getByRole('form', { name: 'Nowy rozkład' }));
     fireEvent.change(form.getByLabelText('Nazwa'), { target: { value: 'Ślepy punkt' } });
     fireEvent.change(form.getByLabelText('Cel'), { target: { value: 'Gdy coś jest zbyt oczywiste' } });
@@ -105,8 +121,8 @@ describe('SpreadsAdmin', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(json(list.spreads[0], 201)).mockResolvedValue(json(list));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    await screen.findByRole('heading', { name: 'Dwa lustra' });
-    const form = within(within(article('Dwa lustra')).getByRole('form', { name: 'Dodaj pozycję' }));
+    await openSpread();
+    const form = within(within(spread('Dwa lustra')).getByRole('form', { name: 'Dodaj pozycję' }));
     fireEvent.change(form.getByLabelText('Etykieta'), { target: { value: 'Trzecie' } });
     fireEvent.change(form.getByLabelText('Znaczenie'), { target: { value: 'Co dalej' } });
     fireEvent.click(form.getByRole('button', { name: 'Dodaj pozycję' }));
@@ -117,12 +133,12 @@ describe('SpreadsAdmin', () => {
     const fetchMock = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => (init?.method ? ok() : json(list)));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    await screen.findByRole('heading', { name: 'Dwa lustra' });
-    const spread = within(article('Dwa lustra'));
-    fireEvent.click(within(spread.getByRole('group', { name: 'Pozycja 2' })).getByRole('button', { name: 'Archiwizuj' }));
+    await openSpread();
+    const editor = within(spread('Dwa lustra'));
+    fireEvent.click(within(editor.getByRole('group', { name: 'Pozycja 2' })).getByRole('button', { name: 'Archiwizuj pozycję' }));
     await vi.waitFor(() => { expect(lastCall(fetchMock, '/admin/spreads/4/slots/2/status')).toEqual({ method: 'POST', body: { status: 'archived' } }); });
-    fireEvent.click(spread.getByText('Zarchiwizowane pozycje (1)'));
-    const archived = spread.getByText('Dawne').closest('li')!;
+    fireEvent.click(editor.getByText('Zarchiwizowane pozycje (1)'));
+    const archived = editor.getByText('Dawne').closest('li')!;
     fireEvent.click(within(archived).getByRole('button', { name: 'Przywróć' }));
     await vi.waitFor(() => { expect(lastCall(fetchMock, '/admin/spreads/4/slots/1/status')).toEqual({ method: 'POST', body: { status: 'active' } }); });
   });
@@ -131,16 +147,16 @@ describe('SpreadsAdmin', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(json({ code: 'last-slot', message: 'raw' }, 409)).mockResolvedValue(json(list));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    await screen.findByRole('heading', { name: 'Dwa lustra' });
-    fireEvent.click(within(within(article('Dwa lustra')).getByRole('group', { name: 'Pozycja 1' })).getByRole('button', { name: 'Archiwizuj' }));
+    await openSpread();
+    fireEvent.click(within(within(spread('Dwa lustra')).getByRole('group', { name: 'Pozycja 1' })).getByRole('button', { name: 'Archiwizuj pozycję' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Rozkład potrzebuje co najmniej jednej pozycji. Dodaj nową, zanim zarchiwizujesz tę.');
   });
 
   it('shows the Polish last-spread message when the only published spread cannot be archived', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(json({ code: 'last-spread', message: 'raw' }, 409)).mockResolvedValue(json(list)));
     wrap();
-    await screen.findByRole('heading', { name: 'Dwa lustra' });
-    fireEvent.click(within(article('Dwa lustra')).getAllByRole('button', { name: 'Archiwizuj' }).at(-1)!);
+    await openSpread();
+    fireEvent.click(within(spread('Dwa lustra')).getByRole('button', { name: 'Archiwizuj rozkład' }));
     expect((await screen.findByRole('alert')).textContent).toBe(aporiaPl.errors.lastSpread);
     expect(document.body.textContent).not.toContain('raw');
   });
@@ -149,10 +165,10 @@ describe('SpreadsAdmin', () => {
     const fetchMock = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => (init?.method ? ok() : json(list)));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    await screen.findByRole('heading', { name: 'Dwa lustra' });
-    fireEvent.click(within(article('Dwa lustra').querySelector('header')!).getByRole('button', { name: 'Archiwizuj' }));
+    await openSpread();
+    fireEvent.click(within(spread('Dwa lustra')).getByRole('button', { name: 'Archiwizuj rozkład' }));
     await vi.waitFor(() => { expect(lastCall(fetchMock, '/admin/spreads/4/status')).toEqual({ method: 'POST', body: { status: 'archived' } }); });
-    expect(screen.queryByRole('heading', { name: 'Stary rozkład' })).toBeNull();
+    expect(screen.queryByText('Stary rozkład', { selector: 'summary > span' })).toBeNull();
     fireEvent.click(screen.getByText('Zarchiwizowane rozkłady (1)'));
     fireEvent.click(within(screen.getByText('Stary rozkład').closest('li')!).getByRole('button', { name: 'Przywróć' }));
     await vi.waitFor(() => { expect(lastCall(fetchMock, '/admin/spreads/5/status')).toEqual({ method: 'POST', body: { status: 'draft' } }); });
@@ -164,7 +180,7 @@ describe('SpreadsAdmin', () => {
       .mockResolvedValueOnce(json({ code: 'main-incomplete', message: 'raw', ids: ['dwa-lustra'], total: 1 }, 409)).mockResolvedValue(json(draft));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
-    await screen.findByRole('heading', { name: 'Dwa lustra' });
+    await openSpread();
     fireEvent.click(screen.getByRole('button', { name: 'Opublikuj' }));
     expect((await screen.findByRole('alert')).textContent).toBe(aporiaPl.admin.spread.mainIncomplete);
   });

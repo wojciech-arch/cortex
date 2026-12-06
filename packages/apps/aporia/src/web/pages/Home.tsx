@@ -6,6 +6,7 @@ import { linkClass, primaryLinkClass } from '../components/linkClasses';
 import { CheckinCard } from '../components/CheckinCard';
 import { ContentLanguageNotice } from '../components/ContentLanguageNotice';
 import { Manifest, PublicManifest } from '../components/Manifest';
+import { AccessLinks } from '../components/SignedOut';
 import { isSignedOut } from '../errors';
 import { useAporiaT } from '../t';
 import { errorText, useLocale } from '../useLocale';
@@ -20,7 +21,7 @@ export function Home() {
     return (
       <Page title="APORIA">
         {intro}
-        <Link to="/aporia/restore" className={linkClass}>{t('home.haveJournal')}</Link>
+        <AccessLinks />
         <PublicManifest />
       </Page>
     );

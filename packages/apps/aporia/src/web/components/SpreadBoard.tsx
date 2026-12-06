@@ -50,7 +50,7 @@ export function SpreadBoard({ sessionId, cards, positions, open, renderDetail }:
     <>
       <ol className="mt-10 space-y-12 md:hidden">
         {cards.map((c, i) => (
-          <PhoneItem key={c.positionIdx} card={c} number={i + 1} position={info(c)} reveals={reveals}>
+          <PhoneItem key={c.positionIdx} card={c} number={i + 1} position={info(c)} reveals={reveals} open={open}>
             {renderDetail(c)}
           </PhoneItem>
         ))}
@@ -59,7 +59,7 @@ export function SpreadBoard({ sessionId, cards, positions, open, renderDetail }:
       <div role="group" aria-label={t('card.board')} className={`mt-10 hidden gap-4 md:grid ${COLUMNS[Math.min(Math.max(cards.length, 2), 10)]}`}>
         {cards.map((c, i) => (
           <GridCell key={c.positionIdx} card={c} number={i + 1} position={info(c)} shown={reveals.isShown(c)}
-            selected={selected === c} onSelect={() => onCell(c)} />
+            selected={selected === c} onSelect={open || reveals.isShown(c) ? () => onCell(c) : undefined} />
         ))}
       </div>
       {cards.map((c, i) => {
@@ -88,7 +88,7 @@ export function SpreadBoard({ sessionId, cards, positions, open, renderDetail }:
 
 interface CellProps { card: SessionCard; number: number; position: Position | undefined }
 
-function PhoneItem({ card, number, position, reveals, children }: CellProps & { reveals: Reveals; children: ReactNode }) {
+function PhoneItem({ card, number, position, reveals, open, children }: CellProps & { reveals: Reveals; open: boolean; children: ReactNode }) {
   const t = useAporiaT();
   const headingId = useId();
   const shown = reveals.isShown(card);
@@ -99,14 +99,14 @@ function PhoneItem({ card, number, position, reveals, children }: CellProps & { 
         {t('card.position', { n: number })} · {position?.label ?? ''}
       </h2>
       <p className="mb-4 mt-1 text-base">{position?.meaning ?? ''}</p>
-      <RevealCard card={card.card} revealed={shown} onReveal={() => reveals.reveal(card)} describedBy={headingId} />
+      <RevealCard card={card.card} revealed={shown} onReveal={open ? () => reveals.reveal(card) : undefined} compact describedBy={headingId} />
       {error ? <p role="alert" className="mt-3 text-base text-ap-alert">{errorText(error, t)}</p> : null}
       {shown ? <div className="mt-4">{children}</div> : null}
     </li>
   );
 }
 
-function GridCell({ card, number, position, shown, selected, onSelect }: CellProps & { shown: boolean; selected: boolean; onSelect: () => void }) {
+function GridCell({ card, number, position, shown, selected, onSelect }: CellProps & { shown: boolean; selected: boolean; onSelect?: () => void }) {
   const t = useAporiaT();
   const labelId = useId();
   const face = 'flex aspect-[2/3] min-h-11 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 px-2 text-center text-ap-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4';
@@ -115,7 +115,7 @@ function GridCell({ card, number, position, shown, selected, onSelect }: CellPro
       <p id={labelId} className="mb-2 text-sm font-medium uppercase tracking-[0.2em] text-ap-muted">
         {t('card.position', { n: number })} · {position?.label ?? ''}
       </p>
-      <button type="button" aria-pressed={selected} aria-describedby={labelId} onClick={onSelect} data-variant={shown ? faceVariant(card.card) : undefined}
+      {onSelect ? <button type="button" aria-pressed={selected} aria-describedby={labelId} onClick={onSelect} data-variant={shown ? faceVariant(card.card) : undefined}
         className={`${face} ${selected ? 'border-ap-accent ring-2 ring-ap-accent ring-offset-2 ring-offset-ap-bg' : 'border-ap-line hover:border-ap-accent'} ${shown ? 'aporia-face' : 'bg-ap-card'}`}>
         {shown ? (
           <>
@@ -125,7 +125,7 @@ function GridCell({ card, number, position, shown, selected, onSelect }: CellPro
             <span className="max-w-full break-words text-base font-medium uppercase tracking-wide">{card.card.name}</span>
           </>
         ) : <span className="tracking-widest">{t('card.reveal')}</span>}
-      </button>
+      </button> : <p className={`${face} border-ap-line bg-ap-card`}>{t('session.unrevealed')}</p>}
     </div>
   );
 }
