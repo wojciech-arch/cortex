@@ -95,11 +95,11 @@ describe('Start', () => {
     expect(screen.getByText(aporiaPl.start.atLimit)).toBeTruthy();
   });
 
-  it('links home and to the journal', async () => {
+  it('has no navigation row of its own', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json(homeData)));
     mount();
-    expect((await screen.findByRole('link', { name: 'APORIA' })).getAttribute('href')).toBe('/aporia');
-    expect(screen.getByRole('link', { name: 'Dziennik' }).getAttribute('href')).toBe('/aporia/journal');
+    await screen.findByLabelText(/Pojedynczy wgląd/);
+    expect(screen.queryByRole('navigation')).toBeNull();
   });
 
   it('fits a 375 px phone: full-width 16 px textarea, 44 px links and button', async () => {
@@ -109,6 +109,6 @@ describe('Start', () => {
     expect(textarea().className).toMatch(/(^|\s)w-full(\s|$)/);
     expect(textarea().className).toMatch(/(^|\s)text-base(\s|$)/);
     expect(drawButton(aporiaPl.start.draw).className).toMatch(/(^|\s)min-h-11(\s|$)/);
-    for (const link of screen.getAllByRole('link')) expect(link.className).toMatch(/(^|\s)min-h-11(\s|$)/);
+    for (const link of screen.queryAllByRole('link')) expect(link.className).toMatch(/(^|\s)min-h-11(\s|$)/);
   });
 });

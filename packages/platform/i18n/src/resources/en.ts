@@ -2,7 +2,7 @@ import type { CommonResources } from './pl';
 
 export const commonEn: CommonResources = {
   nav: { catalogue: 'Apps', admin: 'Admin', signOut: 'Sign out', language: 'Language',
-    signOutConfirm: 'Keep your phrase — you need it to come back.', signOutAnyway: 'Sign out anyway', stay: 'Stay',
+    signOutConfirm: 'Keep your phrase — you need it to come back.', signOutAnyway: 'Sign out anyway', stay: 'Stay', menu: 'Menu', guest: 'Guest',
   },
   theme: { label: 'Theme', auto: 'Auto', light: 'Light', dark: 'Dark' },
   auth: {

@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, Button, Page } from '@cortex/platform-ui';
 import { api } from '../api';
-import { AppNav, linkClass, primaryLinkClass } from '../components/AppNav';
+import { linkClass, primaryLinkClass } from '../components/linkClasses';
 import { CheckinCard } from '../components/CheckinCard';
 import { ContentLanguageNotice } from '../components/ContentLanguageNotice';
 import { Manifest, PublicManifest } from '../components/Manifest';
@@ -47,7 +47,6 @@ export function Home() {
   if (!d) return <Page title="APORIA">{intro}<p aria-busy="true">{t('home.loading')}</p></Page>;
   return (
     <Page title="APORIA">
-      <AppNav />
       {intro}
       <ContentLanguageNotice language={d.contentLanguage} fallback={d.fallback} />
       {d.checkins.length ? <ul className="mb-8 space-y-3">{d.checkins.map((c) => <CheckinCard key={`${c.sessionId}:${c.positionIdx}`} c={c} />)}</ul> : null}

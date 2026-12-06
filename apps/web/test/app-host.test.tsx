@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { Link, MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initI18n } from '@cortex/platform-i18n';
-import { ChromeThemeContext, useAppChrome, useChromeTheme, type AppWeb } from '@cortex/platform-ui';
+import { ChromeThemeContext, useAppChrome, useChromeTheme, type AppWeb, type HeaderApp } from '@cortex/platform-ui';
 import { AppHost } from '../src/pages/AppHost';
 
 beforeAll(async () => { await initI18n('pl'); });
@@ -28,8 +28,9 @@ const appWeb: AppWeb = {
 
 function ThemeProbe({ children }: { children: React.ReactNode }) {
   const [themeClass, setThemeClass] = useState<string | null>(null);
+  const [headerApp, setHeaderApp] = useState<HeaderApp | null>(null);
   return (
-    <ChromeThemeContext.Provider value={{ themeClass, setThemeClass }}>
+    <ChromeThemeContext.Provider value={{ themeClass, setThemeClass, headerApp, setHeaderApp }}>
       <div data-testid="chrome" className={themeClass ?? undefined}>{children}</div>
     </ChromeThemeContext.Provider>
   );
@@ -57,18 +58,10 @@ const renderAt = (path: string) => render(
 
 describe('AppHost', () => {
   beforeEach(() => stubApi(null));
-  it('links admins to the app admin', async () => {
-    stubApi('admin');
-    renderAt('/demo');
-    const link = await screen.findByRole('link', { name: 'Administracja' });
-    expect(link.getAttribute('href')).toBe('/demo/admin');
-    expect(link.className).toMatch(/\bmin-h-11\b/);
-    expect(link.className).toMatch(/\bmin-w-11\b/);
-  });
-  it('leaves the admin entry to apps that own their navigation, and tells them who is an admin', async () => {
+  it('renders no separate admin bar, and tells the app who is an admin', async () => {
     stubApi('admin');
     function Probe() { const c = useAppChrome(); return <p>chrome {c.slug} {String(c.isAdmin)}</p>; }
-    const own: AppWeb = { ...appWeb, ownNav: true, routes: [{ path: '/', element: <Probe /> }] };
+    const own: AppWeb = { ...appWeb, routes: [{ path: '/', element: <Probe /> }] };
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <MemoryRouter initialEntries={['/demo']} future={future}>
@@ -79,6 +72,29 @@ describe('AppHost', () => {
     expect(await screen.findByText('chrome demo false')).toBeTruthy();
     expect(await screen.findByText('chrome demo true')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Administracja' })).toBeNull();
+  });
+  it('publishes the app to the header while mounted, with the admin flag, and clears it on leaving', async () => {
+    stubApi('admin');
+    const branded: AppWeb = { ...appWeb, brand: 'DEMO', HeaderActions: () => <p>demo actions</p> };
+    function Seen() { const h = useChromeTheme().headerApp; return <p data-testid="header-app">{h ? `${h.slug} ${h.brand} ${String(h.isAdmin)} ${h.Actions ? 'actions' : 'none'}` : 'none'}</p>; }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/demo']} future={future}>
+          <ThemeProbe>
+            <Routes>
+              <Route path="/:slug/*" element={<AppHost apps={{ demo: async () => ({ default: branded }) }} />} />
+              <Route path="/away" element={<p>away</p>} />
+            </Routes>
+            <Seen />
+            <Link to="/away">go away</Link>
+          </ThemeProbe>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('header-app').textContent).toBe('demo DEMO true actions'));
+    fireEvent.click(screen.getByText('go away'));
+    await screen.findByText('away');
+    expect(screen.getByTestId('header-app').textContent).toBe('none');
   });
   it('hides the admin link from members', async () => {
     stubApi('member');

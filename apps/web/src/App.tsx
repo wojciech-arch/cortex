@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { ApiError, Button, ChromeThemeContext, ErrorBoundary, Page } from '@cortex/platform-ui';
+import { ApiError, Button, ChromeThemeContext, ErrorBoundary, Page, type HeaderApp } from '@cortex/platform-ui';
 import { useCommonT } from '@cortex/platform-i18n';
 import { AdminShell } from './admin/AdminShell';
 import { ChromeFrame } from './ChromeFrame';
@@ -19,7 +19,8 @@ export function App() {
   const t = useCommonT();
   const me = useMe();
   const [themeClass, setThemeClass] = useState<string | null>(null);
-  const chromeTheme = useMemo(() => ({ themeClass, setThemeClass }), [themeClass]);
+  const [headerApp, setHeaderApp] = useState<HeaderApp | null>(null);
+  const chromeTheme = useMemo(() => ({ themeClass, setThemeClass, headerApp, setHeaderApp }), [themeClass, headerApp]);
   if (me.isLoading) return null;
   const signedOut = me.error instanceof ApiError && (me.error.code === 'signed-out' || me.error.status === 401);
   if (me.isError && !signedOut) {

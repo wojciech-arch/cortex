@@ -86,11 +86,11 @@ describe('Journal', () => {
     expect(document.body.textContent).not.toContain('tajna fraza');
   });
 
-  it('links home and to a new session', async () => {
+  it('has no navigation row of its own', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async (input: RequestInfo | URL) => json(String(input).includes('/home') ? home : journal)));
     renderJournal();
-    expect((await screen.findByRole('link', { name: 'APORIA' })).getAttribute('href')).toBe('/aporia');
-    expect(screen.getByRole('link', { name: 'Nowa sesja' }).getAttribute('href')).toBe('/aporia/start');
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('navigation')).toBeNull();
   });
 
   it('fits a 375 px phone: 44 px targets and 16 px text throughout, confirm form included', async () => {
@@ -167,13 +167,11 @@ describe('JournalEntry — the full record', () => {
     </Routes></MemoryRouter></QueryClientProvider>);
   };
 
-  it('links home, to the journal and to a new session, and focuses the h1 once loaded', async () => {
+  it('has no navigation row of its own, and focuses the h1 once loaded', async () => {
     mountEntry(full);
     const h1 = await screen.findByRole('heading', { level: 1, name: 'Dwie karty' });
     await waitFor(() => expect(document.activeElement).toBe(h1));
-    expect(screen.getByRole('link', { name: 'APORIA' }).getAttribute('href')).toBe('/aporia');
-    expect(screen.getByRole('link', { name: 'Dziennik' }).getAttribute('href')).toBe('/aporia/journal');
-    expect(screen.getByRole('link', { name: 'Nowa sesja' }).getAttribute('href')).toBe('/aporia/start');
+    expect(screen.queryByRole('navigation')).toBeNull();
   });
 
   it('numbers the cards in order when an archived position leaves a gap in idx, and keeps each label', async () => {

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useAporiaT } from '../t';
-import { linkClass } from './AppNav';
+import { linkClass } from './linkClasses';
 
 /** Shown in place of a page's content when the API answers 401, so no form sits above a dead end. */
 export function SignedOut() {

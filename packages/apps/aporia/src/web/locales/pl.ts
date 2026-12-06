@@ -10,7 +10,7 @@ export const aporiaPl = {
     needInvitation: 'Aby korzystać z APORII, potrzebujesz linku z zaproszeniem. Otwórz go, a wrócisz tutaj.',
     loading: 'Wczytywanie…', retry: 'Spróbuj ponownie',
   },
-  nav: { label: 'Nawigacja APORII', journal: 'Dziennik', newSession: 'Nowa sesja', admin: 'Administracja' },
+  nav: { journal: 'Dziennik', newSession: 'Nowa sesja', admin: 'Administracja' },
   signedOut: { title: 'Nie jesteś zalogowany.', restore: 'Mam już dziennik', login: 'Zaloguj się' },
   manifest: { title: 'Manifest' },
   checkin: { title: 'Co się wydarzyło?', move: 'Ruch, który przyjąłeś(-aś)', note: 'Krótka notatka', save: 'Zapisz', dismiss: 'Pomiń' },

@@ -52,7 +52,8 @@ describe('Home', () => {
   it('shows the start link and the manifest from GET /home, with no language notice in Polish', async () => {
     serve(() => json(homeData()));
     mount(<Home />);
-    expect((await screen.findAllByRole('link', { name: 'Nowa sesja' })).length).toBe(2);
+    expect((await screen.findAllByRole('link', { name: 'Nowa sesja' })).length).toBe(1);
+    expect(screen.queryByRole('navigation')).toBeNull();
     await expectManifest();
     expect(screen.queryByText(LANGUAGE_NOTICE)).toBeNull();
   });
@@ -61,7 +62,7 @@ describe('Home', () => {
     serve(() => json(homeData()));
     mount(<Home />);
     const heading = await screen.findByRole('heading', { level: 2, name: aporiaPl.home.start });
-    const cta = screen.getAllByRole('link', { name: 'Nowa sesja' }).find((l) => l.closest('nav') === null);
+    const cta = screen.getByRole('link', { name: 'Nowa sesja' });
     expect(cta?.getAttribute('href')).toBe('/aporia/start');
     expect(heading.compareDocumentPosition(cta!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

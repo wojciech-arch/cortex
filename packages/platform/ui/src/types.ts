@@ -14,5 +14,6 @@ export interface AppWeb {
   locales: Record<Locale, () => Promise<Record<string, unknown>>>;
   welcomeNotice?: ComponentType;
   themeClass?: string;
-  ownNav?: boolean;
+  brand?: string;
+  HeaderActions?: ComponentType;
 }

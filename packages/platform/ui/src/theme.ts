@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useSyncExternalStore, type ComponentType } from 'react';
 
 export type ThemeChoice = 'auto' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
@@ -71,12 +71,26 @@ export function useThemePreference(): { choice: ThemeChoice; resolved: ResolvedT
   return { choice, resolved: resolveTheme(choice, dark), setChoice };
 }
 
+export interface HeaderApp {
+  slug: string;
+  isAdmin: boolean;
+  brand?: string;
+  Actions?: ComponentType;
+}
+
 export interface ChromeTheme {
   themeClass: string | null;
   setThemeClass(c: string | null): void;
+  headerApp: HeaderApp | null;
+  setHeaderApp(app: HeaderApp | null): void;
 }
 
-export const ChromeThemeContext = createContext<ChromeTheme>({ themeClass: null, setThemeClass: () => undefined });
+export const ChromeThemeContext = createContext<ChromeTheme>({
+  themeClass: null,
+  setThemeClass: () => undefined,
+  headerApp: null,
+  setHeaderApp: () => undefined,
+});
 
 export function useChromeTheme(): ChromeTheme {
   return useContext(ChromeThemeContext);

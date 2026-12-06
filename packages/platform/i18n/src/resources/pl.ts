@@ -1,6 +1,6 @@
 export const commonPl = {
   nav: { catalogue: 'Aplikacje', admin: 'Administracja', signOut: 'Wyloguj', language: 'Język',
-    signOutConfirm: 'Zachowaj swoją frazę — będzie potrzebna, aby tu wrócić.', signOutAnyway: 'Wyloguj mimo to', stay: 'Zostań',
+    signOutConfirm: 'Zachowaj swoją frazę — będzie potrzebna, aby tu wrócić.', signOutAnyway: 'Wyloguj mimo to', stay: 'Zostań', menu: 'Menu', guest: 'Gość',
   },
   theme: { label: 'Motyw', auto: 'Auto', light: 'Jasny', dark: 'Ciemny' },
   auth: {

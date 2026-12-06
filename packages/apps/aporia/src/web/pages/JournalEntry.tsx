@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Page } from '@cortex/platform-ui';
 import { api, type DialogMessage, type DialogMode, type Message, type SessionCard, type SessionDetail } from '../api';
 import { AiText } from '../components/AiText';
-import { AppNav } from '../components/AppNav';
 import { CardView } from '../components/CardView';
 import { SignedOut } from '../components/SignedOut';
 import { isSignedOut } from '../errors';
@@ -49,7 +48,6 @@ export function JournalEntry() {
   }
   return (
     <Page>
-      <AppNav />
       <h1 ref={heading} tabIndex={-1} className="text-3xl tracking-wide outline-none">{s.spread.name}</h1>
       <figure className="mb-10 mt-4">
         <figcaption className="sr-only">{t('session.situation')}</figcaption>

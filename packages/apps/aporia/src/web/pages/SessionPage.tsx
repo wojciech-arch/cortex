@@ -3,7 +3,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, CrisisScreen, Page } from '@cortex/platform-ui';
 import { api, type SessionCard } from '../api';
-import { AppNav } from '../components/AppNav';
 import { CardDetail, sessionKey, useReveals } from '../components/CardDetail';
 import { DialogPanel } from '../components/DialogPanel';
 import { RevealCard } from '../components/RevealCard';
@@ -95,7 +94,6 @@ function SessionView({ id }: { id: string }) {
 
   return (
     <Page className={board ? 'md:max-w-5xl' : ''}>
-      <AppNav />
       <h1 ref={heading} tabIndex={-1} className={`text-3xl tracking-wide outline-none ${reading}`}>{s.spread.name}</h1>
       <figure className={`mt-4 ${reading}`}>
         <figcaption className="sr-only">{t('session.situation')}</figcaption>

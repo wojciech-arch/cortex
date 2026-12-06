@@ -12,7 +12,7 @@ export const aporiaEn: AporiaResources = {
     needInvitation: 'You need an invitation link to use APORIA. Open it and you will land back here.',
     loading: 'Loading…', retry: 'Try again',
   },
-  nav: { label: 'APORIA navigation', journal: 'Journal', newSession: 'New session', admin: 'Admin' },
+  nav: { journal: 'Journal', newSession: 'New session', admin: 'Admin' },
   signedOut: { title: 'You are not signed in.', restore: 'I already have a journal', login: 'Sign in' },
   manifest: { title: 'Manifesto' },
   checkin: { title: 'What happened?', move: 'The move you accepted', note: 'Short note', save: 'Save', dismiss: 'Skip' },

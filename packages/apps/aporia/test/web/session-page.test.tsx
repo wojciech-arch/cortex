@@ -103,13 +103,12 @@ const openPanel = async () => fireEvent.click(await screen.findByRole('button', 
 const textbox = () => screen.getByRole('textbox', { name: 'Twoja odpowiedź…' }) as HTMLTextAreaElement;
 
 describe('SessionPage — page and cards', () => {
-  it('shows the spread name, the situation as a quote, and links home and to the journal', async () => {
+  it('shows the spread name, the situation as a quote, and has no navigation row of its own', async () => {
     fakeServer(detail(1));
     mount();
     expect(await screen.findByRole('heading', { level: 1, name: 'Pojedynczy wgląd' })).toBeTruthy();
     expect(screen.getByText(SITUATION).closest('blockquote')).not.toBeNull();
-    expect(screen.getByRole('link', { name: 'APORIA' }).getAttribute('href')).toBe('/aporia');
-    expect(screen.getByRole('link', { name: 'Dziennik' }).getAttribute('href')).toBe('/aporia/journal');
+    expect(screen.queryByRole('navigation')).toBeNull();
   });
 
   it('moves focus to the h1 once the session loads', async () => {
@@ -400,7 +399,7 @@ describe('SessionPage — DIALOG panel', () => {
     expect(textbox().className).toMatch(/(^|\s)w-full(\s|$)/);
     expect(textbox().className).toMatch(/(^|\s)text-base(\s|$)/);
     expect(screen.getByRole('button', { name: aporiaPl.dialog.finish }).className).toMatch(/(^|\s)min-h-11(\s|$)/);
-    for (const link of screen.getAllByRole('link')) expect(link.className).toMatch(/(^|\s)min-h-11(\s|$)/);
+    for (const link of screen.queryAllByRole('link')) expect(link.className).toMatch(/(^|\s)min-h-11(\s|$)/);
   });
 });
 

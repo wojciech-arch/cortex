@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, Button, Page } from '@cortex/platform-ui';
 import { api } from '../api';
-import { AppNav, linkClass } from '../components/AppNav';
+import { linkClass } from '../components/linkClasses';
 import { CheckinCard } from '../components/CheckinCard';
 import { SignedOut } from '../components/SignedOut';
 import { isSignedOut } from '../errors';
@@ -48,7 +48,6 @@ export function Journal() {
 
   return (
     <Page title={t('journal.title')}>
-      <AppNav />
       {checkins.length ? <ul className="mb-8 space-y-3">{checkins.map((c) => <CheckinCard key={`${c.sessionId}:${c.positionIdx}`} c={c} />)}</ul> : null}
       {!q.data ? <p aria-busy="true">{t('home.loading')}</p> : null}
       {q.data && items.length === 0 ? <p>{t('journal.empty')}</p> : null}

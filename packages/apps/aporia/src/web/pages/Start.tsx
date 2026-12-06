@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, Button, Page } from '@cortex/platform-ui';
 import { api } from '../api';
-import { AppNav } from '../components/AppNav';
 import { ContentLanguageNotice } from '../components/ContentLanguageNotice';
 import { SignedOut } from '../components/SignedOut';
 import { isSignedOut } from '../errors';
@@ -43,7 +42,6 @@ export function Start() {
 
   return (
     <Page title={t('home.start')}>
-      <AppNav />
       {home.data ? <ContentLanguageNotice language={home.data.contentLanguage} fallback={home.data.fallback} /> : null}
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (valid && !create.isPending) create.mutate(); }} className="space-y-6">
         <div>

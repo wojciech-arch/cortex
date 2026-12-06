@@ -7,6 +7,7 @@ import { RulesAdmin } from './admin/RulesAdmin';
 import { SettingsAdmin } from './admin/SettingsAdmin';
 import { SpreadsAdmin } from './admin/SpreadsAdmin';
 import { StatsAdmin } from './admin/StatsAdmin';
+import { HeaderActions } from './components/HeaderActions';
 import { Home } from './pages/Home';
 import { Journal } from './pages/Journal';
 import { JournalEntry } from './pages/JournalEntry';
@@ -38,7 +39,8 @@ const appWeb: AppWeb = {
   },
   welcomeNotice: WelcomeNotice,
   themeClass: 'aporia-theme',
-  ownNav: true,
+  brand: 'APORIA',
+  HeaderActions,
 };
 
 export default appWeb;
