@@ -3,7 +3,7 @@ import type { SessionCard, SpreadView } from '../api';
 import { useAporiaT } from '../t';
 import { errorText } from '../useLocale';
 import { useReveals } from './CardDetail';
-import { CardView, faceVariant } from './CardView';
+import { CardView, faceVariant, romanNumeral } from './CardView';
 import { RevealCard } from './RevealCard';
 
 type Position = SpreadView['positions'][number];
@@ -120,6 +120,7 @@ function GridCell({ card, number, position, shown, selected, onSelect }: CellPro
         {shown ? (
           <>
             <span aria-hidden="true" className="text-xs font-medium tracking-[0.3em]">{t('card.signature')}</span>
+            {card.card.group === 'arcana' && card.card.number !== null ? <span className="text-sm">{romanNumeral(card.card.number)}</span> : null}
             {card.card.imagePath ? <img src={card.card.imagePath} alt="" className="aspect-square w-16 max-w-full" /> : null}
             <span className="max-w-full break-words text-base font-medium uppercase tracking-wide">{card.card.name}</span>
           </>

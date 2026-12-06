@@ -2,7 +2,7 @@ import type { Locale } from '@cortex/platform-core';
 
 export type AdminErrorCode =
   | 'invalid' | 'not-found' | 'precondition' | 'main-required' | 'positions-required' | 'too-many-slots' | 'last-slot'
-  | 'number-taken' | 'bad-symbol' | 'last-card';
+  | 'number-taken' | 'bad-symbol' | 'last-card' | 'last-spread';
 
 export class AdminError extends Error {
   constructor(readonly code: AdminErrorCode, message: string) {

@@ -95,7 +95,7 @@ describe('aporia.css', () => {
   it('sets the platform chrome variables for both modes and never targets platform utility classes', () => {
     for (const mode of ['dark', 'light']) {
       const body = block(`.aporia-theme[data-theme='${mode}']`);
-      for (const v of ['--chrome-bg', '--chrome-ink', '--chrome-line', '--chrome-pressed-bg', '--chrome-pressed-ink']) expect(body).toContain(v);
+      for (const v of ['--chrome-bg', '--chrome-ink', '--chrome-line', '--chrome-pressed-bg', '--chrome-pressed-ink', '--chrome-alert']) expect(body).toContain(v);
     }
     expect(css).not.toMatch(/\.(text|bg|border)-(stone|red|amber)/);
   });

@@ -251,11 +251,27 @@ describe('spreads: add, archive and restore', () => {
   it('archives a spread out of the start list and restores it as a draft', () => {
     const db = freshDb();
     const s = listAdminSpreads(db).find((x) => x.slug === 'pojedynczy-wglad')!;
+    db.prepare(`UPDATE spread SET status = 'published' WHERE slug = 'slepy-punkt'`).run();
     setSpreadStatus(db, s.id, 'archived', A1, T0);
     expect(spreadOf(db, s.id).status).toBe('archived');
     expect(listPublishedSpreads(db, 'pl').map((x) => x.slug)).not.toContain('pojedynczy-wglad');
     setSpreadStatus(db, s.id, 'draft', A1, T0);
     expect(spreadOf(db, s.id).status).toBe('draft');
+  });
+  it.each(['archived', 'draft'] as const)('refuses to move the last published spread to %s with last-spread, and keeps it published', (target) => {
+    const db = freshDb();
+    db.prepare(`UPDATE spread SET status = 'draft' WHERE slug != 'pojedynczy-wglad'`).run();
+    const s = listAdminSpreads(db).find((x) => x.slug === 'pojedynczy-wglad')!;
+    expect(adminError(() => setSpreadStatus(db, s.id, target, A1, T0))).toMatchObject({ code: 'last-spread', message: expect.stringMatching(/Publish another/) });
+    expect(spreadOf(db, s.id).status).toBe('published');
+    expect(listPublishedSpreads(db, 'pl').map((x) => x.slug)).toEqual(['pojedynczy-wglad']);
+  });
+  it('lets a draft spread be archived while one spread stays published', () => {
+    const db = freshDb();
+    db.prepare(`UPDATE spread SET status = 'draft' WHERE slug != 'pojedynczy-wglad'`).run();
+    const other = listAdminSpreads(db).find((x) => x.slug !== 'pojedynczy-wglad')!;
+    setSpreadStatus(db, other.id, 'archived', A1, T0);
+    expect(spreadOf(db, other.id).status).toBe('archived');
   });
 });
 
@@ -630,6 +646,7 @@ describe('spread admin routes', () => {
   });
   it('archives and restores a spread over HTTP', async () => {
     const { app, db } = adminApp();
+    db.prepare(`UPDATE spread SET status = 'published' WHERE slug = 'slepy-punkt'`).run();
     await request(app).post('/admin/spreads/1/status').set(admin).send({ status: 'archived' }).expect(204);
     expect(spreadOf(db, 1).status).toBe('archived');
     await request(app).post('/admin/spreads/1/status').set(admin).send({ status: 'draft' }).expect(204);
@@ -658,6 +675,7 @@ describe('an archived spread', () => {
     const { app, db } = testApp({ run: async () => ({ kind: 'ok' as const, text: '' }) });
     const user = { 'x-test-user': 'u1' };
     const id = listAdminSpreads(db).find((x) => x.slug === 'pojedynczy-wglad')!.id;
+    db.prepare(`UPDATE spread SET status = 'published' WHERE slug = 'slepy-punkt'`).run();
     setSpreadStatus(db, id, 'archived', A1, T0);
     const home = await request(app).get('/home?locale=pl').set(user).expect(200);
     expect(home.body.spreads.map((s: { slug: string }) => s.slug)).not.toContain('pojedynczy-wglad');
@@ -814,6 +832,12 @@ describe('card routes: add, symbols, archive and restore', () => {
     expect(res.body.symbols).toHaveLength(25);
     expect(res.body.symbols[0]).toEqual({ id: 'arcana-01', path: '/apps/aporia/cards/arcana-01.svg' });
     await request(app).get('/admin/cards/symbols').set(member).expect(403);
+  });
+  it('answers 409 last-spread over HTTP when the only published spread is archived', async () => {
+    const { app, db } = adminApp();
+    db.prepare(`UPDATE spread SET status = 'draft' WHERE slug != 'pojedynczy-wglad'`).run();
+    const id = (db.prepare(`SELECT id FROM spread WHERE slug = 'pojedynczy-wglad'`).pluck().get()) as number;
+    expect((await request(app).post(`/admin/spreads/${id}/status`).set(admin).send({ status: 'archived' }).expect(409)).body.code).toBe('last-spread');
   });
   it('archives over HTTP, restores, and answers 409 last-card and 409 main-incomplete', async () => {
     const { app, db } = adminApp();

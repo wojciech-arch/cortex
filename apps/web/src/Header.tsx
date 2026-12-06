@@ -25,7 +25,7 @@ export function Header() {
           <HeaderMenu onError={setError} />
         </div>
       </div>
-      {error ? <p role="alert" className="mt-1 text-red-700">{error}</p> : null}
+      {error ? <p role="alert" className="mt-1 text-[color:var(--chrome-alert,#b91c1c)]">{error}</p> : null}
     </header>
   );
 }

@@ -118,6 +118,26 @@ describe('Header menu', () => {
     expect(admin).not.toContain('underline');
   });
 
+  it('reads the sign-out error colour from --chrome-alert with a neutral fallback, so it passes AA on the dark app header', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 500 })));
+    renderHeader({ me: { name: 'Ewa', isAnonymous: false } });
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Wyloguj' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.className).toContain('text-[color:var(--chrome-alert,#b91c1c)]');
+    expect(alert.className).not.toContain('text-red-700');
+  });
+
+  it('renders the language buttons and the account label at 16 px', () => {
+    renderHeader({ me: { name: 'Ewa', isAnonymous: false } });
+    expect(screen.getByRole('button', { name: 'Ewa' }).querySelector('span')?.className).toContain('text-base');
+    open();
+    for (const b of Array.from(screen.getByRole('group', { name: 'Język' }).querySelectorAll('button'))) {
+      expect(b.className).toMatch(/\btext-base\b/);
+      expect(b.className).toMatch(/\bmin-h-11\b/);
+    }
+  });
+
   it('closes the panel when Administracja is followed', () => {
     renderHeader({ headerApp: aporia(true), path: '/aporia' });
     open();

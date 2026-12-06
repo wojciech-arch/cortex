@@ -108,6 +108,35 @@ describe('CardView', () => {
     expect(article.className).not.toContain('bg-stone-50');
   });
 
+  it('keeps the atlas arcana face for an arcanum with no symbol, and shows a number past 22', () => {
+    const noSymbol: Card = { ...atlasView('arcana-01'), id: 'arcana-30', number: 30, name: 'PRÓG', imagePath: null };
+    render(<CardView card={noSymbol} />);
+    const article = screen.getByRole('article');
+    expect(article.dataset.variant).toBe('arcana');
+    expect(screen.getByText('A P O R I A')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'PRÓG' })).toBeTruthy();
+    expect(screen.getByText('XXX')).toBeTruthy();
+    expect(document.querySelector('img')).toBeNull();
+    expect(document.body.textContent).not.toContain('undefined');
+  });
+
+  it('numbers arcana 1 to 99 in Roman numerals', () => {
+    for (const [n, roman] of [[1, 'I'], [22, 'XXII'], [23, 'XXIII'], [49, 'XLIX'], [99, 'XCIX']] as const) {
+      render(<CardView card={{ ...atlasView('arcana-01'), number: n, imagePath: null }} />);
+      expect(screen.getByText(roman)).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('keeps the accent face and the Interwencja label for an axiom with no symbol', () => {
+    render(<CardView card={{ ...atlasView('axiom-czas'), imagePath: null }} />);
+    expect(screen.getByRole('article').dataset.variant).toBe('axiom');
+    expect(screen.getByText('Interwencja')).toBeTruthy();
+    expect(screen.queryByText('Pytanie konfrontacyjne')).toBeNull();
+    expect(screen.queryByText(/Aksjomat ·/)).toBeNull();
+    expect(document.querySelector('img')).toBeNull();
+  });
+
   it('fits a 375 px phone: full width, no fixed width, body text at least 16 px', () => {
     render(<CardView card={atlasView('arcana-01')} />);
     const article = screen.getByRole('article');

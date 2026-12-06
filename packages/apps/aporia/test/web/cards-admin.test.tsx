@@ -40,6 +40,12 @@ const apiCalls = (m: ReturnType<typeof vi.fn>) => m.mock.calls.filter((c) => !(c
 const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
 describe('CardsAdmin', () => {
+  it('shows only the count once arcana pass the original 22, never 23/22', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ ...list, progress: { arcana: { published: 23, target: 22 }, axioms: { published: 3, target: 3 } } })));
+    wrap(<CardsAdmin />);
+    expect(await screen.findByText('Arcana: 23, Aksjomaty: 3 / 3')).toBeTruthy();
+  });
+
   it('shows arcana and axiom progress and lists live cards with their languages and status', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(list)));
     wrap(<CardsAdmin />);

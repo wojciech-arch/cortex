@@ -18,5 +18,11 @@
 
 ## Uwagi przy wdrożeniu
 
-- Migracje 0008–0012 uruchamiają się przy starcie aplikacji. Skrypt `deploy.sh` robi wcześniej kopię zapasową bazy.
-- Zalecamy próbę na kopii bazy produkcyjnej przed wdrożeniem.
+- Migracje 0008–0012 uruchamiają się przy starcie aplikacji. Skrypt `deploy.sh` robi wcześniej kopię zapasową baz w `backups/<znacznik czasu>/`.
+- Przed wdrożeniem zrób próbę na kopii bazy produkcyjnej. Próba obejmuje wszystkie migracje 0008–0012.
+- **Wycofanie.** Migracje są jednokierunkowe (0008 usuwa kolumny `rule.title` i `rule.body`, 0010 odtwarza tabelę `spread`), więc poprzednia wersja (cf8e508) nie działa na nowej bazie. Samo wycofanie kodu jest niebezpieczne: aplikacja wystartuje, ale zepsuje się rozmowa z AI, manifest i reguły w administracji. Aby wycofać:
+  1. Zatrzymaj `cortex` w pm2 (`pm2 stop cortex`).
+  2. Rozpakuj kopie sprzed wdrożenia, `backups/<znacznik sprzed wdrożenia>/**/*.db.gz`, do `data/` pod tymi samymi ścieżkami (`gunzip -c <plik>.db.gz > data/<ścieżka>.db`).
+  3. Usuń pliki `*.db-wal` i `*.db-shm` obok przywróconych baz.
+  4. Wdroż poprzedni commit cf8e508 i uruchom aplikację (`pm2 startOrReload`).
+  Zmiany wprowadzone po wdrożeniu (sesje, karty, reguły) giną razem z przywróconą bazą.

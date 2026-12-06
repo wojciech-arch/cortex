@@ -108,6 +108,20 @@ describe('SpreadBoard', () => {
     expect(down.className.split(' ')).toContain('bg-ap-card');
   });
 
+  it('shows the number on a revealed arcana face with no symbol, and the accent face for a symbol-less axiom', async () => {
+    const d = detail(2, [0, 1]);
+    const [first, second] = d.cards;
+    if (!first || !second) throw new Error('fixture needs two cards');
+    first.card = { ...first.card, group: 'arcana', number: 23 };
+    second.card = { ...second.card, group: 'axiom' };
+    fakeServer(d);
+    mount();
+    const g = await grid();
+    expect(g.getByRole('button', { name: /Karta 1/ }).textContent).toContain('XXIII');
+    expect(g.getByRole('button', { name: /Karta 1/ }).textContent).not.toContain('undefined');
+    expect(g.getByRole('button', { name: /Karta 2/ }).dataset.variant).toBe('axiom');
+  });
+
   it('selects the revealed card on load', async () => {
     fakeServer(detail(3, [2]));
     mount();

@@ -15,6 +15,9 @@ import { useFlash } from './useFlash';
 
 const STATUS_LABEL = { draft: 'admin.statusDraft', published: 'admin.statusPublished', retired: 'admin.statusRetired' } as const;
 
+/** Past the original target (arcana may be numbered up to 99) a ratio like 23 / 22 would be wrong, so only the count shows. */
+const progressText = ({ published, target }: { published: number; target: number }): string => (published > target ? String(published) : `${published} / ${target}`);
+
 function isGroup(v: string): v is CardGroup {
   return (GROUPS as string[]).includes(v);
 }
@@ -122,8 +125,7 @@ export function CardsAdmin() {
       {q.data ? (
         <p className="font-medium">
           {t('admin.progress', {
-            arcana: q.data.progress.arcana.published, arcanaTarget: q.data.progress.arcana.target,
-            axioms: q.data.progress.axioms.published, axiomsTarget: q.data.progress.axioms.target,
+            arcana: progressText(q.data.progress.arcana), axioms: progressText(q.data.progress.axioms),
           })}
         </p>
       ) : null}

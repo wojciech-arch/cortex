@@ -12,7 +12,7 @@ import { TranslationError } from './translations';
 
 const ADMIN_STATUS: Record<AdminError['code'], number> = {
   invalid: 400, 'not-found': 404, precondition: 409, 'main-required': 400, 'positions-required': 400, 'too-many-slots': 400, 'last-slot': 409,
-  'number-taken': 409, 'bad-symbol': 400, 'last-card': 409,
+  'number-taken': 409, 'bad-symbol': 400, 'last-card': 409, 'last-spread': 409,
 };
 
 const Field = z.string().max(4000);

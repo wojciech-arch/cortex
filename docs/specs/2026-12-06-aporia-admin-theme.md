@@ -51,7 +51,7 @@ Date: 2026-12-06. This spec builds on `2026-12-05-aporia-alpha.md`, which is liv
         4. **Wyloguj** (signed in only; a guest still gets the keep-your-phrase confirmation)
 - **Chrome.** On app routes, the platform wraps the header and the app in the app's theme class, taken from the web app manifest (`themeClass`). The header uses the tokens there. The catalogue, login and admin pages keep the neutral platform look (alpha spec §2).
 - **Cards.**
-  - Arcana: an ivory face (`#EAE6DC`) in both modes, with ink text and accent labels (ruling R-T10d). `--aporia-card` is not used for the face.
+  - Arcana: in dark mode an ivory face (`#EAE6DC`) with ink text and accent labels (ruling R-T10d). In light mode the face is the card surface (`#F5F2EB`) with a 1 px line edge, because an ivory face would vanish on the ivory page.
   - Axioms: accent background with ivory text in both modes.
   - Legacy (retired) cards render in the same atlas palette as arcana.
 

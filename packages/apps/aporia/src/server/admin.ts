@@ -378,8 +378,12 @@ export function saveSpreadTexts(db: Db, id: number, locale: Locale, texts: Sprea
 /** Restoring an archived spread means setting it back to draft or published; publishing needs the main language complete. */
 export function setSpreadStatus(db: Db, id: number, status: SpreadStatus, actor: Actor, now: Date): void {
   db.transaction(() => {
-    const { slug } = requireSpread(db, id);
+    const { slug, status: current } = requireSpread(db, id);
     if (status === 'published') requireMainComplete(db, id, slug, 'publishing it');
+    if (status !== 'published' && current === 'published') {
+      const published = db.prepare(`SELECT count(*) FROM spread WHERE status = 'published'`).pluck().get() as number;
+      if (published <= 1) throw new AdminError('last-spread', 'This is the last published spread, and archiving or unpublishing it would leave members no way to start a session. Publish another spread first.');
+    }
     db.prepare('UPDATE spread SET status = ? WHERE id = ?').run(status, id);
     touchSpread(db, id, actor, now);
   }).immediate();

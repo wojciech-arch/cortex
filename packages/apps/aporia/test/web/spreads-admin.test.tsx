@@ -136,6 +136,15 @@ describe('SpreadsAdmin', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Rozkład potrzebuje co najmniej jednej pozycji. Dodaj nową, zanim zarchiwizujesz tę.');
   });
 
+  it('shows the Polish last-spread message when the only published spread cannot be archived', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(json({ code: 'last-spread', message: 'raw' }, 409)).mockResolvedValue(json(list)));
+    wrap();
+    await screen.findByRole('heading', { name: 'Dwa lustra' });
+    fireEvent.click(within(article('Dwa lustra')).getAllByRole('button', { name: 'Archiwizuj' }).at(-1)!);
+    expect((await screen.findByRole('alert')).textContent).toBe(aporiaPl.errors.lastSpread);
+    expect(document.body.textContent).not.toContain('raw');
+  });
+
   it('archives a spread and restores an archived one as a draft', async () => {
     const fetchMock = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => (init?.method ? ok() : json(list)));
     vi.stubGlobal('fetch', fetchMock);

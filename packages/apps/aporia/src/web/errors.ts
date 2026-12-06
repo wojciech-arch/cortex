@@ -37,6 +37,7 @@ export const KEY_BY_CODE: Record<string, ErrorKey> = {
   'number-taken': 'errors.numberTaken',
   'bad-symbol': 'errors.badSymbol',
   'last-card': 'errors.lastCard',
+  'last-spread': 'errors.lastSpread',
   'phrase-mismatch': 'errors.phraseMismatch',
   'apps-unavailable': 'errors.appsUnavailable',
   'cleanup-failed': 'errors.cleanupFailed',

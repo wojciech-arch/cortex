@@ -80,7 +80,7 @@ export function HeaderMenu({ onError }: { onError(message: string | null): void 
           <circle cx="12" cy="8" r="4" />
           <path d="M4 21a8 8 0 0 1 16 0" />
         </svg>
-        <span className="hidden max-w-[10rem] truncate sm:inline">{label}</span>
+        <span className="hidden max-w-[10rem] truncate text-base sm:inline">{label}</span>
       </button>
       {open ? (
         <div
@@ -95,7 +95,7 @@ export function HeaderMenu({ onError }: { onError(message: string | null): void 
           <div role="group" aria-label={t('nav.language')} className="flex gap-1">
             {LOCALES.map((l) => (
               <button key={l} type="button" aria-pressed={l === current} onClick={() => void switchLocale(l)}
-                className={`min-h-11 min-w-11 rounded px-2 py-1 ${ring} aria-pressed:bg-[var(--chrome-pressed-bg,#1c1917)] aria-pressed:text-[var(--chrome-pressed-ink,#fafaf9)] ${focus}`}>
+                className={`min-h-11 min-w-11 rounded px-2 py-1 text-base ${ring} aria-pressed:bg-[var(--chrome-pressed-bg,#1c1917)] aria-pressed:text-[var(--chrome-pressed-ink,#fafaf9)] ${focus}`}>
                 {l.toUpperCase()}
               </button>
             ))}
