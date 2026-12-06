@@ -8,6 +8,12 @@ beforeAll(async () => { await initI18n('pl'); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const readBlob = (blob: Blob) => new Promise<string>((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result));
+  reader.onerror = () => reject(reader.error);
+  reader.readAsText(blob);
+});
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 describe('LinksPanel', () => {
@@ -180,22 +186,56 @@ describe('LinksPanel', () => {
       expect(JSON.stringify(qc.getQueryCache().getAll().map((q) => q.state.data))).not.toContain('secret');
     });
 
-    it('shows the copy-failed alert when the clipboard refuses', async () => {
+    it('shows the URL in the banner for manual copying when the clipboard refuses', async () => {
       stubClipboard(async () => { throw new Error('denied'); });
       stubApi([link({ id: 'a', copyable: true })]);
       renderPanel();
       fireEvent.click(await screen.findByRole('button', { name: 'Kopiuj link' }));
       expect((await screen.findByRole('alert')).textContent).toContain('Nie udało się skopiować');
+      expect(screen.getByText('https://x/aporia/welcome#t=secret')).toBeTruthy();
     });
 
-    it('shows the copy-failed alert when the server cannot give the URL', async () => {
+    it('says the link is gone on 404 not-copyable and reloads the list', async () => {
       stubClipboard(async () => {});
-      stubApi([link({ id: 'a', copyable: true })], () => json({ code: 'not-copyable', message: 'SERVER-DETAIL' }, 404));
+      const fetchMock = stubApi([link({ id: 'a', copyable: true })], () => json({ code: 'not-copyable', message: 'SERVER-DETAIL' }, 404));
       renderPanel();
       fireEvent.click(await screen.findByRole('button', { name: 'Kopiuj link' }));
       const alert = await screen.findByRole('alert');
-      expect(alert.textContent).toContain('Nie udało się skopiować');
+      expect(alert.textContent).toBe('Tego linku nie da się już skopiować. Utwórz nowy link.');
       expect(writeText).not.toHaveBeenCalled();
+      await waitFor(() => expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/share-links')).length).toBeGreaterThan(1));
+    });
+
+    it('starts the clipboard write inside the click through a Promise-backed ClipboardItem when available', async () => {
+      stubClipboard(async () => {});
+      class FakeItem { constructor(readonly data: Record<string, Promise<Blob>>) {} }
+      vi.stubGlobal('ClipboardItem', FakeItem);
+      const write = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText, write } });
+      let release: () => void = () => {};
+      const gate = new Promise<void>((r) => { release = r; });
+      const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+        if (!url.endsWith('/url')) return json({ links: [link({ id: 'a', copyable: true })] });
+        await gate;
+        return json({ url: 'https://x/aporia/welcome#t=secret' });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      renderPanel();
+      fireEvent.click(await screen.findByRole('button', { name: 'Kopiuj link' }));
+      expect(write).toHaveBeenCalledTimes(1);
+      release();
+      const item = write.mock.calls[0]![0][0] as FakeItem;
+      expect(await readBlob(await item.data['text/plain']!)).toBe('https://x/aporia/welcome#t=secret');
+      expect(await screen.findByRole('button', { name: 'Skopiowano' })).toBeTruthy();
+      expect(writeText).not.toHaveBeenCalled();
+    });
+
+    it('shows the localized error for other server failures', async () => {
+      stubClipboard(async () => {});
+      stubApi([link({ id: 'a', copyable: true })], () => json({ code: 'internal', message: 'SERVER-DETAIL' }, 500));
+      renderPanel();
+      fireEvent.click(await screen.findByRole('button', { name: 'Kopiuj link' }));
+      expect((await screen.findByRole('alert')).textContent).not.toContain('SERVER-DETAIL');
     });
   });
 });

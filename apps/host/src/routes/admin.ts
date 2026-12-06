@@ -219,7 +219,7 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
   });
 
   r.get('/apps/:slug/share-links', appAdmin, (req, res) => {
-    res.json({ links: listShareLinks(db, appOf(req).meta.slug) });
+    res.json({ links: listShareLinks(db, appOf(req).meta.slug, new Date(), deps.shareLinkKey) });
   });
 
   r.post('/apps/:slug/share-links', appAdmin, (req, res) => {
@@ -243,13 +243,14 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
     if (token === null) {
       return fail(res, 404, 'not-copyable', 'This link cannot be copied: it was created before copying existed, is no longer active, or the server secret changed. Create a new link.');
     }
+    log.info('share link revealed', { app: meta.slug, linkId: params.success ? params.data.id : null, actorId: actor(res).id });
     res.json({ url: shareLinkUrl(meta.slug, token) });
   });
 
   r.delete('/apps/:slug/share-links/:id', appAdmin, (req, res) => {
     const { meta } = appOf(req);
     const params = ShareLinkIdParam.safeParse(req.params);
-    const active = params.success && listShareLinks(db, meta.slug).some((l) => l.id === params.data.id && l.revokedAt === null);
+    const active = params.success && listShareLinks(db, meta.slug, new Date(), deps.shareLinkKey).some((l) => l.id === params.data.id && l.revokedAt === null);
     if (!params.success || !active) return fail(res, 404, 'not-found', 'Share link not found or already revoked. Reload the list.');
     revokeShareLink(db, meta.slug, params.data.id);
     res.status(204).end();

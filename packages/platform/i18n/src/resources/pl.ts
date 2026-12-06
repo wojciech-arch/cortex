@@ -59,7 +59,7 @@ export const commonPl = {
     reset: 'Przywróć domyślny', versions: 'Wersje', active: 'aktywna', activate: 'Aktywuj', newVersion: 'Nowa wersja',
     testScenarios: 'Testuj na scenariuszach', role: 'Rola', addAccount: 'Dodaj konto',
     loading: 'ładowanie', saved: 'Zapisano', confirmRemove: 'Potwierdź usunięcie',
-    copy: 'Kopiuj', copyLink: 'Kopiuj link', copied: 'Skopiowano', copyFailed: 'Nie udało się skopiować — zaznacz link i skopiuj go ręcznie.',
+    copy: 'Kopiuj', copyLink: 'Kopiuj link', copyLinkGone: 'Tego linku nie da się już skopiować. Utwórz nowy link.', copied: 'Skopiowano', copyFailed: 'Nie udało się skopiować — zaznacz link i skopiuj go ręcznie.',
     email: 'E-mail', name: 'Imię', password: 'Hasło (min. 12 znaków)',
     passwordConfirm: 'Powtórz hasło', passwordMismatch: 'Hasła nie są takie same. Wpisz to samo hasło w obu polach.',
     setPassword: 'Ustaw nowe hasło', savePassword: 'Zapisz hasło', passwordChanged: 'Hasło zmienione. Ta osoba zostanie wylogowana na wszystkich urządzeniach.',

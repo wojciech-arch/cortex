@@ -58,29 +58,36 @@ export function consumeShareLink(db: Db, token: string, now: Date): ConsumeShare
   }).immediate();
 }
 
-interface ListRow extends Omit<ShareLinkInfo, 'status' | 'copyable'> { hasToken: number }
+interface ListRow extends Omit<ShareLinkInfo, 'status' | 'copyable'> { tokenEnc: string | null; tokenHash: string }
 
 const statusOf = (r: { revokedAt: string | null; expiresAt: string | null; maxUses: number | null; uses: number }, iso: string): ShareLinkStatus =>
   r.revokedAt ? 'revoked' : r.expiresAt && r.expiresAt <= iso ? 'expired' : r.maxUses !== null && r.uses >= r.maxUses ? 'used-up' : 'active';
 
-export function listShareLinks(db: Db, app: string, now: Date = new Date()): ShareLinkInfo[] {
+/** Null unless the stored token decrypts and still hashes to the row's token_hash, so a swapped ciphertext is never served. */
+function openToken(tokenKey: Buffer, id: string, tokenEnc: string | null, tokenHash: string): string | null {
+  if (!tokenEnc) return null;
+  const token = decryptToken(tokenKey, id, tokenEnc);
+  return token !== null && hashToken(token) === tokenHash ? token : null;
+}
+
+export function listShareLinks(db: Db, app: string, now: Date, tokenKey: Buffer): ShareLinkInfo[] {
   const rows = db.prepare(`SELECT id, label, max_uses AS maxUses, uses, expires_at AS expiresAt, revoked_at AS revokedAt, created_at AS createdAt,
-    token_enc IS NOT NULL AS hasToken FROM share_link WHERE app = ? ORDER BY created_at DESC`).all(app) as ListRow[];
+    token_enc AS tokenEnc, token_hash AS tokenHash FROM share_link WHERE app = ? ORDER BY created_at DESC`).all(app) as ListRow[];
   const iso = now.toISOString();
-  return rows.map(({ hasToken, ...r }) => {
+  return rows.map(({ tokenEnc, tokenHash, ...r }) => {
     const status = statusOf(r, iso);
-    return { ...r, status, copyable: status === 'active' && hasToken === 1 };
+    return { ...r, status, copyable: status === 'active' && openToken(tokenKey, r.id, tokenEnc, tokenHash) !== null };
   });
 }
 
 /** The raw token of one active link, or null when it cannot be shown: wrong app, not active, legacy row, or undecryptable. */
 export function revealShareLinkToken(db: Db, tokenKey: Buffer, app: string, id: string, now: Date = new Date()): string | null {
-  const row = db.prepare(`SELECT max_uses AS maxUses, uses, expires_at AS expiresAt, revoked_at AS revokedAt, token_enc AS tokenEnc
+  const row = db.prepare(`SELECT max_uses AS maxUses, uses, expires_at AS expiresAt, revoked_at AS revokedAt, token_enc AS tokenEnc, token_hash AS tokenHash
     FROM share_link WHERE id = ? AND app = ?`).get(id, app) as
-    | { maxUses: number | null; uses: number; expiresAt: string | null; revokedAt: string | null; tokenEnc: string | null }
+    | { maxUses: number | null; uses: number; expiresAt: string | null; revokedAt: string | null; tokenEnc: string | null; tokenHash: string }
     | undefined;
-  if (!row?.tokenEnc || statusOf(row, now.toISOString()) !== 'active') return null;
-  return decryptToken(tokenKey, id, row.tokenEnc);
+  if (!row || statusOf(row, now.toISOString()) !== 'active') return null;
+  return openToken(tokenKey, id, row.tokenEnc, row.tokenHash);
 }
 
 export function revokeShareLink(db: Db, app: string, id: string): void {

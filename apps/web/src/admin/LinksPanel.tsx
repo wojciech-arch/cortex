@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiFetch, Button } from '@cortex/platform-ui';
+import { ApiError, apiFetch, Button } from '@cortex/platform-ui';
 import { useCommonT } from '@cortex/platform-i18n';
 import { ErrorLine, useActionError } from './ErrorLine';
 
@@ -9,6 +9,7 @@ type LinkStatus = 'active' | 'used-up' | 'expired' | 'revoked';
 interface Banner { id: number; url: string; copy: CopyState }
 const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 type CopyState = 'idle' | 'copied' | 'failed';
+type RowProblem = { kind: 'gone' } | { kind: 'error'; error: unknown };
 const BADGE: Record<LinkStatus, string> = {
   active: 'bg-emerald-100 text-emerald-900', 'used-up': 'bg-stone-200 text-stone-800', expired: 'bg-amber-100 text-amber-900', revoked: 'bg-red-100 text-red-900',
 };
@@ -22,7 +23,8 @@ export function LinksPanel({ slug }: { slug: string }) {
   const [banners, setBanners] = useState<Banner[]>([]);
   const nextBannerId = useRef(0);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [rowCopy, setRowCopy] = useState<Record<string, CopyState>>({});
+  const [copied, setCopied] = useState<ReadonlySet<string>>(new Set());
+  const [rowProblem, setRowProblem] = useState<Record<string, RowProblem>>({});
   const errors = useActionError();
   const create = useMutation({
     ...errors.options,
@@ -59,15 +61,37 @@ export function LinksPanel({ slug }: { slug: string }) {
     setBanners((all) => all.map((b) => (b.id === banner.id ? { ...b, copy } : b)));
   }
 
+  // The clipboard write starts inside the click (Safari drops it after an awaited fetch); a Promise-backed ClipboardItem lets it wait for the URL.
   async function copyRowUrl(id: string) {
-    let copy: CopyState = 'copied';
+    setRowProblem(({ [id]: _cleared, ...rest }) => rest);
+    let url: string | null = null;
+    let fetchError: unknown = null;
+    const urlPromise = apiFetch<{ url: string }>(`/api/admin/apps/${slug}/share-links/${id}/url`).then(
+      (r) => { url = r.url; return r.url; },
+      (e: unknown) => { fetchError = e; throw e; },
+    );
     try {
-      const { url } = await apiFetch<{ url: string }>(`/api/admin/apps/${slug}/share-links/${id}/url`);
-      await navigator.clipboard.writeText(url);
-    } catch {
-      copy = 'failed';
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
+        const blob = urlPromise.then((u) => new Blob([u], { type: 'text/plain' }));
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+      } else {
+        await navigator.clipboard.writeText(await urlPromise);
+      }
+      setCopied((all) => new Set(all).add(id));
+    } catch (e) {
+      if (url !== null) {
+        const manual = url;
+        setBanners((b) => [...b, { id: nextBannerId.current++, url: manual, copy: 'failed' }]);
+        return;
+      }
+      const cause = fetchError ?? e;
+      if (cause instanceof ApiError && cause.status === 404 && cause.code === 'not-copyable') {
+        setRowProblem((all) => ({ ...all, [id]: { kind: 'gone' } }));
+        await qc.invalidateQueries({ queryKey: key });
+      } else {
+        setRowProblem((all) => ({ ...all, [id]: { kind: 'error', error: cause } }));
+      }
     }
-    setRowCopy((all) => ({ ...all, [id]: copy }));
   }
 
   return (
@@ -116,12 +140,13 @@ export function LinksPanel({ slug }: { slug: string }) {
                 ) : (
                   <div className="flex flex-wrap gap-2 md:justify-end">
                     {l.copyable ? (
-                      <Button variant="secondary" onClick={() => void copyRowUrl(l.id)}>{rowCopy[l.id] === 'copied' ? t('admin.copied') : t('admin.copyLink')}</Button>
+                      <Button variant="secondary" onClick={() => void copyRowUrl(l.id)}>{copied.has(l.id) ? t('admin.copied') : t('admin.copyLink')}</Button>
                     ) : null}
                     <Button variant="secondary" disabled={revoke.isPending} onClick={() => setConfirming(l.id)}>{t('admin.revoke')}</Button>
                   </div>
                 )}
-                {rowCopy[l.id] === 'failed' ? <p role="alert" className="mt-1 text-sm text-red-700">{t('admin.copyFailed')}</p> : null}
+                {rowProblem[l.id]?.kind === 'gone' ? <p role="alert" className="mt-1 text-sm text-red-700">{t('admin.copyLinkGone')}</p> : null}
+                {rowProblem[l.id]?.kind === 'error' ? <ErrorLine error={(rowProblem[l.id] as { error: unknown }).error} /> : null}
               </td>
             </tr>
           ))}

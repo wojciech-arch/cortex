@@ -272,6 +272,25 @@ describe('admin API edges', () => {
     });
     expect(logged).not.toContain(live.body.url.split('#t=')[1]);
   });
+  it('share links: an app admin cannot reveal another app\'s link through their own app path', async () => {
+    const s = await superadminAgent();
+    const foreign = createShareLink(main.db, { app: 'other', label: 'foreign', maxUses: null, expiresAt: null, createdBy: 'w' }, deriveShareLinkKey('s'.repeat(40)));
+    const res = await s.get(`/api/admin/apps/good/share-links/${foreign.id}/url`).expect(404);
+    expect(res.body.code).toBe('not-copyable');
+    expect(JSON.stringify(res.body)).not.toContain(foreign.token);
+  });
+  it('share links: logs one structured line per reveal without the token or URL', async () => {
+    const s = await superadminAgent();
+    const created = await s.post('/api/admin/apps/good/share-links').send({ label: 'audit', maxUses: null, expiresAt: null }).expect(201);
+    const token = created.body.url.split('#t=')[1] as string;
+    const { logged } = await withConsoleOutput(async () => { await s.get(`/api/admin/apps/good/share-links/${created.body.id}/url`).expect(200); });
+    const lines = logged.split('\n').filter((l) => l.includes('share link revealed'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(created.body.id);
+    expect(lines[0]).toContain('good');
+    expect(logged).not.toContain(token);
+    expect(logged).not.toContain('welcome#');
+  });
   it('clears an override and rejects unknown prompt keys and versions', async () => {
     const s = await superadminAgent();
     await s.put('/api/admin/apps/good/ai/override').send({ task: '_safety', provider: 'gemini', modelId: 'gemini-x' }).expect(204);

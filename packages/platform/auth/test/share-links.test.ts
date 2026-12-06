@@ -35,7 +35,7 @@ describe('share links', () => {
   it('lists links without tokens', () => {
     const db = fresh();
     createShareLink(db, { app: 'aporia', label: 'beta', maxUses: 30, expiresAt: null, createdBy: 'u' });
-    const [l] = listShareLinks(db, 'aporia');
+    const [l] = listShareLinks(db, 'aporia', now, key);
     expect(l).toMatchObject({ label: 'beta', maxUses: 30, uses: 0 });
     expect(JSON.stringify(l)).not.toMatch(/token/);
   });
@@ -49,7 +49,7 @@ describe('share links', () => {
     const revoked = mk('revoked', null, new Date('2026-12-04T00:00:00Z'));
     expect(consumeShareLink(db, used.token, now)).toMatchObject({ ok: true });
     revokeShareLink(db, 'aporia', revoked.id);
-    const byLabel = Object.fromEntries(listShareLinks(db, 'aporia', now).map((l) => [l.label, l.status]));
+    const byLabel = Object.fromEntries(listShareLinks(db, 'aporia', now, key).map((l) => [l.label, l.status]));
     expect(byLabel).toEqual({ active: 'active', used: 'used-up', expired: 'expired', revoked: 'revoked' });
   });
   it('rejects a non-positive or fractional use limit', () => {
@@ -104,6 +104,19 @@ describe('share links', () => {
       expect(revealShareLinkToken(db, deriveShareLinkKey('new'.repeat(14)), 'aporia', id, now)).toBeNull();
       expect(consumeShareLink(db, token, now)).toMatchObject({ ok: true });
     });
+    it('returns null when the decrypted token does not match the stored hash', () => {
+      const db = fresh();
+      const { id } = createShareLink(db, { ...base, label: 'a' });
+      db.prepare('UPDATE share_link SET token_hash = ? WHERE id = ?').run('0'.repeat(64), id);
+      expect(revealShareLinkToken(db, key, 'aporia', id, now)).toBeNull();
+    });
+    it('lists copyable false when the stored token no longer decrypts', () => {
+      const db = fresh();
+      createShareLink(db, { ...base, label: 'a' });
+      const [l] = listShareLinks(db, 'aporia', now, deriveShareLinkKey('new'.repeat(14)));
+      expect(l?.copyable).toBe(false);
+      expect(listShareLinks(db, 'aporia', now, key)[0]?.copyable).toBe(true);
+    });
     it('lists copyable only for active links that hold an encrypted token', () => {
       const db = fresh();
       createShareLink(db, { ...base, label: 'fresh' });
@@ -111,7 +124,7 @@ describe('share links', () => {
       db.prepare('UPDATE share_link SET token_enc = NULL WHERE id = ?').run(legacy.id);
       const gone = createShareLink(db, { ...base, label: 'gone' });
       revokeShareLink(db, 'aporia', gone.id);
-      const copyable = Object.fromEntries(listShareLinks(db, 'aporia', now).map((l) => [l.label, l.copyable]));
+      const copyable = Object.fromEntries(listShareLinks(db, 'aporia', now, key).map((l) => [l.label, l.copyable]));
       expect(copyable).toEqual({ fresh: true, legacy: false, gone: false });
     });
   });
