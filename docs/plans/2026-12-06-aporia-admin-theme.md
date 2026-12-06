@@ -605,3 +605,84 @@
 - [ ] **Step 3:** Implement. Admin screens stay neutral stone (R-P2).
 - [ ] **Step 4:** Run `pnpm -r test && pnpm -r typecheck && pnpm build`. Expected: PASS.
 - [ ] **Step 5:** `git commit -m "feat(aporia): show and change a card's symbol in the editor"`
+
+### Task 14: Wgląd Atlasu (spec §2a, user ruling 2026-12-06)
+
+**Interfaces:**
+- **Consumes:**
+  - `ai.run('reading', { userId, locale, preamble, system, messages, safetyText, promptKey, maxOutputTokens })` from `@cortex/platform-ai`
+  - `SAFEGUARDS_BLOCK`, `loadRulesBlock(db)`, `getSessionDetail(db, userId, sessionId, 'content')`, `closeSession(..., 'crisis')`, `SessionError`
+  - `CardView` from `deck.ts`
+- **Produces:**
+  - `buildAtlasInsightContext(input: AtlasInsightInput): { preamble: string; system: string; messages: AiMessage[] }`, which is pure.
+  - `atlasInsight(db, ai, userId, sessionId, positionIdx, now): Promise<{ kind: 'insight'; text: string } | { kind: 'crisis' }>`
+  - `SessionCard.atlasInsight: string | null` in the session API and the journal entry API.
+
+**Files:**
+- Create `packages/apps/aporia/src/server/migrations/0012_atlas_insight.ts`: `ALTER TABLE session_card ADD COLUMN atlas_insight TEXT` and `ADD COLUMN atlas_insight_at TEXT`. Register it in `migrations/index.ts`.
+- Create `packages/apps/aporia/src/server/atlas-insight.ts`.
+  - **`buildAtlasInsightContext`:**
+    - It throws, as `buildDialogContext` does, unless `rulesBlock` starts with `SAFEGUARDS_BLOCK`.
+    - `system` = the rules block, the spread name, the one card's lines (the same fields as `dialog.ts` `cardLines`, plus the rejected note when rejected), and then `ATLAS_INSIGHT_INSTRUCTION`.
+    - `messages` = `[{ role: 'user', content: situation }]`.
+  - **`ATLAS_INSIGHT_INSTRUCTION`** (verbatim):
+    `Tryb: Wgląd Atlasu. Wyjaśnij, co ta karta w tej pozycji może znaczyć dla opisanej sytuacji — wyłącznie jako hipotezy, nie jako prawdy. Podaj 2–3 wskazówki, jak można ją odczytać. Zakończ 1–2 pytaniami do samodzielnego wglądu. Nie doradzaj, co zrobić, nie przewiduj przyszłości, nie stawiaj diagnoz, nie odwołuj się do ezoteryki ani mocy kart. Najwyżej około 150 słów.`
+  - **`atlasInsight`:**
+    - **Refusals before the AI call:**
+      - `closed` when the session is not open
+      - `bad-position` when the card is unknown
+      - `not-revealed` when the card is not revealed
+      - 409 `insight-exists` when a reading is already saved (the body carries the saved `text`)
+      - `busy` when a request for the same `sessionId:positionIdx` is in flight (an `inFlight` map like `dialog.ts`)
+    - **The call:** `ai.run('reading', { …, safetyText: undefined, promptKey: 'persona', maxOutputTokens: 1200 })`, in the session's `contentLocale`.
+    - **Crisis:** close the session as `crisis` and return `{ kind: 'crisis' }`.
+    - **Otherwise:** in one transaction, re-check that the session is open and the field is still null, then store `atlas_insight` and `atlas_insight_at`.
+- Modify `packages/apps/aporia/src/server/routes.ts`: add `POST /sessions/:id/cards/:pos/atlas-insight`, with no body. It answers 200 `{ text }`, `{ crisis: true }`, or the SessionError/AiError mapping the dialog route uses (`budget`, `user-quota`, `unavailable`).
+- Modify `packages/apps/aporia/src/server/sessions.ts`: select `atlas_insight` into `SessionCard.atlasInsight` for the session and journal reads.
+- Modify `packages/apps/aporia/src/server/dialog.ts`: when set, `cardLines` adds `WGLĄD ATLASU (twoja wcześniejsza odpowiedź) / atlas reading: <text>`, and `DialogContextInput.cards[]` gains `atlasInsight: string | null`.
+- Modify `packages/apps/aporia/src/web/api.ts`: add `atlasInsight(sessionId, pos)` and `SessionCard.atlasInsight`.
+- Modify `packages/apps/aporia/src/web/components/CardDetail.tsx` (from Task 11):
+  - With no saved reading, an open session shows a **Wgląd Atlasu** button (≥44 px, secondary style), with `aria-busy` while loading.
+  - The saved reading shows under a "Wgląd Atlasu" heading, rendered with `AiText`.
+  - On crisis, call the page's `onCrisis`.
+  - Errors show through `errorText`.
+  - A closed session shows the saved reading only.
+- Modify `packages/apps/aporia/src/web/pages/JournalEntry.tsx`: show the saved reading per card under the same heading.
+- Modify `packages/apps/aporia/src/web/locales/pl.ts` and `en.ts`:
+  - `card.atlasInsight`: "Wgląd Atlasu" / "Atlas insight"
+  - `card.atlasInsightLoading`: "Atlas czyta kartę…" / "Atlas is reading the card…"
+  - `errors.insightExists`: "Wgląd tej karty jest już zapisany." / "This card already has an Atlas insight."
+- Modify `packages/platform/ai/src/fake-model.ts` (Task 9), only if needed: return a short scripted reading for the Wgląd prompt, so `pnpm screens` and the local server show a realistic text.
+- Test:
+  - `packages/apps/aporia/test/atlas-insight.test.ts` (create)
+  - `test/routes.test.ts`
+  - `test/dialog.test.ts`
+  - `test/web/session-page.test.tsx` or `test/web/spread-board.test.tsx`
+  - `test/web/journal.test.tsx`
+
+**Steps:**
+- [ ] **Step 1: Write failing tests.**
+  - **`buildAtlasInsightContext`:**
+    - It opens with the safeguards and contains the instruction verbatim.
+    - It holds exactly one card's lines, no other card's name, and never the user's insight.
+    - It throws on a rules block without the safeguards.
+  - **`atlasInsight`:**
+    - The reading is stored once.
+    - A second call answers `insight-exists` with the saved text and makes no AI call.
+    - It is refused on an unrevealed card, a closed session or an unknown position.
+    - Two parallel calls give one AI call and one `busy`.
+    - A crisis closes the session and stores nothing.
+    - The `budget` AiError is mapped by the route.
+    - No dialog turn is used (`dialogTurnsUsed` is unchanged).
+  - **Dialog:** `cardLines` includes the saved reading when present, and has no such line when null.
+  - **Migration 0012:** it adds both columns, keeps existing rows (null), and is idempotent through the runner.
+  - **Web:**
+    - The button shows only for a revealed card in an open session with no reading.
+    - Clicking it shows the loading state, then the reading under its heading, and the button is gone.
+    - A crisis calls `onCrisis`.
+    - A closed session shows the reading and no button.
+    - The journal entry shows the reading.
+- [ ] **Step 2:** Run `pnpm -F @cortex/app-aporia test`. Expected: FAIL.
+- [ ] **Step 3:** Implement. Use only `ap-*` colours on app pages.
+- [ ] **Step 4:** Run `pnpm -r test && pnpm -r typecheck && pnpm build`. Expected: PASS.
+- [ ] **Step 5:** `git commit -m "feat(aporia): Wgląd Atlasu, an on-demand reading per revealed card"`

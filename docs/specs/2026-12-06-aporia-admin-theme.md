@@ -71,6 +71,28 @@ Date: 2026-12-06. This spec builds on `2026-12-05-aporia-alpha.md`, which is liv
   - **Single-card spreads** keep today's layout.
 - **Admin labels.** Admin form labels, now English in the Polish UI ("Name", "Purpose", "Label 1"), come from the locale files.
 
+## 2a. Wgląd Atlasu (user ruling 2026-12-06)
+
+- **Entry point.** A **Wgląd Atlasu** button on each revealed card of an open session. It runs only when clicked.
+- **What the AI receives:**
+  - the safeguards and rules block, as in the dialog
+  - the situation
+  - this card only: its position label and meaning, plus the card's name, essence, potential, shadow, question and move
+  - The user's insight and journal never reach the AI.
+- **Instruction** (Polish, like the dialog modes):
+  - Explain what the card may mean for this situation, as hypotheses.
+  - Give 2–3 clues for how to read it.
+  - End with 1–2 questions for self-insight.
+  - No advice on what to do, no predictions, no esoteric claims, no diagnoses.
+  - At most about 150 words.
+  - A card marked "Nie pasuje" is accepted without argument.
+- **Language.** The session's `content_locale`.
+- **Safety.** The same crisis check as the dialog: the situation is classified. A crisis verdict closes the session as `crisis` and shows the crisis screen.
+- **Storage.** It is saved on the session card, once. There is no regenerate: a second request answers 409 with the saved text. It shows in the session and in the journal entry.
+- **Cost.** It counts against the user's daily AI calls and the app's monthly budget, but not against dialog turns.
+- **Dialog.** The dialog's card lines include the saved reading, marked as Atlas's own earlier reading.
+- **Concurrency.** One request at a time per card; a parallel second request answers `busy`.
+
 ## 3. Translations: one item, one main language
 
 - **Main language.**
