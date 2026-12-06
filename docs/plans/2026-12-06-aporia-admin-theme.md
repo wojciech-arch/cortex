@@ -516,7 +516,9 @@
     - After sign-out it closes.
   - **Colours:** `--chrome-*` variables with the current neutral fallbacks (R-P1). The panel uses `var(--chrome-bg,#fafaf9)` with a `--chrome-line` border.
 - Modify `apps/web/src/Header.tsx`: one row, `flex items-center gap-2`.
-  - **Left:** when `headerApp?.brand`, a link to `/${slug}` showing the brand (`font-medium tracking-wide`, ≥44 px).
+  - **Left:** when `headerApp?.brand`, a link to `/${slug}` (≥44 px) holding:
+    - the app logo: an `aria-hidden` `<span>` of `h-7 w-7 bg-current`, with a CSS mask of `/apps/${slug}/icon.svg` (`[mask:url(...)_center/contain_no-repeat]`, set inline as `style={{ maskImage, WebkitMaskImage }}` if the arbitrary value fails to build). The mask makes it follow the text colour in light and dark, which an `<img>` of a `currentColor` SVG would not.
+    - the brand text (`font-medium tracking-wide`)
   - **Then:** `ml-auto`, `<headerApp.Actions />` (when signed in), then `HeaderMenu`.
   - **Below:** the sign-out error alert.
 - Modify `apps/web/src/pages/AppHost.tsx`: delete `AdminBar` (the menu replaces it for every app) and its `ownNav` check, and remove `ownNav` from `AppWeb` if nothing else reads it.
@@ -546,7 +548,7 @@
   - **Header, language:** picking EN switches the language and the panel stays open.
   - **Header, Escape:** it closes the panel and focuses the trigger.
   - **Header, sign-out:** an account signs out straight from the panel. A guest gets the confirmation, and "Zostań" keeps them signed in.
-  - **Header, app:** on an app route when signed in, the brand links home and `HeaderActions` renders. Signed out, there are no actions.
+  - **Header, app:** on an app route when signed in, the brand link (logo span plus "APORIA") goes home, the logo span is `aria-hidden` with a mask of `/apps/aporia/icon.svg`, and `HeaderActions` renders. Signed out, there are no actions.
   - **AppHost:** no separate admin bar is rendered for an admin.
   - **HeaderActions:**
     - Nowa sesja links to `/aporia/start`.

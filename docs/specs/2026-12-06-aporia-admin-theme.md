@@ -36,7 +36,7 @@ Date: 2026-12-06. This spec builds on `2026-12-05-aporia-alpha.md`, which is liv
   - The stored choice (`auto` | `light` | `dark`) lives in `localStorage` under `cortex.theme`. The default is `auto`, which follows `prefers-color-scheme` and reacts when the system setting changes.
   - A segmented switch **Auto · Jasny · Ciemny** sits next to PL/EN. Each part is ≥44 px, with `aria-pressed`. It shows only on app pages.
   - **Header** (user rulings 2026-12-06). It is one row, one ≥44 px button high.
-    - **Left:** on app routes, the app name, linking to the app home.
+    - **Left:** on app routes, the app logo (its `icon.svg`, about 28 px, drawn in the text colour so it follows light and dark) and the app name, together one link to the app home.
     - **Right**, on app routes when signed in:
       1. **Nowa sesja**, the primary button
       2. **Dziennik** as a history icon only. It has `aria-label` and `title` set to "Dziennik" and is ≥44 px.
