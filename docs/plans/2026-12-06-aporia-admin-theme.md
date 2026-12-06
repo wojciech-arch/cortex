@@ -457,3 +457,33 @@
 - [ ] **Step 3:** Fix Critical and Important findings in one dispatch, then re-run `pnpm screens`.
 - [ ] **Step 4:** Write the docs.
 - [ ] **Step 5:** `git commit -m "docs: theme, translations, content admin and the screen registry"`
+
+### Task 11: Spread board, a horizontal deck on desktop (spec §2, user ruling 2026-12-06)
+
+**Files:**
+- Create: `packages/apps/aporia/src/web/components/SpreadBoard.tsx`. It renders the positions of a session with 2 or more cards.
+  - **Below `md`:** a vertical `<ol>`. Each item holds the position heading, the `RevealCard` and the card's detail, as today.
+  - **From `md`:** a `<div role="group">` grid of compact cards, `md:grid-cols-[repeat(min(N,5),minmax(0,1fr))]`. Each grid cell is a `<button>`:
+    - face down: the "Odkryj" back
+    - revealed: a compact face with `A P O R I A`, the symbol and the keyword
+    - it carries `aria-pressed` when selected and `aria-describedby` for the position heading, at ≥44 px
+  - Below the grid, one detail panel (`aria-live="polite"`) for the selected card. It contains the full `CardView`, "Nie pasuje", the insight field and the move.
+- Create: `packages/apps/aporia/src/web/components/CardDetail.tsx`. Extract the revealed-card controls from `SessionPage.tsx` `CardItem`, so the phone list and the desktop panel share them.
+- Modify:
+  - `packages/apps/aporia/src/web/pages/SessionPage.tsx`: use `SpreadBoard` when `cards.length >= 2`; keep today's single-card layout otherwise.
+  - The page container widens on desktop only for the board (`md:max-w-5xl`); the text panel stays at reading width (`max-w-2xl`).
+- Test: `packages/apps/aporia/test/web/spread-board.test.tsx` (create) and `test/web/session-page.test.tsx`.
+
+**Steps:**
+- [ ] **Step 1: Write failing tests.**
+  - **Phone markup:** with 3 cards the phone `<ol>` has 3 items. Assert it has `md:hidden`, and that the grid has `hidden md:grid`.
+  - **Grid cell:** clicking a face-down grid card calls reveal once and selects it (`aria-pressed="true"`). The panel then shows that card's keyword and the "Nie pasuje" button.
+  - **Panel follows the selection:** clicking a second revealed card moves the panel to it.
+  - **Default selection:** on load with one card already revealed, that card is selected.
+  - **10 positions:** the grid caps at 5 columns.
+  - **Single card:** a single-card session renders no board.
+  - **Shared state:** insight, "Nie pasuje" and move work from the panel exactly as from the phone list (the same `CardDetail`).
+- [ ] **Step 2:** Run `pnpm -F @cortex/app-aporia test`. Expected: FAIL.
+- [ ] **Step 3:** Implement. Use only `ap-*` colours; the no-light-utility guard applies.
+- [ ] **Step 4:** Run `pnpm -r test && pnpm -r typecheck && pnpm build`. Expected: PASS.
+- [ ] **Step 5:** `git commit -m "feat(aporia): spread board with a horizontal deck on desktop and a stacked list on phones"`

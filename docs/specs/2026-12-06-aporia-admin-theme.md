@@ -54,6 +54,14 @@ Date: 2026-12-06. This spec builds on `2026-12-05-aporia-alpha.md`, which is liv
   - A **← Wróć do aplikacji** link.
   - Below 768 px the 9 tabs become one labelled `<select>` ("Sekcja"); from 768 px they stay a tab row.
   - The current section is marked with `aria-current="page"`.
+- **Multi-card spread layout** (user ruling 2026-12-06). This applies to every spread with 2 or more positions.
+  - **Desktop (md and up):** the cards lie side by side in one row, up to 5 per row, then wrapping.
+    - Each card shows its back with "Odkryj" until revealed, then a compact face: the signature, symbol, keyword and position number.
+    - Clicking a card reveals it if it is face down and selects it.
+    - The selected card's full text and controls (insight, "Nie pasuje", move) open in one panel under the row.
+    - The first revealed card is selected automatically.
+  - **Phone (below md):** cards stack vertically, each with its full text and controls under it.
+  - **Single-card spreads** keep today's layout.
 - **Admin labels.** Admin form labels, now English in the Polish UI ("Name", "Purpose", "Label 1"), come from the locale files.
 
 ## 3. Translations: one item, one main language
