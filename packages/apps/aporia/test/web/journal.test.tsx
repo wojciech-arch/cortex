@@ -176,6 +176,16 @@ describe('JournalEntry — the full record', () => {
     expect(screen.getByRole('link', { name: 'Nowa sesja' }).getAttribute('href')).toBe('/aporia/start');
   });
 
+  it('numbers the cards in order when an archived position leaves a gap in idx, and keeps each label', async () => {
+    mountEntry({
+      ...full,
+      spread: { ...full.spread, positions: [{ idx: 0, label: 'Sedno', meaning: 'm' }, { idx: 2, label: 'Trzecie', meaning: 'm' }] },
+      cards: [card(0, {}), card(2, {})],
+    });
+    expect(await screen.findByRole('region', { name: 'Pozycja 1 · Sedno' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Pozycja 2 · Trzecie' })).toBeTruthy();
+  });
+
   it('marks a rejected card "nie pasuje" and shows the insight and the accepted move', async () => {
     mountEntry(full);
     const rejected = await screen.findByRole('region', { name: /Sedno/ });

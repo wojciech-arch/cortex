@@ -94,10 +94,10 @@ function SessionView({ id }: { id: string }) {
         <blockquote className="whitespace-pre-wrap border-l-2 border-[color:var(--aporia-accent)] pl-4 text-base italic leading-relaxed">{s.situation}</blockquote>
       </figure>
       <ol className="mt-10 space-y-12">
-        {s.cards.map((c) => {
+        {s.cards.map((c, i) => {
           const position = s.spread.positions.find((p) => p.idx === c.positionIdx);
           return (
-            <CardItem key={c.positionIdx} sessionId={id} card={c} open={isOpen}
+            <CardItem key={c.positionIdx} sessionId={id} card={c} number={i + 1} open={isOpen}
               label={position?.label ?? ''} meaning={position?.meaning ?? ''}
               insightText={drafts[c.positionIdx] ?? c.insight ?? ''}
               insightError={insight.variables?.pos === c.positionIdx ? insight.error : null}
@@ -122,6 +122,8 @@ function SessionView({ id }: { id: string }) {
 interface CardItemProps {
   sessionId: string;
   card: SessionCard;
+  /** The card's place in the session, from 1. `card.positionIdx` may skip a position archived before the session started. */
+  number: number;
   open: boolean;
   label: string;
   meaning: string;
@@ -131,7 +133,7 @@ interface CardItemProps {
   onInsightBlur: () => void;
 }
 
-function CardItem({ sessionId, card, open, label, meaning, insightText, insightError, onInsightChange, onInsightBlur }: CardItemProps) {
+function CardItem({ sessionId, card, number, open, label, meaning, insightText, insightError, onInsightChange, onInsightBlur }: CardItemProps) {
   const t = useAporiaT();
   const qc = useQueryClient();
   const headingId = useId();
@@ -153,7 +155,7 @@ function CardItem({ sessionId, card, open, label, meaning, insightText, insightE
   return (
     <li aria-labelledby={headingId}>
       <h2 id={headingId} className="text-sm font-medium uppercase tracking-[0.2em] text-ap-muted">
-        {t('card.position', { n: pos + 1 })} · {label}
+        {t('card.position', { n: number })} · {label}
       </h2>
       <p className="mb-4 mt-1 text-base">{meaning}</p>
       <RevealCard card={card.card} revealed={shown} onReveal={onReveal} describedBy={headingId} />

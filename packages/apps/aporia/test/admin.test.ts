@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { adminApp, testApp } from './route-helpers';
 import { adminRouter } from '../src/server/admin-routes';
-import { getAdminCard, listAdminSpreads, deckProgress, saveCard, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from '../src/server/admin';
-import { drawableCardIds, getCardView } from '../src/server/deck';
-import { getMainLanguage, getSettings } from '../src/server/settings';
+import {
+  AdminError, addSlot, createSpread, getAdminCard, listAdminSpreads, deckProgress, saveCard, saveSpreadTexts, setCardStatus, setSlotStatus,
+  setSpreadStatus, spreadSlug, stats,
+} from '../src/server/admin';
+import { drawableCardIds, getCardView, listPublishedSpreads } from '../src/server/deck';
+import { getMainLanguage, getSettings, setMainLanguage } from '../src/server/settings';
 import { SAFEGUARDS, listRules, setRuleStatus } from '../src/server/rules';
 import { createSession, closeSession } from '../src/server/sessions';
 import { freshDb, translateAll } from './helpers';
@@ -97,20 +100,152 @@ describe('cards admin', () => {
   });
 });
 
+const A1 = { id: 'a1', name: 'Anna Admin' };
+const T1 = new Date('2026-12-06T10:00:00Z');
+const slotTexts = (idx: readonly number[]) => idx.map((i) => ({ idx: i, label: `l${i}`, meaning: `m${i}` }));
+const positions = (n: number) => Array.from({ length: n }, (_, i) => ({ label: `Etykieta ${i + 1}`, meaning: `Znaczenie ${i + 1}` }));
+const newSpread = { name: 'Dwa lustra', purpose: 'Spojrzenie z dwóch stron', positions: positions(2) };
+const spreadOf = (db: ReturnType<typeof freshDb>, id: number) => listAdminSpreads(db).find((x) => x.id === id)!;
+const adminError = (fn: () => unknown): AdminError => {
+  try { fn(); } catch (err) { if (err instanceof AdminError) return err; throw err; }
+  throw new Error('expected an AdminError');
+};
+
 describe('spreads admin', () => {
-  it('positions must match the card count; publishing needs Polish text', () => {
+  it('needs one text per active position; publishing records the author', () => {
     const db = freshDb();
     const s = listAdminSpreads(db).find((x) => x.slug === 'slepy-punkt')!;
-    expect(() => saveSpreadTexts(db, s.id, 'en', { name: 'Blind spot', purpose: 'p', positions: [{ label: 'a', meaning: 'b' }] })).toThrow(/3 positions/);
-    saveSpreadTexts(db, s.id, 'en', { name: 'Blind spot', purpose: 'p', positions: [1, 2, 3].map((i) => ({ label: `l${i}`, meaning: `m${i}` })) });
-    setSpreadStatus(db, s.id, 'published');
-    expect(listAdminSpreads(db).find((x) => x.id === s.id)!.status).toBe('published');
+    expect(() => saveSpreadTexts(db, s.id, 'en', { name: 'Blind spot', purpose: 'p', positions: slotTexts([0]) }, A1, T0)).toThrow(/3 active positions/);
+    expect(() => saveSpreadTexts(db, s.id, 'en', { name: 'Blind spot', purpose: 'p', positions: slotTexts([0, 1, 7]) }, A1, T0)).toThrow(/3 active positions/);
+    saveSpreadTexts(db, s.id, 'en', { name: 'Blind spot', purpose: 'p', positions: slotTexts([0, 1, 2]) }, A1, T0);
+    setSpreadStatus(db, s.id, 'published', A1, T1);
+    expect(spreadOf(db, s.id)).toMatchObject({ status: 'published', updatedAt: T1.toISOString(), updatedBy: 'a1', updatedByName: 'Anna Admin' });
   });
-  it('refuses to publish a spread without complete Polish text', () => {
+  it('refuses to publish a spread without complete main-language text, in English with the remedy', () => {
     const db = freshDb();
     const s = listAdminSpreads(db)[0]!;
     db.prepare('DELETE FROM spread_position WHERE spread_id = ? AND locale = ?').run(s.id, 'pl');
-    expect(() => setSpreadStatus(db, s.id, 'published')).toThrow(/Polish/);
+    expect(() => setSpreadStatus(db, s.id, 'published', A1, T0)).toThrow(/Complete the main-language \(pl\) name, purpose and every active position/);
+  });
+  it('requires a purpose in the main language too', () => {
+    const db = freshDb();
+    const s = listAdminSpreads(db).find((x) => x.slug === 'slepy-punkt')!;
+    const err = adminError(() => saveSpreadTexts(db, s.id, 'pl', { name: 'Ślepy punkt', purpose: ' ', positions: slotTexts([0, 1, 2]) }, A1, T0));
+    expect(err.code).toBe('main-required');
+    expect(err.message).toMatch(/purpose/);
+  });
+});
+
+describe('spreads: add, archive and restore', () => {
+  it('slugs a Polish name by transliterating its letters', () => {
+    expect(spreadSlug('Ślepy punkt')).toBe('slepy-punkt');
+    expect(spreadSlug('  Żółć, gęś i łódź — ĄĆĘŁŃÓŚŹŻ! ')).toBe('zolc-ges-i-lodz-acelnoszz');
+    expect(spreadSlug('???')).toBe('rozklad');
+  });
+  it('creates a draft with one active slot per position, the author, the next sort, and a slug that skips taken ones', () => {
+    const db = freshDb();
+    const s = createSpread(db, { name: 'Ślepy punkt', purpose: 'Cel', positions: positions(2) }, A1, T0);
+    expect(s).toMatchObject({
+      slug: 'slepy-punkt-2', status: 'draft', cardCount: 2, sort: 3,
+      slots: [{ idx: 0, status: 'active' }, { idx: 1, status: 'active' }],
+      updatedAt: T0.toISOString(), updatedBy: 'a1', updatedByName: 'Anna Admin', translations: { pl: 'complete', en: 'missing' },
+    });
+    expect(s.texts.pl).toEqual({ name: 'Ślepy punkt', purpose: 'Cel', positions: [
+      { idx: 0, label: 'Etykieta 1', meaning: 'Znaczenie 1' }, { idx: 1, label: 'Etykieta 2', meaning: 'Znaczenie 2' },
+    ] });
+    expect(createSpread(db, { name: 'Ślepy punkt', purpose: 'Cel', positions: positions(1) }, A1, T0).slug).toBe('slepy-punkt-3');
+    expect(listPublishedSpreads(db, 'pl').map((x) => x.slug)).not.toContain('slepy-punkt-2');
+  });
+  it('requires 1 to 10 positions with a label and a meaning, and a name and purpose, in the main language', () => {
+    const db = freshDb();
+    const count = () => listAdminSpreads(db).length;
+    const before = count();
+    expect(adminError(() => createSpread(db, { ...newSpread, positions: [] }, A1, T0)).code).toBe('positions-required');
+    const blank = adminError(() => createSpread(db, { ...newSpread, positions: [{ label: 'a', meaning: 'b' }, { label: ' ', meaning: 'b' }] }, A1, T0));
+    expect(blank.code).toBe('positions-required');
+    expect(blank.message).toMatch(/label 2/);
+    expect(adminError(() => createSpread(db, { ...newSpread, positions: positions(11) }, A1, T0)).code).toBe('too-many-slots');
+    const noPurpose = adminError(() => createSpread(db, { ...newSpread, purpose: '' }, A1, T0));
+    expect(noPurpose.code).toBe('main-required');
+    expect(noPurpose.message).toMatch(/purpose/);
+    expect(count()).toBe(before);
+    expect(createSpread(db, { ...newSpread, positions: positions(10) }, A1, T0).cardCount).toBe(10);
+  });
+  it('adds a slot with a fresh idx in the main language and recomputes card_count', () => {
+    const db = freshDb();
+    const s = createSpread(db, newSpread, A1, T0);
+    setSlotStatus(db, s.id, 1, 'archived', A1, T0);
+    const added = addSlot(db, s.id, { label: 'Trzecie', meaning: 'Co dalej' }, { id: 'a2', name: 'Bob' }, T1);
+    expect(added.slots).toEqual([{ idx: 0, status: 'active' }, { idx: 1, status: 'archived' }, { idx: 2, status: 'active' }]);
+    expect(added).toMatchObject({ cardCount: 2, updatedBy: 'a2', updatedByName: 'Bob', updatedAt: T1.toISOString() });
+    expect(db.prepare('SELECT card_count FROM spread WHERE id = ?').pluck().get(s.id)).toBe(2);
+    expect(added.texts.pl?.positions.at(-1)).toEqual({ idx: 2, label: 'Trzecie', meaning: 'Co dalej' });
+    expect(adminError(() => addSlot(db, s.id, { label: 'x', meaning: ' ' }, A1, T1)).code).toBe('main-required');
+    expect(adminError(() => addSlot(db, 9999, { label: 'x', meaning: 'y' }, A1, T1)).code).toBe('not-found');
+  });
+  it('archives a slot keeping its text in every language, and restores it', () => {
+    const db = freshDb();
+    const s = createSpread(db, newSpread, A1, T0);
+    saveSpreadTexts(db, s.id, 'en', { name: 'Two mirrors', purpose: 'p', positions: slotTexts([0, 1]) }, A1, T0);
+    setSlotStatus(db, s.id, 0, 'archived', A1, T1);
+    const archived = spreadOf(db, s.id);
+    expect(archived.cardCount).toBe(1);
+    expect(archived.texts.pl?.positions.map((p) => p.idx)).toEqual([0, 1]);
+    expect(archived.texts.en?.positions[0]).toEqual({ idx: 0, label: 'l0', meaning: 'm0' });
+    saveSpreadTexts(db, s.id, 'en', { name: 'Two mirrors', purpose: 'p', positions: [{ idx: 1, label: 'Only', meaning: 'one' }] }, A1, T1);
+    expect(spreadOf(db, s.id).texts.en?.positions[0]).toEqual({ idx: 0, label: 'l0', meaning: 'm0' });
+    setSlotStatus(db, s.id, 0, 'active', A1, T1);
+    expect(spreadOf(db, s.id)).toMatchObject({ cardCount: 2, slots: [{ idx: 0, status: 'active' }, { idx: 1, status: 'active' }] });
+    expect(adminError(() => setSlotStatus(db, s.id, 5, 'archived', A1, T1)).code).toBe('not-found');
+  });
+  it('refuses to archive the last active slot, with the English remedy', () => {
+    const db = freshDb();
+    const s = createSpread(db, newSpread, A1, T0);
+    setSlotStatus(db, s.id, 0, 'archived', A1, T0);
+    const err = adminError(() => setSlotStatus(db, s.id, 1, 'archived', A1, T0));
+    expect(err.code).toBe('last-slot');
+    expect(err.message).toMatch(/Add a new position first, then archive this one/);
+    expect(spreadOf(db, s.id).cardCount).toBe(1);
+  });
+  it('refuses an 11th active slot, whether added or restored', () => {
+    const db = freshDb();
+    const s = createSpread(db, { ...newSpread, positions: positions(10) }, A1, T0);
+    expect(adminError(() => addSlot(db, s.id, { label: 'x', meaning: 'y' }, A1, T0)).code).toBe('too-many-slots');
+    setSlotStatus(db, s.id, 3, 'archived', A1, T0);
+    addSlot(db, s.id, { label: 'x', meaning: 'y' }, A1, T0);
+    expect(adminError(() => setSlotStatus(db, s.id, 3, 'active', A1, T0)).code).toBe('too-many-slots');
+    expect(spreadOf(db, s.id).cardCount).toBe(10);
+  });
+  it('refuses to publish a spread whose active slot is incomplete in the main language', () => {
+    const db = translateAll(freshDb(), 'en');
+    const s = createSpread(db, newSpread, A1, T0);
+    saveSpreadTexts(db, s.id, 'en', { name: 'Two mirrors', purpose: 'p', positions: slotTexts([0, 1]) }, A1, T0);
+    addSlot(db, s.id, { label: 'Trzecie', meaning: 'Co dalej' }, A1, T0);
+    setMainLanguage(db, 'en');
+    expect(() => setSpreadStatus(db, s.id, 'published', A1, T0)).toThrow(/main-language \(en\)/);
+    setSlotStatus(db, s.id, 2, 'archived', A1, T0);
+    setSpreadStatus(db, s.id, 'published', A1, T0);
+    expect(spreadOf(db, s.id).status).toBe('published');
+  });
+  it('refuses to restore a slot of a published spread that is incomplete in the main language', () => {
+    const db = translateAll(freshDb(), 'en');
+    const s = createSpread(db, newSpread, A1, T0);
+    saveSpreadTexts(db, s.id, 'en', { name: 'Two mirrors', purpose: 'p', positions: slotTexts([0, 1]) }, A1, T0);
+    addSlot(db, s.id, { label: 'Trzecie', meaning: 'Co dalej' }, A1, T0);
+    setSlotStatus(db, s.id, 2, 'archived', A1, T0);
+    setMainLanguage(db, 'en');
+    setSpreadStatus(db, s.id, 'published', A1, T0);
+    expect(() => setSlotStatus(db, s.id, 2, 'active', A1, T0)).toThrow(/main-language \(en\)/);
+    expect(spreadOf(db, s.id).cardCount).toBe(2);
+  });
+  it('archives a spread out of the start list and restores it as a draft', () => {
+    const db = freshDb();
+    const s = listAdminSpreads(db).find((x) => x.slug === 'pojedynczy-wglad')!;
+    setSpreadStatus(db, s.id, 'archived', A1, T0);
+    expect(spreadOf(db, s.id).status).toBe('archived');
+    expect(listPublishedSpreads(db, 'pl').map((x) => x.slug)).not.toContain('pojedynczy-wglad');
+    setSpreadStatus(db, s.id, 'draft', A1, T0);
+    expect(spreadOf(db, s.id).status).toBe('draft');
   });
 });
 
@@ -214,9 +349,9 @@ describe('admin routes', () => {
     db.prepare(`INSERT INTO card_text (card_id, locale, name, subtitle, potential, shadow, question, move) VALUES ('pusta', 'pl', 'N', 's', 'p', 'sh', 'q', '')`).run();
     await request(app).post('/admin/cards/pusta/status').set(admin).send({ status: 'published' }).expect(409);
     await request(app).post('/admin/cards/pusta/status').set(admin).send({ status: 'weird' }).expect(400);
-    await request(app).put('/admin/spreads/9999/texts/pl').set(admin).send({ name: 'x', purpose: 'p', positions: [{ label: 'a', meaning: 'b' }] }).expect(404);
+    await request(app).put('/admin/spreads/9999/texts/pl').set(admin).send({ name: 'x', purpose: 'p', positions: [{ idx: 0, label: 'a', meaning: 'b' }] }).expect(404);
     await request(app).put('/admin/spreads/1/texts/de').set(admin).send({ name: 'x', purpose: 'p', positions: [] }).expect(400);
-    await request(app).put('/admin/spreads/1/texts/en').set(admin).send({ name: 'x', purpose: 'p', positions: [{ label: 'a', meaning: 'b' }, { label: 'a', meaning: 'b' }] }).expect(400);
+    await request(app).put('/admin/spreads/1/texts/en').set(admin).send({ name: 'x', purpose: 'p', positions: slotTexts([0, 1]) }).expect(400);
     await request(app).post('/admin/spreads/9999/status').set(admin).send({ status: 'draft' }).expect(404);
     expect(logs.filter((l) => l.level === 'error')).toEqual([]);
   });
@@ -331,7 +466,7 @@ describe('translation editor routes', () => {
     const { app, db } = adminApp();
     const s = listAdminSpreads(db).find((x) => x.slug === 'slepy-punkt')!;
     const plBefore = s.texts.pl;
-    const blanks = { name: 'Blind spot', purpose: '', positions: [1, 2, 3].map(() => ({ label: '', meaning: '' })) };
+    const blanks = { name: 'Blind spot', purpose: '', positions: [0, 1, 2].map((idx) => ({ idx, label: '', meaning: '' })) };
     await request(app).put(`/admin/spreads/${s.id}/texts/en`).set(admin).send(blanks).expect(204);
     const saved = listAdminSpreads(db).find((x) => x.id === s.id)!;
     expect(saved.texts.pl).toEqual(plBefore);
@@ -438,5 +573,86 @@ describe('rules admin: add, move, archive', () => {
     expect(((await request(app).get('/manifest').expect(200)).body.manifest as { title: string }[]).map((m) => m.title)).not.toContain(title);
     setRuleStatus(db, 'manifest-1', 'active', 'a1', T0);
     expect(((await request(app).get('/manifest').expect(200)).body.manifest as { title: string }[]).map((m) => m.title)).toContain(title);
+  });
+});
+
+describe('spread admin routes', () => {
+  it('creates a draft spread with 201 and records the display name of the admin', async () => {
+    const { app } = adminApp();
+    const res = await request(app).post('/admin/spreads').set({ ...admin, 'x-test-name': 'Anna Admin' }).send(newSpread).expect(201);
+    expect(res.body).toMatchObject({ slug: 'dwa-lustra', status: 'draft', cardCount: 2, updatedBy: 'a1', updatedByName: 'Anna Admin' });
+    const list = await request(app).get('/admin/spreads').set(admin).expect(200);
+    expect(list.body.spreads.map((s: { slug: string }) => s.slug)).toContain('dwa-lustra');
+  });
+  it('answers 400 positions-required, too-many-slots and bad-request for a bad new spread', async () => {
+    const { app } = adminApp();
+    expect((await request(app).post('/admin/spreads').set(admin).send({ ...newSpread, positions: [] }).expect(400)).body.code).toBe('positions-required');
+    expect((await request(app).post('/admin/spreads').set(admin).send({ ...newSpread, positions: positions(11) }).expect(400)).body.code).toBe('too-many-slots');
+    expect((await request(app).post('/admin/spreads').set(admin).send({ ...newSpread, slug: 'x' }).expect(400)).body.code).toBe('bad-request');
+    expect((await request(app).post('/admin/spreads').set(admin).send({ ...newSpread, name: 'x'.repeat(81) }).expect(400)).body.code).toBe('bad-request');
+  });
+  it('adds and archives positions; archiving the last one is 409 last-slot with an English remedy', async () => {
+    const { app, db } = adminApp();
+    const { body: s } = await request(app).post('/admin/spreads').set(admin).send({ ...newSpread, positions: positions(1) }).expect(201);
+    const added = await request(app).post(`/admin/spreads/${s.id}/slots`).set(admin).send({ label: 'Drugie', meaning: 'Znaczenie' }).expect(201);
+    expect(added.body.slots).toEqual([{ idx: 0, status: 'active' }, { idx: 1, status: 'active' }]);
+    await request(app).post(`/admin/spreads/${s.id}/slots/0/status`).set(admin).send({ status: 'archived' }).expect(204);
+    const last = await request(app).post(`/admin/spreads/${s.id}/slots/1/status`).set(admin).send({ status: 'archived' }).expect(409);
+    expect(last.body.code).toBe('last-slot');
+    expect(last.body.message).toMatch(/^This is the last active position/);
+    await request(app).post(`/admin/spreads/${s.id}/slots/0/status`).set(admin).send({ status: 'active' }).expect(204);
+    expect(spreadOf(db, s.id).cardCount).toBe(2);
+  });
+  it('answers 400 too-many-slots for an 11th active position', async () => {
+    const { app } = adminApp();
+    const { body: s } = await request(app).post('/admin/spreads').set(admin).send({ ...newSpread, positions: positions(10) }).expect(201);
+    const res = await request(app).post(`/admin/spreads/${s.id}/slots`).set(admin).send({ label: 'x', meaning: 'y' }).expect(400);
+    expect(res.body.code).toBe('too-many-slots');
+    expect(res.body.message).toMatch(/Archive one/);
+  });
+  it('answers 409 main-incomplete when publishing a spread with an incomplete main-language position', async () => {
+    const { app, db } = adminApp();
+    const { body: s } = await request(app).post('/admin/spreads').set(admin).send(newSpread).expect(201);
+    db.prepare(`UPDATE spread_position SET meaning = '' WHERE spread_id = ? AND idx = 1 AND locale = 'pl'`).run(s.id);
+    const res = await request(app).post(`/admin/spreads/${s.id}/status`).set(admin).send({ status: 'published' }).expect(409);
+    expect(res.body).toMatchObject({ code: 'main-incomplete', ids: ['dwa-lustra'], total: 1 });
+    expect(res.body.message).toMatch(/before publishing it/);
+  });
+  it('archives and restores a spread over HTTP', async () => {
+    const { app, db } = adminApp();
+    await request(app).post('/admin/spreads/1/status').set(admin).send({ status: 'archived' }).expect(204);
+    expect(spreadOf(db, 1).status).toBe('archived');
+    await request(app).post('/admin/spreads/1/status').set(admin).send({ status: 'draft' }).expect(204);
+    expect(spreadOf(db, 1).status).toBe('draft');
+  });
+  it('validates every body and param and 404s unknown spreads and positions', async () => {
+    const { app, logs } = adminApp();
+    await request(app).post('/admin/spreads/9999/slots').set(admin).send({ label: 'x', meaning: 'y' }).expect(404);
+    await request(app).post('/admin/spreads/1/slots').set(admin).send({ label: 'x' }).expect(400);
+    await request(app).post('/admin/spreads/1/slots/7/status').set(admin).send({ status: 'archived' }).expect(404);
+    await request(app).post('/admin/spreads/1/slots/-1/status').set(admin).send({ status: 'archived' }).expect(400);
+    await request(app).post('/admin/spreads/1/slots/0/status').set(admin).send({ status: 'retired' }).expect(400);
+    await request(app).post('/admin/spreads/1/status').set(admin).send({ status: 'retired' }).expect(400);
+    expect(logs.filter((l) => l.level === 'error')).toEqual([]);
+  });
+  it('forbids members on every new spread route', async () => {
+    const { app } = adminApp();
+    await request(app).post('/admin/spreads').set(member).send(newSpread).expect(403);
+    await request(app).post('/admin/spreads/1/slots').set(member).send({ label: 'x', meaning: 'y' }).expect(403);
+    await request(app).post('/admin/spreads/1/slots/0/status').set(member).send({ status: 'archived' }).expect(403);
+  });
+});
+
+describe('an archived spread', () => {
+  it('is absent from the start page and refused by POST /sessions with 409 spread-unavailable', async () => {
+    const { app, db } = testApp({ run: async () => ({ kind: 'ok' as const, text: '' }) });
+    const user = { 'x-test-user': 'u1' };
+    const id = listAdminSpreads(db).find((x) => x.slug === 'pojedynczy-wglad')!.id;
+    setSpreadStatus(db, id, 'archived', A1, T0);
+    const home = await request(app).get('/home?locale=pl').set(user).expect(200);
+    expect(home.body.spreads.map((s: { slug: string }) => s.slug)).not.toContain('pojedynczy-wglad');
+    const res = await request(app).post('/sessions').set(user)
+      .send({ situation: 'Od miesięcy analizuję, czy zmienić pracę.', spreadSlug: 'pojedynczy-wglad', locale: 'pl' }).expect(409);
+    expect(res.body.code).toBe('spread-unavailable');
   });
 });

@@ -55,7 +55,7 @@ export function JournalEntry() {
         <figcaption className="sr-only">{t('session.situation')}</figcaption>
         <blockquote className="whitespace-pre-wrap border-l-2 border-[color:var(--aporia-accent)] pl-4 text-base italic leading-relaxed">{s.situation}</blockquote>
       </figure>
-      {s.cards.map((c) => <CardRecord key={c.positionIdx} card={c} label={s.spread.positions.find((p) => p.idx === c.positionIdx)?.label ?? ''} />)}
+      {s.cards.map((c, i) => <CardRecord key={c.positionIdx} card={c} number={i + 1} label={s.spread.positions.find((p) => p.idx === c.positionIdx)?.label ?? ''} />)}
       <DialogRecord session={s} />
       {del.isError ? <p role="alert" className="mb-3 text-ap-alert">{errorText(del.error, t)}</p> : null}
       {!confirming ? (
@@ -73,12 +73,13 @@ export function JournalEntry() {
   );
 }
 
-function CardRecord({ card: c, label }: { card: SessionCard; label: string }) {
+/** `number` counts the cards in order: idx may skip a position archived before the session started. */
+function CardRecord({ card: c, number, label }: { card: SessionCard; number: number; label: string }) {
   const t = useAporiaT();
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="mb-10 space-y-3">
-      <h2 id={headingId} className="text-sm font-medium uppercase tracking-[0.2em] text-ap-muted">{t('card.position', { n: c.positionIdx + 1 })} · {label}</h2>
+      <h2 id={headingId} className="text-sm font-medium uppercase tracking-[0.2em] text-ap-muted">{t('card.position', { n: number })} · {label}</h2>
       {c.rejected ? (
         <p className="inline-block rounded-full border border-[color:var(--aporia-accent)] px-3 py-1 text-base">{t('journal.rejected')}</p>
       ) : null}

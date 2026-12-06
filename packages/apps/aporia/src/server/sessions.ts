@@ -63,7 +63,8 @@ export function createSession(db: Db, input: { userId: string; locale: Locale; s
   }
   const spread = getSpreadBySlug(db, input.spreadSlug, input.locale);
   if (!spread || spread.status !== 'published') throw new DeckError('spread-unavailable', 'This spread is not available. Pick another one.');
-  const cards = drawCards(db, spread.cardCount, input.locale);
+  const slots = spread.positions.map((p) => p.idx);
+  const cards = drawCards(db, slots.length, input.locale);
   const contentLocale = sessionContentLocale(db, input.locale, spread.id, cards);
   const id = randomUUID();
   db.transaction(() => {
@@ -71,7 +72,7 @@ export function createSession(db: Db, input: { userId: string; locale: Locale; s
       .run(id, input.userId, input.locale, contentLocale, situation, spread.id, now.toISOString());
     db.prepare('INSERT INTO session_start (user_id, started_at) VALUES (?, ?)').run(input.userId, now.toISOString());
     const ins = db.prepare('INSERT INTO session_card (session_id, position_idx, card_id) VALUES (?, ?, ?)');
-    cards.forEach((cardId, idx) => ins.run(id, idx, cardId));
+    cards.forEach((cardId, i) => ins.run(id, slots[i], cardId));
   })();
   return { id };
 }
@@ -82,9 +83,9 @@ export function getSessionDetail(db: Db, userId: string, sessionId: string, text
   const locale = toLocale(s.locale);
   const contentLocale = toLocale(s.content_locale);
   const textLocale = textIn === 'content' ? contentLocale : locale;
-  const spread = getSpreadById(db, s.spread_id, textLocale);
-  if (!spread) throw new Error(`Spread ${s.spread_id} missing for session ${s.id}; the spread row was deleted.`);
   const rows = db.prepare('SELECT * FROM session_card WHERE session_id = ? ORDER BY position_idx').all(s.id) as CardRow[];
+  const spread = getSpreadById(db, s.spread_id, textLocale, rows.map((r) => r.position_idx));
+  if (!spread) throw new Error(`Spread ${s.spread_id} missing for session ${s.id}; the spread row was deleted.`);
   const msgs = db.prepare('SELECT position_idx, role, body, created_at FROM message WHERE session_id = ? ORDER BY id').all(s.id) as { position_idx: number; role: 'user' | 'ai'; body: string; created_at: string }[];
   const dialog = db.prepare('SELECT mode, role, body, created_at AS createdAt FROM dialog_message WHERE session_id = ? ORDER BY id').all(s.id) as DialogMessage[];
   return {
@@ -219,5 +220,6 @@ export function deleteUserData(db: Db, userId: string): void {
     db.prepare('DELETE FROM session WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM session_start WHERE user_id = ?').run(userId);
     db.prepare('UPDATE rule SET updated_by = NULL, updated_by_name = NULL WHERE updated_by = ?').run(userId);
+    db.prepare('UPDATE spread SET updated_by = NULL, updated_by_name = NULL WHERE updated_by = ?').run(userId);
   })();
 }

@@ -129,6 +129,18 @@ describe('SessionPage — page and cards', () => {
     expect(screen.queryByRole('button', { name: /Następna karta/ })).toBeNull();
   });
 
+  it('numbers the cards in order when an archived position leaves a gap in idx, and reveals by idx', async () => {
+    const gap = detail(2, {}, { revealedAt: null });
+    gap.spread.positions = [{ idx: 0, label: 'Pozycja-1', meaning: 'm' }, { idx: 2, label: 'Pozycja-3', meaning: 'm' }];
+    gap.cards = [sessionCard(0, { revealedAt: null }), sessionCard(2, { revealedAt: null })];
+    const { fetchMock } = fakeServer(gap);
+    mount();
+    expect(await screen.findByRole('heading', { name: 'Pozycja 1 · Pozycja-1' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Pozycja 2 · Pozycja-3' })).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: aporiaPl.card.reveal })[1] as HTMLElement);
+    await waitFor(() => expect(calls(fetchMock)).toContain('POST /sessions/s1/cards/2/reveal'));
+  });
+
   it('reveals a card through the reveal endpoint and never calls the dialog on its own', async () => {
     const { fetchMock } = fakeServer(detail(2, {}, { revealedAt: null }));
     mount();

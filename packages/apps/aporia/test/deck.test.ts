@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as deck from '../src/server/deck';
-import { DeckError, drawCards, drawableCardIds, getCardView, getSpreadBySlug, listPublishedSpreads } from '../src/server/deck';
+import { DeckError, activeSlotIdx, drawCards, drawableCardIds, getCardView, getSpreadById, getSpreadBySlug, listPublishedSpreads } from '../src/server/deck';
 import { ATLAS_CARDS } from '../src/server/seed/atlas.pl';
 import { getMainLanguage } from '../src/server/settings';
 import { loadRulesBlock } from '../src/server/rules';
@@ -120,5 +120,19 @@ describe('deck', () => {
     db.prepare(`INSERT INTO card (id, "group", number, status, created_at, updated_at) VALUES ('en-only', 'axiom', null, 'draft', 'now', 'now')`).run();
     db.prepare(`INSERT INTO card_text (card_id, locale, name, subtitle, essence, question) VALUES ('en-only', 'en', 'ONLY', 'S', 'E', 'Q?')`).run();
     expect(getCardView(db, 'en-only', 'pl')).toMatchObject({ name: 'ONLY', essence: 'E' });
+  });
+
+  it('reads the active slots from spread_slot, lists only those, and resolves any slot by idx when asked', () => {
+    const db = freshDb();
+    const id = getSpreadBySlug(db, 'slepy-punkt', 'pl')!.id;
+    const all = getSpreadBySlug(db, 'slepy-punkt', 'pl')!.positions;
+    db.prepare(`UPDATE spread_slot SET status = 'archived' WHERE spread_id = ? AND idx = 1`).run(id);
+    expect(activeSlotIdx(db, id)).toEqual([0, 2]);
+    const active = getSpreadBySlug(db, 'slepy-punkt', 'pl')!;
+    expect(active.positions).toEqual([all[0], all[2]]);
+    expect(active.cardCount).toBe(2);
+    const past = getSpreadById(db, id, 'pl', [0, 1, 2])!;
+    expect(past.positions).toEqual(all);
+    expect(past.cardCount).toBe(3);
   });
 });

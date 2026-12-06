@@ -41,9 +41,16 @@ export interface AdminCard {
 }
 export interface CardSave { group: CardGroup; number: number | null; texts: Partial<Record<Locale, CardTexts>> }
 export interface DeckProgress { arcana: { published: number; target: number }; axioms: { published: number; target: number } }
-export interface SpreadTexts { name: string; purpose: string; positions: { label: string; meaning: string }[] }
+export type SlotStatus = 'active' | 'archived';
+export interface SlotText { idx: number; label: string; meaning: string }
+/** `positions` holds every slot stored in the language, archived ones included; a save sends one per active slot. */
+export interface SpreadTexts { name: string; purpose: string; positions: SlotText[] }
+export interface NewSlot { label: string; meaning: string }
+export interface NewSpread { name: string; purpose: string; positions: NewSlot[] }
 export interface AdminSpread {
-  id: number; slug: string; cardCount: number; status: 'draft' | 'published'; sort: number;
+  id: number; slug: string; cardCount: number; status: 'draft' | 'published' | 'archived'; sort: number;
+  slots: { idx: number; status: SlotStatus }[];
+  updatedAt: string | null; updatedBy: string | null; updatedByName: string | null;
   texts: Partial<Record<Locale, SpreadTexts>>; translations: Translations;
 }
 export interface Settings { sessionsPerDay: number; dialogTurns: number; checkinDays: number; mainLanguage: Locale }
@@ -77,6 +84,9 @@ export const api = {
   adminSpreads: () => apiFetch<{ spreads: AdminSpread[]; mainLanguage: Locale }>(`${base}/admin/spreads`),
   saveSpreadTexts: (id: number, locale: Locale, body: SpreadTexts) => apiFetch<void>(`${base}/admin/spreads/${id}/texts/${locale}`, { method: 'PUT', json: body }),
   setSpreadStatus: (id: number, status: AdminSpread['status']) => apiFetch<void>(`${base}/admin/spreads/${id}/status`, { method: 'POST', json: { status } }),
+  createSpread: (body: NewSpread) => apiFetch<AdminSpread>(`${base}/admin/spreads`, { method: 'POST', json: body }),
+  addSlot: (id: number, body: NewSlot) => apiFetch<AdminSpread>(`${base}/admin/spreads/${id}/slots`, { method: 'POST', json: body }),
+  setSlotStatus: (id: number, idx: number, status: SlotStatus) => apiFetch<void>(`${base}/admin/spreads/${id}/slots/${idx}/status`, { method: 'POST', json: { status } }),
   adminRules: () => apiFetch<RulesData>(`${base}/admin/rules`),
   saveRuleText: (id: string, locale: Locale, body: RuleText) => apiFetch<void>(`${base}/admin/rules/${encodeURIComponent(id)}/texts/${locale}`, { method: 'PUT', json: body }),
   createRule: (body: RuleText & { kind: RuleKind }) => apiFetch<Rule>(`${base}/admin/rules`, { method: 'POST', json: body }),

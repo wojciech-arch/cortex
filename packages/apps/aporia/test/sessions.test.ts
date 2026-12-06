@@ -3,6 +3,9 @@ import {
   SessionError, answerCheckin, closeSession, closeStaleSessions, createSession, deleteSession, deleteUserData,
   dueCheckins, exportJournal, getSessionDetail, listJournal, revealCard, updateCard,
 } from '../src/server/sessions';
+import { createSpread, setSlotStatus, setSpreadStatus } from '../src/server/admin';
+import { getSpreadBySlug } from '../src/server/deck';
+import { loadDialogInput } from '../src/server/dialog';
 import { freshDb as fullDeckDb, legacyMessage, translateAll, withoutAxioms } from './helpers';
 
 const freshDb = () => withoutAxioms(fullDeckDb());
@@ -362,5 +365,41 @@ describe('session content language', () => {
   it('keeps pl for a pl user even when en is complete', () => {
     const db = translateAll(freshDb(), 'en');
     expect(contentLocale(db, start(db).id)).toBe('pl');
+  });
+});
+
+describe('spread slots in sessions', () => {
+  const A1 = { id: 'a1', name: 'Anna Admin' };
+  const startBlindSpot = (db: ReturnType<typeof freshDb>, at: Date) =>
+    createSession(db, { userId: 'u1', locale: 'pl', situation, spreadSlug: 'slepy-punkt' }, at);
+
+  it('keeps an archived slot label in the old session; a new session draws one card per active slot, at idx 0 and 2', () => {
+    const db = freshDb();
+    const spreadId = getSpreadBySlug(db, 'slepy-punkt', 'pl')!.id;
+    setSpreadStatus(db, spreadId, 'published', A1, T0);
+    const old = startBlindSpot(db, T0);
+    const before = getSessionDetail(db, 'u1', old.id);
+    const label1 = before.spread.positions.find((p) => p.idx === 1)!.label;
+    expect(label1).not.toBe('');
+    setSlotStatus(db, spreadId, 1, 'archived', A1, later(1));
+    const past = getSessionDetail(db, 'u1', old.id);
+    expect(past.spread.positions.find((p) => p.idx === 1)?.label).toBe(label1);
+    expect(past.spread).toEqual(before.spread);
+    for (const c of past.cards) revealCard(db, 'u1', old.id, c.positionIdx, later(1));
+    expect(loadDialogInput(db, 'u1', old.id, 'self').cards.map((c) => c.positionLabel)).toContain(label1);
+    const fresh = getSessionDetail(db, 'u1', startBlindSpot(db, later(2)).id);
+    expect(fresh.cards.map((c) => c.positionIdx)).toEqual([0, 2]);
+    expect(fresh.spread.positions.map((p) => p.idx)).toEqual([0, 2]);
+    expect(fresh.spread.cardCount).toBe(2);
+  });
+
+  it('deleteUserData clears the spread author fields of that admin only', () => {
+    const db = freshDb();
+    const mine = createSpread(db, { name: 'Moja', purpose: 'Cel', positions: [{ label: 'L', meaning: 'M' }] }, A1, T0);
+    const theirs = createSpread(db, { name: 'Ich', purpose: 'Cel', positions: [{ label: 'L', meaning: 'M' }] }, { id: 'a2', name: 'Bob' }, T0);
+    deleteUserData(db, 'a1');
+    const author = (id: number) => db.prepare('SELECT updated_at, updated_by, updated_by_name FROM spread WHERE id = ?').get(id);
+    expect(author(mine.id)).toEqual({ updated_at: T0.toISOString(), updated_by: null, updated_by_name: null });
+    expect(author(theirs.id)).toEqual({ updated_at: T0.toISOString(), updated_by: 'a2', updated_by_name: 'Bob' });
   });
 });

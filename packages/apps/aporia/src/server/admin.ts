@@ -2,7 +2,8 @@ import type { Locale } from '@cortex/platform-core';
 import { LOCALES } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
 import { getMainLanguage } from './settings';
-import { cardTranslationState, spreadTranslationState, statesByLocale, type TranslationState } from './translations';
+import { activeSlotIdx, type SpreadStatus } from './deck';
+import { TranslationError, cardTranslationState, spreadTranslationState, statesByLocale, type TranslationState } from './translations';
 import type { CardGroup } from './seed/cards.pl';
 
 export interface AdminCardTexts {
@@ -30,7 +31,7 @@ export function mainRequired(missing: readonly string[], locale: Locale): AdminE
 }
 
 export class AdminError extends Error {
-  constructor(readonly code: 'invalid' | 'not-found' | 'precondition' | 'main-required', message: string) {
+  constructor(readonly code: 'invalid' | 'not-found' | 'precondition' | 'main-required' | 'positions-required' | 'too-many-slots' | 'last-slot', message: string) {
     super(message);
     this.name = 'AdminError';
   }
@@ -127,48 +128,190 @@ export function deckProgress(db: Db): { arcana: { published: number; target: 22 
   return { arcana: { published: published('arcana'), target: 22 }, axioms: { published: published('axiom'), target: 3 } };
 }
 
-export interface SpreadTexts { name: string; purpose: string; positions: { label: string; meaning: string }[] }
+export type SlotStatus = 'active' | 'archived';
+export interface SlotText { idx: number; label: string; meaning: string }
+/** `positions` holds every slot stored in this language, archived ones included, in idx order. */
+export interface SpreadTexts { name: string; purpose: string; positions: SlotText[] }
 export interface AdminSpread {
-  id: number; slug: string; cardCount: number; status: 'draft' | 'published'; sort: number;
+  id: number; slug: string; cardCount: number; status: SpreadStatus; sort: number;
+  slots: { idx: number; status: SlotStatus }[];
+  updatedAt: string | null; updatedBy: string | null; updatedByName: string | null;
   texts: Partial<Record<Locale, SpreadTexts>>; translations: Record<Locale, TranslationState>;
+}
+/** The admin behind a write. A blank or missing `name` is stored as null, which the admin UI shows as a deleted user. */
+export interface Actor { id: string; name?: string }
+
+export const MAX_SLOTS = 10;
+
+type SpreadRow = Omit<AdminSpread, 'slots' | 'texts' | 'translations'>;
+const SELECT_SPREAD = `SELECT id, slug, card_count AS cardCount, status, sort,
+  updated_at AS updatedAt, updated_by AS updatedBy, updated_by_name AS updatedByName FROM spread`;
+
+function withSlotsAndTexts(db: Db, row: SpreadRow): AdminSpread {
+  const texts: Partial<Record<Locale, SpreadTexts>> = {};
+  for (const locale of LOCALES) {
+    const t = db.prepare('SELECT name, purpose FROM spread_text WHERE spread_id = ? AND locale = ?').get(row.id, locale) as { name: string; purpose: string } | undefined;
+    if (!t) continue;
+    const positions = db.prepare('SELECT idx, label, meaning FROM spread_position WHERE spread_id = ? AND locale = ? ORDER BY idx').all(row.id, locale) as SlotText[];
+    texts[locale] = { ...t, positions };
+  }
+  const slots = db.prepare('SELECT idx, status FROM spread_slot WHERE spread_id = ? ORDER BY idx').all(row.id) as AdminSpread['slots'];
+  return { ...row, slots, texts, translations: statesByLocale((l) => spreadTranslationState(db, row.id, l)) };
 }
 
 export function listAdminSpreads(db: Db): AdminSpread[] {
-  const rows = db.prepare('SELECT id, slug, card_count AS cardCount, status, sort FROM spread ORDER BY sort').all() as Omit<AdminSpread, 'texts' | 'translations'>[];
-  return rows.map((s) => {
-    const texts: Partial<Record<Locale, SpreadTexts>> = {};
-    for (const locale of LOCALES) {
-      const t = db.prepare('SELECT name, purpose FROM spread_text WHERE spread_id = ? AND locale = ?').get(s.id, locale) as { name: string; purpose: string } | undefined;
-      if (!t) continue;
-      const positions = db.prepare('SELECT label, meaning FROM spread_position WHERE spread_id = ? AND locale = ? ORDER BY idx').all(s.id, locale) as SpreadTexts['positions'];
-      texts[locale] = { ...t, positions };
-    }
-    return { ...s, texts, translations: statesByLocale((l) => spreadTranslationState(db, s.id, l)) };
-  });
+  return (db.prepare(`${SELECT_SPREAD} ORDER BY sort`).all() as SpreadRow[]).map((r) => withSlotsAndTexts(db, r));
 }
 
-export function saveSpreadTexts(db: Db, id: number, locale: Locale, texts: SpreadTexts): void {
-  const count = db.prepare('SELECT card_count FROM spread WHERE id = ?').pluck().get(id);
-  if (typeof count !== 'number') throw new AdminError('not-found', `No spread ${id}. Reload the spread list.`);
-  if (texts.positions.length !== count) throw new AdminError('invalid', `This spread has ${count} cards, so it needs exactly ${count} positions.`);
-  if (locale === getMainLanguage(db)) {
-    const missing = [!texts.name.trim() && 'name', ...texts.positions.flatMap((p, i) => [!p.label.trim() && `label ${i + 1}`, !p.meaning.trim() && `meaning ${i + 1}`])].filter((m): m is string => m !== false);
-    if (missing.length) throw mainRequired(missing, locale);
+function adminSpread(db: Db, id: number): AdminSpread {
+  const row = db.prepare(`${SELECT_SPREAD} WHERE id = ?`).get(id) as SpreadRow | undefined;
+  if (!row) throw new AdminError('not-found', `No spread ${id}. Reload the spread list.`);
+  return withSlotsAndTexts(db, row);
+}
+
+function requireSpread(db: Db, id: number): { slug: string; status: SpreadStatus } {
+  const row = db.prepare('SELECT slug, status FROM spread WHERE id = ?').get(id) as { slug: string; status: SpreadStatus } | undefined;
+  if (!row) throw new AdminError('not-found', `No spread ${id}. Reload the spread list.`);
+  return row;
+}
+
+const actorName = (actor: Actor): string | null => actor.name?.trim() || null;
+
+/** Every spread write ends here, inside its transaction: card_count follows the active slots and the author is stamped. */
+function touchSpread(db: Db, id: number, actor: Actor, now: Date): void {
+  db.prepare(`UPDATE spread SET card_count = (SELECT count(*) FROM spread_slot WHERE spread_id = ? AND status = 'active'),
+    updated_at = ?, updated_by = ?, updated_by_name = ? WHERE id = ?`).run(id, now.toISOString(), actor.id, actorName(actor), id);
+}
+
+const tooManySlots = (): AdminError =>
+  new AdminError('too-many-slots', `A spread can have at most ${MAX_SLOTS} active positions. Archive one before adding or restoring another.`);
+
+const blankOf = (fields: readonly [string, string][]): string[] => fields.filter(([, v]) => !v.trim()).map(([name]) => name);
+
+function requireMainComplete(db: Db, id: number, slug: string, before: string): void {
+  const main = getMainLanguage(db);
+  if (spreadTranslationState(db, id, main) === 'complete') return;
+  throw new TranslationError('main-incomplete',
+    `Complete the main-language (${main}) name, purpose and every active position of "${slug}" before ${before}.`, [slug], 1);
+}
+
+const POLISH_LETTERS: Readonly<Record<string, string>> = { ą: 'a', ć: 'c', ę: 'e', ł: 'l', ń: 'n', ó: 'o', ś: 's', ź: 'z', ż: 'z' };
+
+/** Capped at 50 characters, so a `-NN` suffix still fits the 60 the session route accepts. */
+export function spreadSlug(name: string): string {
+  const slug = name.toLowerCase()
+    .replace(/[ąćęłńóśźż]/g, (ch) => POLISH_LETTERS[ch] ?? ch)
+    .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+    .slice(0, 50).replace(/-+$/, '');
+  return slug || 'rozklad';
+}
+
+function freeSlug(db: Db, base: string): string {
+  const taken = new Set(db.prepare('SELECT slug FROM spread WHERE slug = ? OR slug LIKE ?').pluck().all(base, `${base}-%`) as string[]);
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
+}
+
+/** A new spread starts as a draft, in the main language, with one active slot per position (idx 0, 1, …). */
+export function createSpread(db: Db, input: { name: string; purpose: string; positions: { label: string; meaning: string }[] }, actor: Actor, now: Date): AdminSpread {
+  const main = getMainLanguage(db);
+  const n = input.positions.length;
+  if (n === 0) throw new AdminError('positions-required', `A new spread needs 1 to ${MAX_SLOTS} positions, each with a label and a meaning in the main language (${main}). Add at least one position.`);
+  if (n > MAX_SLOTS) throw new AdminError('too-many-slots', `A spread can have at most ${MAX_SLOTS} active positions, and ${n} were sent. Leave out ${n - MAX_SLOTS}.`);
+  const blankPositions = input.positions.flatMap((p, i) => blankOf([[`label ${i + 1}`, p.label], [`meaning ${i + 1}`, p.meaning]]));
+  if (blankPositions.length) {
+    throw new AdminError('positions-required', `Every position needs a label and a meaning in the main language (${main}): fill in ${blankPositions.join(', ')}.`);
   }
+  const blankTexts = blankOf([['name', input.name], ['purpose', input.purpose]]);
+  if (blankTexts.length) throw mainRequired(blankTexts, main);
+  const id = db.transaction((): number => {
+    const sort = (db.prepare('SELECT coalesce(max(sort), 0) FROM spread').pluck().get() as number) + 1;
+    const newId = Number(db.prepare(`INSERT INTO spread (slug, card_count, status, sort) VALUES (?, ?, 'draft', ?)`)
+      .run(freeSlug(db, spreadSlug(input.name)), n, sort).lastInsertRowid);
+    db.prepare('INSERT INTO spread_text (spread_id, locale, name, purpose) VALUES (?, ?, ?, ?)').run(newId, main, input.name.trim(), input.purpose.trim());
+    const slot = db.prepare(`INSERT INTO spread_slot (spread_id, idx, status) VALUES (?, ?, 'active')`);
+    const text = db.prepare('INSERT INTO spread_position (spread_id, idx, locale, label, meaning) VALUES (?, ?, ?, ?, ?)');
+    input.positions.forEach((p, idx) => {
+      slot.run(newId, idx);
+      text.run(newId, idx, main, p.label.trim(), p.meaning.trim());
+    });
+    touchSpread(db, newId, actor, now);
+    return newId;
+  }).immediate();
+  return adminSpread(db, id);
+}
+
+/** Appends a slot with a never-used idx, so a past session's position keeps its own label. */
+export function addSlot(db: Db, spreadId: number, input: { label: string; meaning: string }, actor: Actor, now: Date): AdminSpread {
+  const main = getMainLanguage(db);
+  const missing = blankOf([['label', input.label], ['meaning', input.meaning]]);
+  if (missing.length) throw mainRequired(missing, main);
   db.transaction(() => {
+    requireSpread(db, spreadId);
+    if (activeSlotIdx(db, spreadId).length >= MAX_SLOTS) throw tooManySlots();
+    const idx = db.prepare(`SELECT coalesce(max(idx), -1) + 1 FROM (
+      SELECT idx FROM spread_slot WHERE spread_id = ? UNION ALL SELECT idx FROM spread_position WHERE spread_id = ?)`).pluck().get(spreadId, spreadId) as number;
+    db.prepare(`INSERT INTO spread_slot (spread_id, idx, status) VALUES (?, ?, 'active')`).run(spreadId, idx);
+    db.prepare('INSERT INTO spread_position (spread_id, idx, locale, label, meaning) VALUES (?, ?, ?, ?, ?)').run(spreadId, idx, main, input.label.trim(), input.meaning.trim());
+    touchSpread(db, spreadId, actor, now);
+  }).immediate();
+  return adminSpread(db, spreadId);
+}
+
+/** Archiving keeps the slot's texts, so past sessions still show its label. A spread always keeps one active slot. */
+export function setSlotStatus(db: Db, spreadId: number, idx: number, status: SlotStatus, actor: Actor, now: Date): void {
+  db.transaction(() => {
+    const spread = requireSpread(db, spreadId);
+    const current = db.prepare('SELECT status FROM spread_slot WHERE spread_id = ? AND idx = ?').pluck().get(spreadId, idx);
+    if (current === undefined) throw new AdminError('not-found', `Spread ${spreadId} has no position with idx ${idx}. Reload the spread list.`);
+    if (current === status) return;
+    const active = activeSlotIdx(db, spreadId).length;
+    if (status === 'archived' && active <= 1) {
+      throw new AdminError('last-slot', 'This is the last active position of the spread, and a spread needs at least one. Add a new position first, then archive this one.');
+    }
+    if (status === 'active' && active >= MAX_SLOTS) throw tooManySlots();
+    db.prepare('UPDATE spread_slot SET status = ? WHERE spread_id = ? AND idx = ?').run(status, spreadId, idx);
+    if (status === 'active' && spread.status === 'published') requireMainComplete(db, spreadId, spread.slug, 'restoring this position, because the spread is published');
+    touchSpread(db, spreadId, actor, now);
+  }).immediate();
+}
+
+/** Writes one language: one text per active slot, keyed by idx. An archived slot's texts are never touched. */
+export function saveSpreadTexts(db: Db, id: number, locale: Locale, texts: SpreadTexts, actor: Actor, now: Date): void {
+  db.transaction(() => {
+    requireSpread(db, id);
+    const active = activeSlotIdx(db, id);
+    const byIdx = new Map(texts.positions.map((p) => [p.idx, p]));
+    if (texts.positions.length !== active.length || !active.every((idx) => byIdx.has(idx))) {
+      throw new AdminError('invalid', `This spread has ${active.length} active positions (idx ${active.join(', ')}); send exactly one text for each. Reload the spread list if its positions changed.`);
+    }
+    if (locale === getMainLanguage(db)) {
+      const missing = blankOf([
+        ['name', texts.name], ['purpose', texts.purpose],
+        ...active.flatMap((idx, i): [string, string][] => [[`label ${i + 1}`, byIdx.get(idx)?.label ?? ''], [`meaning ${i + 1}`, byIdx.get(idx)?.meaning ?? '']]),
+      ]);
+      if (missing.length) throw mainRequired(missing, locale);
+    }
     db.prepare(`INSERT INTO spread_text (spread_id, locale, name, purpose) VALUES (?, ?, ?, ?)
       ON CONFLICT (spread_id, locale) DO UPDATE SET name = excluded.name, purpose = excluded.purpose`).run(id, locale, texts.name.trim(), texts.purpose.trim());
-    db.prepare('DELETE FROM spread_position WHERE spread_id = ? AND locale = ?').run(id, locale);
-    const ins = db.prepare('INSERT INTO spread_position (spread_id, idx, locale, label, meaning) VALUES (?, ?, ?, ?, ?)');
-    texts.positions.forEach((p, idx) => ins.run(id, idx, locale, p.label.trim(), p.meaning.trim()));
-  })();
+    const upsert = db.prepare(`INSERT INTO spread_position (spread_id, idx, locale, label, meaning) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (spread_id, idx, locale) DO UPDATE SET label = excluded.label, meaning = excluded.meaning`);
+    for (const p of texts.positions) upsert.run(id, p.idx, locale, p.label.trim(), p.meaning.trim());
+    touchSpread(db, id, actor, now);
+  }).immediate();
 }
 
-export function setSpreadStatus(db: Db, id: number, status: 'draft' | 'published'): void {
-  const s = listAdminSpreads(db).find((x) => x.id === id);
-  if (!s) throw new AdminError('not-found', `No spread ${id}. Reload the spread list.`);
-  if (status === 'published' && s.texts.pl?.positions.length !== s.cardCount) throw new AdminError('precondition', 'Complete the Polish name and positions before publishing.');
-  db.prepare('UPDATE spread SET status = ? WHERE id = ?').run(status, id);
+/** Restoring an archived spread means setting it back to draft or published; publishing needs the main language complete. */
+export function setSpreadStatus(db: Db, id: number, status: SpreadStatus, actor: Actor, now: Date): void {
+  db.transaction(() => {
+    const { slug } = requireSpread(db, id);
+    if (status === 'published') requireMainComplete(db, id, slug, 'publishing it');
+    db.prepare('UPDATE spread SET status = ? WHERE id = ?').run(status, id);
+    touchSpread(db, id, actor, now);
+  }).immediate();
 }
 
 export function stats(db: Db, now: Date): { sessionsByDay: { day: string; count: number }[]; completionRate: number; checkinsDue: number; checkinsAnswered: number } {

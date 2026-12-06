@@ -2,12 +2,17 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import { LOCALES } from '@cortex/platform-core';
 import type { AppServerContext } from '@cortex/platform-server';
-import { AdminError, getAdminCard, listAdminCards, listAdminSpreads, deckProgress, saveCard, saveCardText, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from './admin';
+import {
+  AdminError, MAX_SLOTS, addSlot, createSpread, getAdminCard, listAdminCards, listAdminSpreads, deckProgress, saveCard, saveCardText, saveSpreadTexts,
+  setCardStatus, setSlotStatus, setSpreadStatus, stats, type Actor,
+} from './admin';
 import { RuleEdgeError, RuleNotFoundError, SAFEGUARDS, createRule, listAdminRules, moveRule, saveRuleText, setRuleStatus, updateRule } from './rules';
 import { SettingsError, getMainLanguage, getSettings, setMainLanguage, setSettings } from './settings';
 import { TranslationError } from './translations';
 
-const ADMIN_STATUS: Record<AdminError['code'], number> = { invalid: 400, 'not-found': 404, precondition: 409, 'main-required': 400 };
+const ADMIN_STATUS: Record<AdminError['code'], number> = {
+  invalid: 400, 'not-found': 404, precondition: 409, 'main-required': 400, 'positions-required': 400, 'too-many-slots': 400, 'last-slot': 409,
+};
 
 const Field = z.string().max(4000);
 const Optional = Field.nullable().default(null);
@@ -21,10 +26,18 @@ const CardBody = z.object({
   texts: z.object({ pl: Text.optional(), en: Text.optional() }).strict(),
 }).strict();
 const Status = z.object({ status: z.enum(['draft', 'published']) }).strict();
+const SpreadName = z.string().max(80);
+const SlotLabel = z.string().max(80);
+const SlotBody = z.object({ label: SlotLabel, meaning: Field }).strict();
 const SpreadBody = z.object({
-  name: Field, purpose: Field,
-  positions: z.array(z.object({ label: Field, meaning: Field }).strict()).min(1).max(10),
+  name: SpreadName, purpose: Field,
+  positions: z.array(SlotBody.extend({ idx: z.number().int().min(0) }).strict()).min(1).max(MAX_SLOTS),
 }).strict();
+// Counts are checked in createSpread, so 0 or 11 positions get the positions-required / too-many-slots codes, not a bare 400.
+const NewSpreadBody = z.object({ name: SpreadName, purpose: Field, positions: z.array(SlotBody).max(100) }).strict();
+const SpreadStatusBody = z.object({ status: z.enum(['draft', 'published', 'archived']) }).strict();
+const SlotStatusBody = z.object({ status: z.enum(['active', 'archived']) }).strict();
+const SlotIdxParam = z.coerce.number().int().min(0);
 const SettingsBody = z.object({
   sessionsPerDay: z.number().int(), dialogTurns: z.number().int(), checkinDays: z.number().int(), mainLanguage: z.enum(LOCALES),
 }).partial().strict();
@@ -40,6 +53,7 @@ const LocaleParam = z.enum(LOCALES);
 
 const cardId = (req: Request): string => CardIdParam.parse(req.params['id']);
 const spreadId = (req: Request): number => SpreadIdParam.parse(req.params['id']);
+const slotIdx = (req: Request): number => SlotIdxParam.parse(req.params['idx']);
 
 export function adminRouter(ctx: AppServerContext, now: () => Date = () => new Date()): Router {
   const { db } = ctx;
@@ -62,12 +76,25 @@ export function adminRouter(ctx: AppServerContext, now: () => Date = () => new D
   });
   r.post('/cards/:id/status', (req, res) => { setCardStatus(db, cardId(req), Status.parse(req.body).status); res.status(204).end(); });
 
+  const actor = (res: Response): Actor => {
+    const user = ctx.currentUser(res);
+    return { id: user.id, name: user.name };
+  };
   r.get('/spreads', (_req, res) => { res.json({ spreads: listAdminSpreads(db), mainLanguage: getMainLanguage(db) }); });
+  r.post('/spreads', (req, res) => { res.status(201).json(createSpread(db, NewSpreadBody.parse(req.body), actor(res), now())); });
   r.put('/spreads/:id/texts/:locale', (req, res) => {
-    saveSpreadTexts(db, spreadId(req), LocaleParam.parse(req.params['locale']), SpreadBody.parse(req.body));
+    saveSpreadTexts(db, spreadId(req), LocaleParam.parse(req.params['locale']), SpreadBody.parse(req.body), actor(res), now());
     res.status(204).end();
   });
-  r.post('/spreads/:id/status', (req, res) => { setSpreadStatus(db, spreadId(req), Status.parse(req.body).status); res.status(204).end(); });
+  r.post('/spreads/:id/status', (req, res) => {
+    setSpreadStatus(db, spreadId(req), SpreadStatusBody.parse(req.body).status, actor(res), now());
+    res.status(204).end();
+  });
+  r.post('/spreads/:id/slots', (req, res) => { res.status(201).json(addSlot(db, spreadId(req), SlotBody.parse(req.body), actor(res), now())); });
+  r.post('/spreads/:id/slots/:idx/status', (req, res) => {
+    setSlotStatus(db, spreadId(req), slotIdx(req), SlotStatusBody.parse(req.body).status, actor(res), now());
+    res.status(204).end();
+  });
 
   const allSettings = () => ({ ...getSettings(db), mainLanguage: getMainLanguage(db) });
   r.get('/settings', (_req, res) => { res.json(allSettings()); });

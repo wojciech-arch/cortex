@@ -246,3 +246,68 @@ describe('translations migration', () => {
     expect(db.prepare(`SELECT title FROM rule_text WHERE rule_id = 'principle-2'`).pluck().get()).toBe('Edytowany tytuł.');
   });
 });
+
+describe('spread slots migration', () => {
+  const at0009 = () => {
+    const db = openDb(':memory:');
+    runMigrations(db, migrations.filter((m) => m.id <= '0009'));
+    db.prepare(`UPDATE spread SET status = 'published' WHERE slug = 'slepy-punkt'`).run();
+    db.prepare(`INSERT INTO spread_text (spread_id, locale, name, purpose) SELECT id, 'en', 'Blind spot', 'See it' FROM spread WHERE slug = 'slepy-punkt'`).run();
+    db.prepare(`INSERT INTO session (id, user_id, locale, situation, spread_id, status, created_at)
+      VALUES ('s1', 'u1', 'pl', 'x', (SELECT id FROM spread WHERE slug = 'slepy-punkt'), 'closed', '2026-12-01T09:00:00.000Z')`).run();
+    const card = db.prepare(`INSERT INTO session_card (session_id, position_idx, card_id, insight) VALUES ('s1', ?, ?, ?)`);
+    card.run(0, 'arcana-01', 'Pierwszy');
+    card.run(1, 'arcana-02', null);
+    card.run(2, 'arcana-03', 'Trzeci');
+    return db;
+  };
+  const all = (db: ReturnType<typeof openDb>, sql: string) => db.prepare(sql).all();
+
+  it('keeps every spread, text, position and session, and leaves no dangling reference', () => {
+    const db = at0009();
+    const spreads = all(db, 'SELECT id, slug, card_count, status, sort FROM spread ORDER BY id');
+    const texts = all(db, 'SELECT * FROM spread_text ORDER BY spread_id, locale');
+    const positions = all(db, 'SELECT * FROM spread_position ORDER BY spread_id, idx, locale');
+    const before = getSessionDetail(db, 'u1', 's1');
+    expect(runMigrations(db, migrations)).toEqual(['0010']);
+    expect(all(db, 'SELECT id, slug, card_count, status, sort FROM spread ORDER BY id')).toEqual(spreads);
+    expect(all(db, 'SELECT * FROM spread_text ORDER BY spread_id, locale')).toEqual(texts);
+    expect(all(db, 'SELECT * FROM spread_position ORDER BY spread_id, idx, locale')).toEqual(positions);
+    expect(getSessionDetail(db, 'u1', 's1')).toEqual(before);
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    expect(db.prepare('PRAGMA integrity_check').pluck().get()).toBe('ok');
+    expect(all(db, `SELECT name FROM sqlite_master WHERE name LIKE '%_copy'`)).toEqual([]);
+  });
+  it('backfills one active slot per card and starts with no author', () => {
+    const db = at0009();
+    runMigrations(db, migrations);
+    const slots = all(db, `SELECT s.slug, group_concat(sl.idx || ':' || sl.status) AS slots FROM spread s JOIN spread_slot sl ON sl.spread_id = s.id
+      GROUP BY s.id ORDER BY s.sort`);
+    expect(slots).toEqual([
+      { slug: 'pojedynczy-wglad', slots: '0:active' },
+      { slug: 'slepy-punkt', slots: '0:active,1:active,2:active' },
+      { slug: 'anatomia-decyzji', slots: '0:active,1:active,2:active,3:active,4:active' },
+    ]);
+    expect(all(db, 'SELECT DISTINCT updated_at, updated_by, updated_by_name FROM spread')).toEqual([{ updated_at: null, updated_by: null, updated_by_name: null }]);
+  });
+  it('allows the archived status, keeps the status, count and slug checks, and the references to spread', () => {
+    const db = at0009();
+    runMigrations(db, migrations);
+    db.prepare(`UPDATE spread SET status = 'archived' WHERE slug = 'anatomia-decyzji'`).run();
+    expect(() => db.prepare(`UPDATE spread SET status = 'gone' WHERE slug = 'anatomia-decyzji'`).run()).toThrow(/CHECK/);
+    expect(() => db.prepare(`UPDATE spread SET card_count = 11 WHERE slug = 'anatomia-decyzji'`).run()).toThrow(/CHECK/);
+    expect(() => db.prepare(`INSERT INTO spread (slug, card_count, status, sort) VALUES ('slepy-punkt', 1, 'draft', 9)`).run()).toThrow(/UNIQUE/);
+    expect(() => db.prepare(`INSERT INTO spread_slot (spread_id, idx, status) VALUES (1, 7, 'gone')`).run()).toThrow(/CHECK/);
+    expect(() => db.prepare(`INSERT INTO spread_slot (spread_id, idx, status) VALUES (999, 0, 'active')`).run()).toThrow(/FOREIGN KEY/);
+    expect(() => db.prepare(`INSERT INTO spread_position (spread_id, idx, locale, label, meaning) VALUES (999, 0, 'pl', 'l', 'm')`).run()).toThrow(/FOREIGN KEY/);
+    expect(() => db.prepare(`DELETE FROM spread WHERE slug = 'slepy-punkt'`).run()).toThrow(/FOREIGN KEY/);
+  });
+  it('clears a deleted author from the recreated spread table', () => {
+    const db = at0009();
+    runMigrations(db, migrations);
+    db.prepare(`UPDATE spread SET updated_at = '2026-12-06T08:00:00.000Z', updated_by = 'a1', updated_by_name = 'Anna Admin' WHERE slug = 'slepy-punkt'`).run();
+    deleteUserData(db, 'a1');
+    expect(db.prepare(`SELECT updated_at, updated_by, updated_by_name FROM spread WHERE slug = 'slepy-punkt'`).get())
+      .toEqual({ updated_at: '2026-12-06T08:00:00.000Z', updated_by: null, updated_by_name: null });
+  });
+});
