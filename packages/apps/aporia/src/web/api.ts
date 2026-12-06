@@ -43,7 +43,7 @@ export interface AdminCard {
 }
 export interface CardSymbol { id: string; path: string }
 export interface NewCard { group: 'arcana' | 'axiom'; number: number | null; texts: CardTexts; imageId: string | null }
-export interface CardSave { group: CardGroup; number: number | null; texts: Partial<Record<Locale, CardTexts>> }
+export interface CardSave { group: CardGroup; number: number | null; texts: Partial<Record<Locale, CardTexts>>; imageId?: string | null }
 export interface DeckProgress { arcana: { published: number; target: number }; axioms: { published: number; target: number } }
 export type SlotStatus = 'active' | 'archived';
 export interface SlotText { idx: number; label: string; meaning: string }

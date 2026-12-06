@@ -79,7 +79,7 @@ export const aporiaEn: AporiaResources = {
       archive: 'Archive', restore: 'Restore', archived: 'Archived ({{n}})',
     },
     card: {
-      symbol: 'Symbol', noSymbol: 'No symbol', added: 'Added.', add: 'Add a card', cancel: 'Cancel',
+      symbol: 'Symbol', symbolN: 'Symbol {{id}}', noSymbol: 'No symbol', added: 'Added.', add: 'Add a card', cancel: 'Cancel',
       archive: 'Archive', restore: 'Restore', archived: 'Archived ({{n}})',
       numberHint: 'A number from 1 to 99 that no other arcanum has.',
       mainIncomplete: 'Complete every required field of the card in the main language. A published or restored card must be complete in it.',

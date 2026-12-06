@@ -725,6 +725,28 @@ describe('adding, archiving and restoring cards', () => {
     }
     expect(getAdminCard(db, 'arcana-24')).toBeNull();
   });
+  it('saveCard sets, keeps and clears the symbol, and records the author', () => {
+    const db = freshDb();
+    const base = { id: 'arcana-01', group: 'arcana' as const, number: 1, texts: {} };
+    const set = saveCard(db, { ...base, imageId: 'arcana-05' }, A1, T1);
+    expect(set.imagePath).toBe('/apps/aporia/cards/arcana-05.svg');
+    expect(cardAuthor(db, 'arcana-01')).toMatchObject({ updated_at: T1.toISOString(), updated_by: 'a1', updated_by_name: 'Anna Admin' });
+    expect(saveCard(db, base, A1, T1).imagePath).toBe('/apps/aporia/cards/arcana-05.svg');
+    expect(saveCard(db, { ...base, imageId: null }, A1, T1).imagePath).toBeNull();
+  });
+  it('saveCard refuses an unknown symbol with bad-symbol and changes nothing', () => {
+    const db = freshDb();
+    saveCard(db, { id: 'arcana-01', group: 'arcana', number: 1, texts: {}, imageId: 'arcana-05' }, A1, T1);
+    for (const imageId of ['../x', 'arcana-99', 'arcana-05.svg', '']) {
+      expect(adminError(() => saveCard(db, { id: 'arcana-01', group: 'arcana', number: 1, texts: {}, imageId }, A1, T1)).code).toBe('bad-symbol');
+    }
+    expect(getAdminCard(db, 'arcana-01')!.imagePath).toBe('/apps/aporia/cards/arcana-05.svg');
+  });
+  it('saveCard lets a retired legacy card change its symbol', () => {
+    const db = freshDb();
+    setCardStatus(db, 'arcana-05', 'retired', A1, T1);
+    expect(saveCard(db, { id: 'arcana-05', group: 'arcana', number: 5, texts: {}, imageId: 'arcana-01' }, A1, T1)).toMatchObject({ status: 'retired', imagePath: '/apps/aporia/cards/arcana-01.svg' });
+  });
   it('offers exactly the 25 atlas symbols and each one is a file in public/cards', () => {
     const symbols = listCardSymbols();
     expect(symbols).toHaveLength(25);
@@ -766,6 +788,16 @@ describe('card routes: add, symbols, archive and restore', () => {
     const res = await request(app).post('/admin/cards').set({ ...admin, 'x-test-name': 'Anna Admin' }).send(body).expect(201);
     expect(res.body).toMatchObject({ id: 'arcana-23', status: 'draft', imagePath: '/apps/aporia/cards/arcana-05.svg', updatedByName: 'Anna Admin' });
     expect(getAdminCard(db, 'arcana-23')!.status).toBe('draft');
+  });
+  it('PUT /cards/:id changes and clears the symbol, and answers 400 bad-symbol for an unknown one', async () => {
+    const { app, db } = adminApp();
+    const put = (b: object) => request(app).put('/admin/cards/arcana-01').set(admin).send({ group: 'arcana', number: 1, texts: {}, ...b });
+    expect((await put({ imageId: 'arcana-05' }).expect(200)).body.imagePath).toBe('/apps/aporia/cards/arcana-05.svg');
+    expect((await put({}).expect(200)).body.imagePath).toBe('/apps/aporia/cards/arcana-05.svg');
+    expect((await put({ imageId: null }).expect(200)).body.imagePath).toBeNull();
+    const bad = await put({ imageId: '../x' }).expect(400);
+    expect(bad.body).toMatchObject({ code: 'bad-symbol', message: expect.stringMatching(/picker/) });
+    expect(getAdminCard(db, 'arcana-01')!.imagePath).toBeNull();
   });
   it('answers 409 number-taken, 400 bad-symbol and 403 for a member', async () => {
     const { app, logs } = adminApp();

@@ -9,6 +9,7 @@ import { errorText, useLocale } from '../useLocale';
 import { AddCardForm } from './AddCardForm';
 import { GROUPS, FIELDS, INPUT_CLASS, REQUIRED_STRINGS, SHORT_FIELDS, readTexts } from './cardForm';
 import { FIELD_CLASS, FieldWithSource } from './FieldWithSource';
+import { SymbolPicker } from './SymbolPicker';
 import { TranslationPicker } from './TranslationPicker';
 import { useFlash } from './useFlash';
 
@@ -18,6 +19,8 @@ function isGroup(v: string): v is CardGroup {
   return (GROUPS as string[]).includes(v);
 }
 
+const symbolIdOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.svg$/, '');
+
 function Editor({ card, main, onSaved, onCancel }: { card: AdminCard; main: Locale; onSaved: (id: string) => void; onCancel: () => void }) {
   const t = useAporiaT();
   const uiLocale = useLocale();
@@ -25,13 +28,16 @@ function Editor({ card, main, onSaved, onCancel }: { card: AdminCard; main: Loca
   const [locale, setLocale] = useState<Locale>(main);
   const isMain = locale === main;
   const source = card.texts[main];
+  const [pickedSymbol, setPickedSymbol] = useState<string | null | undefined>(undefined);
+  const symbols = useQuery({ queryKey: ['aporia', 'admin', 'card-symbols'], queryFn: api.cardSymbols, staleTime: Infinity, enabled: isMain });
+  const symbolPath = pickedSymbol === undefined ? card.imagePath : (symbols.data?.symbols.find((s) => s.id === pickedSymbol)?.path ?? null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['aporia', 'admin', 'cards'] });
   const save = useMutation({
     mutationFn: async (v: { id: string; locale: Locale; texts: CardTexts; meta: Omit<CardSave, 'texts'> | null }) => {
       if (v.meta) await api.saveCard(v.id, { ...v.meta, texts: { [v.locale]: v.texts } });
       else await api.saveCardText(v.id, v.locale, v.texts);
     },
-    onSuccess: async (_, v) => { await refresh(); onSaved(v.id); },
+    onSuccess: async (_, v) => { await refresh(); setPickedSymbol(undefined); onSaved(v.id); },
   });
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -42,7 +48,7 @@ function Editor({ card, main, onSaved, onCancel }: { card: AdminCard; main: Loca
       id: card.id,
       locale,
       texts: readTexts(f),
-      meta: isMain ? { group: isGroup(group) ? group : card.group, number: num === '' ? null : Number(num) } : null,
+      meta: isMain ? { group: isGroup(group) ? group : card.group, number: num === '' ? null : Number(num), ...(pickedSymbol === undefined ? {} : { imageId: pickedSymbol }) } : null,
     });
   }
   return (
@@ -54,6 +60,12 @@ function Editor({ card, main, onSaved, onCancel }: { card: AdminCard; main: Loca
           who: card.updatedByName ?? t('admin.rules.deletedUser'),
         })}
       </p>
+      <div className="space-y-2">
+        {symbolPath
+          ? <img src={symbolPath} alt={symbolIdOf(symbolPath)} className="h-24 w-24" />
+          : <p className="text-base text-stone-600">{t('admin.card.noSymbol')}</p>}
+        {isMain ? <SymbolPicker symbols={symbols.data?.symbols ?? []} value={pickedSymbol === undefined ? (card.imagePath ? symbolIdOf(card.imagePath) : null) : pickedSymbol} onChange={setPickedSymbol} /> : null}
+      </div>
       {isMain ? (
         <div className="flex flex-wrap gap-3">
           <label className="text-base">{t('admin.group')}<select name="group" defaultValue={card.group} className={INPUT_CLASS}>{GROUPS.map((g) => <option key={g} value={g}>{t(`admin.groups.${g}`)}</option>)}</select></label>

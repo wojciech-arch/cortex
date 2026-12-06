@@ -25,6 +25,7 @@ const CardBody = z.object({
   group: z.enum(['arcana', 'axiom', 'major', 'water', 'air', 'fire', 'earth']),
   number: z.number().int().min(1).max(99).nullable(),
   texts: z.object({ pl: Text.optional(), en: Text.optional() }).strict(),
+  imageId: z.string().max(64).nullable().optional(),
 }).strict();
 // imageId is checked against the allowed list in createCard, so an unknown id gets the bad-symbol code, not a bare 400.
 const NewCardBody = z.object({
@@ -80,7 +81,7 @@ export function adminRouter(ctx: AppServerContext, now: () => Date = () => new D
   });
   r.put('/cards/:id', (req, res) => {
     const b = CardBody.parse(req.body);
-    res.json(saveCard(db, { id: cardId(req), group: b.group, number: b.number, texts: b.texts }, actor(res), now()));
+    res.json(saveCard(db, { id: cardId(req), group: b.group, number: b.number, texts: b.texts, imageId: b.imageId }, actor(res), now()));
   });
   r.put('/cards/:id/texts/:locale', (req, res) => {
     saveCardText(db, cardId(req), LocaleParam.parse(req.params['locale']), Text.parse(req.body), actor(res), now());

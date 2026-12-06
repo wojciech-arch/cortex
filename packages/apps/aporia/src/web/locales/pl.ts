@@ -77,7 +77,7 @@ export const aporiaPl = {
       archive: 'Archiwizuj', restore: 'Przywróć', archived: 'Zarchiwizowane ({{n}})',
     },
     card: {
-      symbol: 'Symbol', noSymbol: 'Bez symbolu', added: 'Dodano.', add: 'Dodaj kartę', cancel: 'Anuluj',
+      symbol: 'Symbol', symbolN: 'Symbol {{id}}', noSymbol: 'Bez symbolu', added: 'Dodano.', add: 'Dodaj kartę', cancel: 'Anuluj',
       archive: 'Archiwizuj', restore: 'Przywróć', archived: 'Zarchiwizowane ({{n}})',
       numberHint: 'Numer od 1 do 99, którego nie ma żadna inna arkana.',
       mainIncomplete: 'Uzupełnij w języku głównym wszystkie wymagane pola karty. Opublikowana lub przywrócona karta musi być w nim kompletna.',

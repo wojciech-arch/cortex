@@ -27,6 +27,15 @@ const list = {
   ],
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const seq = (...makers: Array<() => Response>) => {
+  let n = 0;
+  return vi.fn((url: string) => {
+    if (url.endsWith('/admin/cards/symbols')) return Promise.resolve(json({ symbols }));
+    const make = makers[Math.min(n++, makers.length - 1)]!;
+    return Promise.resolve(make());
+  });
+};
+const apiCalls = (m: ReturnType<typeof vi.fn>) => m.mock.calls.filter((c) => !(c[0] as string).endsWith('/admin/cards/symbols')) as Array<[string, RequestInit]>;
 const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
 describe('CardsAdmin', () => {
@@ -103,7 +112,7 @@ describe('CardsAdmin', () => {
   });
 
   it('edits the archetype and author notes in the main language, and sends blank optional fields as null', async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(json(list.cards[0])).mockResolvedValue(json(list));
+    const fetchMock = seq(() => json(list), () => json(list.cards[0]), () => json(list));
     vi.stubGlobal('fetch', fetchMock);
     wrap(<CardsAdmin />);
     fireEvent.click((await screen.findAllByText('KONSTRUKCJA'))[0]!);
@@ -112,10 +121,78 @@ describe('CardsAdmin', () => {
     fireEvent.change(screen.getByLabelText('Cień'), { target: { value: '' } });
     fireEvent.click(screen.getByText('Zapisz'));
     expect(await screen.findByText('Zapisano.')).toBeTruthy();
-    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    const [url, init] = apiCalls(fetchMock)[1]!;
     expect(url).toContain('/admin/cards/arcana-01');
     expect(url).not.toContain('/texts/');
     expect(JSON.parse(String(init.body))).toEqual({ group: 'arcana', number: 1, texts: { pl: { ...konstrukcja, shadow: null } } });
+  });
+
+  describe('symbol', () => {
+    const withSymbol = { ...list, cards: [{ ...list.cards[0], imagePath: '/apps/aporia/cards/symbol-3.svg' }, list.cards[1]] };
+    const routed = (data: unknown) => vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/admin/cards/symbols')) return Promise.resolve(json({ symbols }));
+      if (init?.method === 'PUT') return Promise.resolve(json(list.cards[0]));
+      return Promise.resolve(json(data));
+    });
+    const putBody = (fetchMock: ReturnType<typeof vi.fn>): Record<string, unknown> => {
+      const call = fetchMock.mock.calls.find((c) => (c[1] as RequestInit | undefined)?.method === 'PUT') as [string, RequestInit];
+      return JSON.parse(String(call[1].body)) as Record<string, unknown>;
+    };
+    const openEditor = async (data: unknown) => {
+      const fetchMock = routed(data);
+      vi.stubGlobal('fetch', fetchMock);
+      wrap(<CardsAdmin />);
+      fireEvent.click((await screen.findAllByText('KONSTRUKCJA'))[0]!);
+      return fetchMock;
+    };
+
+    it('shows the current symbol as a 96 px preview whose alt is the symbol id', async () => {
+      await openEditor(withSymbol);
+      const img = await screen.findByAltText('symbol-3');
+      expect(img.getAttribute('src')).toBe('/apps/aporia/cards/symbol-3.svg');
+      expect(img.className).toMatch(/h-24/);
+      expect(img.className).toMatch(/w-24/);
+    });
+
+    it('says Bez symbolu when the card has none', async () => {
+      await openEditor(list);
+      expect(await screen.findByText('Bez symbolu', { selector: 'p' })).toBeTruthy();
+      expect(document.querySelector('img[src*="/cards/"].h-24')).toBeNull();
+    });
+
+    it('sends imageId only when a symbol was picked, and the preview follows the pick', async () => {
+      const fetchMock = await openEditor(withSymbol);
+      fireEvent.click(await screen.findByRole('button', { name: 'Symbol symbol-7' }));
+      expect((await screen.findByAltText('symbol-7')).getAttribute('src')).toBe('/apps/aporia/cards/symbol-7.svg');
+      fireEvent.click(screen.getByText('Zapisz'));
+      await screen.findByText('Zapisano.');
+      expect(putBody(fetchMock)['imageId']).toBe('symbol-7');
+    });
+
+    it('sends imageId null for Bez symbolu', async () => {
+      const fetchMock = await openEditor(withSymbol);
+      fireEvent.click(await screen.findByRole('button', { name: 'Bez symbolu' }));
+      fireEvent.click(screen.getByText('Zapisz'));
+      await screen.findByText('Zapisano.');
+      expect(putBody(fetchMock)).toHaveProperty('imageId', null);
+    });
+
+    it('sends no imageId when the picker was not touched', async () => {
+      const fetchMock = await openEditor(withSymbol);
+      await screen.findByRole('button', { name: 'Symbol symbol-7' });
+      fireEvent.click(screen.getByText('Zapisz'));
+      await screen.findByText('Zapisano.');
+      expect(putBody(fetchMock)).not.toHaveProperty('imageId');
+    });
+
+    it('shows the preview but no picker in a translation', async () => {
+      await openEditor(withSymbol);
+      await screen.findByRole('button', { name: 'Symbol symbol-7' });
+      fireEvent.change(screen.getByLabelText('Tłumaczenie'), { target: { value: 'en' } });
+      expect(screen.getByAltText('symbol-3')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Symbol symbol-7' })).toBeNull();
+      expect(screen.queryByText('Symbol', { selector: 'span' })).toBeNull();
+    });
   });
 
   it('renders one form, one column and a picker listing the main language first and English as missing', async () => {
@@ -130,7 +207,7 @@ describe('CardsAdmin', () => {
   });
 
   it('shows the Polish text above each field when EN is picked and saves to /texts/en', async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValue(json(list));
+    const fetchMock = seq(() => json(list), () => new Response(null, { status: 204 }), () => json(list));
     vi.stubGlobal('fetch', fetchMock);
     wrap(<CardsAdmin />);
     fireEvent.click((await screen.findAllByText('KONSTRUKCJA'))[0]!);
@@ -143,14 +220,14 @@ describe('CardsAdmin', () => {
     fireEvent.change(screen.getByLabelText('Nazwa (słowo kluczowe)'), { target: { value: 'CONSTRUCTION' } });
     fireEvent.click(screen.getByText('Zapisz'));
     expect(await screen.findByText('Zapisano.')).toBeTruthy();
-    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    const [url, init] = apiCalls(fetchMock)[1]!;
     expect(url).toContain('/admin/cards/arcana-01/texts/en');
     expect(init.method).toBe('PUT');
     expect(JSON.parse(String(init.body))).toMatchObject({ name: 'CONSTRUCTION', subtitle: '', essence: null });
   });
 
   it('shows the translated main-required error from the server', async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(json({ code: 'main-required', message: 'raw' }, 400)).mockResolvedValue(json(list));
+    const fetchMock = seq(() => json(list), () => json({ code: 'main-required', message: 'raw' }, 400), () => json(list));
     vi.stubGlobal('fetch', fetchMock);
     wrap(<CardsAdmin />);
     fireEvent.click((await screen.findAllByText('KONSTRUKCJA'))[0]!);
@@ -218,7 +295,7 @@ describe('AddCardForm', () => {
     await open(fetchMock);
     await waitFor(() => expect(document.querySelectorAll('[role="group"] button')).toHaveLength(26));
     fill();
-    fireEvent.click(screen.getByRole('button', { name: 'symbol-4' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Symbol symbol-4' }));
     fireEvent.click(screen.getByRole('button', { name: 'Dodaj kartę', description: '' }));
     await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true));
     const [url, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST') as [string, RequestInit];

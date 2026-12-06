@@ -22,7 +22,7 @@ export function SymbolPicker({ symbols, value, onChange }: Props) {
           {t('admin.card.noSymbol')}
         </button>
         {symbols.map((s) => (
-          <button key={s.id} type="button" aria-label={s.id} aria-pressed={value === s.id} onClick={() => { onChange(s.id); }} className={`${BUTTON} h-11 w-11 ${state(value === s.id)}`}>
+          <button key={s.id} type="button" aria-label={t('admin.card.symbolN', { id: s.id })} aria-pressed={value === s.id} onClick={() => { onChange(s.id); }} className={`${BUTTON} h-11 w-11 ${state(value === s.id)}`}>
             <img src={s.path} alt="" className="h-9 w-9" />
           </button>
         ))}

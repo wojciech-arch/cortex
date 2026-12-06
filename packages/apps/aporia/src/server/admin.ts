@@ -77,12 +77,13 @@ const stampCard = (db: Db, id: string, actor: Actor, now: Date): void => {
   db.prepare('UPDATE card SET updated_at = ?, updated_by = ?, updated_by_name = ? WHERE id = ?').run(now.toISOString(), actor.id, actorName(actor), id);
 };
 
-/** Saves the card and the languages given in `texts`; a language left out keeps its stored text. */
-export function saveCard(db: Db, input: { id: string; group: CardGroup; number: number | null; texts: Partial<Record<Locale, AdminCardTexts>> }, actor: Actor, now: Date): AdminCard {
+/** Saves the card and the languages given in `texts`; a language left out keeps its stored text. `imageId` undefined keeps the symbol, null clears it. */
+export function saveCard(db: Db, input: { id: string; group: CardGroup; number: number | null; texts: Partial<Record<Locale, AdminCardTexts>>; imageId?: string | null }, actor: Actor, now: Date): AdminCard {
   if (!/^[a-z][a-z0-9-]{1,40}$/.test(input.id)) throw new AdminError('invalid', 'Card id must start with a lowercase letter and use only lowercase letters, digits and hyphens (e.g. "maska").');
   if (!GROUPS.includes(input.group)) throw new AdminError('invalid', `Group must be one of: ${GROUPS.join(', ')}.`);
   if (input.number !== null && (!Number.isInteger(input.number) || input.number < 1 || input.number > MAX_ARCANA_NUMBER)) throw new AdminError('invalid', `Number must be 1–${MAX_ARCANA_NUMBER} or empty.`);
   assertNumberFree(db, input.group, input.number, input.id);
+  const symbol = input.imageId === undefined ? undefined : resolveSymbol(input.imageId);
   for (const locale of LOCALES) {
     const t = input.texts[locale];
     if (t) checkCardText(db, input.group, locale, t);
@@ -96,6 +97,7 @@ export function saveCard(db: Db, input: { id: string; group: CardGroup; number: 
       const t = input.texts[locale];
       if (t) upsertCardText(db, input.id, locale, t);
     }
+    if (symbol !== undefined) db.prepare('UPDATE card SET image_path = ? WHERE id = ?').run(symbol?.path ?? null, input.id);
     stampCard(db, input.id, actor, now);
   })();
   const saved = getAdminCard(db, input.id);
@@ -122,6 +124,13 @@ export function listCardSymbols(): CardSymbol[] {
   return ATLAS_CARDS.map((c) => ({ id: c.id, path: `/apps/aporia/cards/${c.id}.svg` }));
 }
 
+function resolveSymbol(imageId: string | null): CardSymbol | null {
+  if (imageId === null) return null;
+  const symbol = listCardSymbols().find((s) => s.id === imageId);
+  if (!symbol) throw new AdminError('bad-symbol', 'That symbol is not one of the 25 allowed. Choose one in the symbol picker, or pick "no symbol".');
+  return symbol;
+}
+
 function cardId(db: Db, group: CardGroup, number: number | null, texts: AdminCardTexts): string {
   if (group === 'arcana') return `arcana-${String(number).padStart(2, '0')}`;
   const base = `axiom-${spreadSlug(texts.name).slice(0, 34).replace(/-+$/, '')}`;
@@ -138,8 +147,7 @@ export function createCard(db: Db, input: { group: 'arcana' | 'axiom'; number: n
   if (group === 'arcana' && (number === null || !Number.isInteger(number) || number < 1 || number > MAX_ARCANA_NUMBER)) {
     throw new AdminError('invalid', `An arcanum needs a whole number from 1 to ${MAX_ARCANA_NUMBER}. Enter one that no other arcanum has.`);
   }
-  const symbol = input.imageId === null ? null : listCardSymbols().find((s) => s.id === input.imageId);
-  if (symbol === undefined) throw new AdminError('bad-symbol', 'That symbol is not one of the 25 allowed. Choose one in the symbol picker, or pick "no symbol".');
+  const symbol = resolveSymbol(input.imageId);
   const main = getMainLanguage(db);
   const missing = missingFields(group, texts);
   if (missing.length) throw mainRequired(missing, main);
