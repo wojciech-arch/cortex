@@ -9,7 +9,7 @@ import { screens, type Screen, type ScreenRole } from './list';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const VIEWPORTS = [{ name: '375x812', width: 375, height: 812 }, { name: '1280x800', width: 1280, height: 800 }] as const;
-type Mode = 'light' | 'dark' | 'auto';
+type Mode = 'light' | 'dark';
 
 const secret = () => randomBytes(36).toString('base64url');
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -76,7 +76,9 @@ async function startHost(env: NodeJS.ProcessEnv, base: string): Promise<Host> {
 type StorageState = Awaited<ReturnType<APIRequestContext['storageState']>>;
 
 interface Seeded {
-  sessions: Record<'fresh' | 'revealed' | 'dialog' | 'closed' | 'closedArchived', string>;
+  sessions: Record<'fresh' | 'revealed' | 'dialog' | 'closed' | 'closedArchived' | 'spreadDown' | 'spreadOne' | 'closedAtlas', string>;
+  /** Clicking Wgląd Atlasu saves the reading for good, so every shot that clicks it needs a session of its own. */
+  newAtlasSession: () => Promise<string>;
   /** Polish name of the card that gets an English translation. */
   cardToTranslate: string;
   states: Record<Exclude<ScreenRole, 'signed-out'>, StorageState>;
@@ -87,7 +89,7 @@ async function signIn(api: APIRequestContext, email: string, password: string): 
   await ok(await api.post('/api/auth/sign-in/email', { data: { email, password } }), `sign-in of ${email}`);
 }
 
-async function seed(base: string, passwords: { superadmin: string; appAdmin: string }): Promise<{ seeded: Seeded; close: () => Promise<void> }> {
+async function seed(base: string, passwords: { superadmin: string; appAdmin: string; namedMember: string }): Promise<{ seeded: Seeded; close: () => Promise<void> }> {
   const { request } = await import('playwright');
   const contexts: APIRequestContext[] = [];
   const newApi = async () => {
@@ -99,9 +101,11 @@ async function seed(base: string, passwords: { superadmin: string; appAdmin: str
   await signIn(sup, 'screens-superadmin@example.com', passwords.superadmin);
 
   await ok(await sup.post('/api/admin/apps/aporia/accounts', { data: { email: 'screens-admin@example.com', name: 'Zofia Adminka', password: passwords.appAdmin, role: 'admin' } }), 'creating the app admin');
-  await ok(await sup.post('/api/admin/apps/aporia/accounts', { data: { email: 'screens-member@example.com', name: 'Marek Członek', password: secret(), role: 'member' } }), 'creating a named member');
+  await ok(await sup.post('/api/admin/apps/aporia/accounts', { data: { email: 'screens-member@example.com', name: 'Marek Członek', password: passwords.namedMember, role: 'member' } }), 'creating a named member');
   const admin = await newApi();
   await signIn(admin, 'screens-admin@example.com', passwords.appAdmin);
+  const named = await newApi();
+  await signIn(named, 'screens-member@example.com', passwords.namedMember);
 
   const A = '/api/a/aporia/admin';
   await ok(await admin.put(`${A}/settings`, { data: { sessionsPerDay: 20 } }), 'raising the session limit');
@@ -120,14 +124,13 @@ async function seed(base: string, passwords: { superadmin: string; appAdmin: str
   await ok(await admin.post(`${A}/rules/principle-7/status`, { data: { status: 'archived' } }), 'archiving a rule');
 
   const cards = list(await ok(await admin.get(`${A}/cards`), 'listing cards'), 'cards');
-  const cardId = text(cards[0], 'id');
-  const cardToTranslate = text(field(field(cards[0], 'texts'), 'pl'), 'name');
+  const withSymbol = cards.find((c) => typeof field(c, 'imagePath') === 'string') ?? fail('no seeded card has a symbol; the symbol editor screens need one');
+  const cardId = text(withSymbol, 'id');
+  const cardToTranslate = text(field(field(withSymbol, 'texts'), 'pl'), 'name');
   await ok(await admin.put(`${A}/cards/${cardId}/texts/en`, { data: { name: 'The Threshold', subtitle: 'Before the step', question: 'What are you about to leave?' } }), 'translating a card');
 
-  const links = await newApi();
-  await signIn(links, 'screens-superadmin@example.com', passwords.superadmin);
   const newJoinToken = async (): Promise<string> => {
-    const created = await ok(await links.post('/api/admin/apps/aporia/share-links', { data: { label: `screens ${secret().slice(0, 6)}`, maxUses: 1, expiresAt: null } }), 'creating a share link');
+    const created = await ok(await sup.post('/api/admin/apps/aporia/share-links', { data: { label: `screens ${secret().slice(0, 6)}`, maxUses: 1, expiresAt: null } }), 'creating a share link');
     const token = new URLSearchParams(new URL(text(created, 'url')).hash.slice(1)).get('t');
     return token ?? fail('the share link has no token fragment');
   };
@@ -137,6 +140,13 @@ async function seed(base: string, passwords: { superadmin: string; appAdmin: str
 
   const M = '/api/a/aporia';
   const create = async (situation: string) => text(await ok(await member.post(`${M}/sessions`, { data: { situation, spreadSlug: 'slepy-punkt', locale: 'pl' } }), 'creating a session'), 'id');
+  const revealOne = async (id: string, positionIdx: number) => {
+    await ok(await member.post(`${M}/sessions/${id}/cards/${positionIdx}/reveal`), 'revealing a card');
+  };
+  const askAtlas = async (id: string, positionIdx: number) => {
+    await ok(await member.post(`${M}/sessions/${id}/cards/${positionIdx}/atlas-insight`), 'asking for a Wgląd Atlasu');
+  };
+  const firstPosition = async (id: string) => Number(field(list(await detail(id), 'cards')[0], 'positionIdx'));
   const detail = async (id: string) => ok(await member.get(`${M}/sessions/${id}`), 'reading a session');
   const revealAll = async (id: string) => {
     for (const c of list(await detail(id), 'cards')) await ok(await member.post(`${M}/sessions/${id}/cards/${Number(field(c, 'positionIdx'))}/reveal`), 'revealing a card');
@@ -167,26 +177,44 @@ async function seed(base: string, passwords: { superadmin: string; appAdmin: str
   const revealed = await create('Mam wrażenie, że w zespole nikt nie słyszy moich propozycji.');
   await revealAll(revealed);
 
+  const closedAtlas = await create('Wahałam się, czy zmienić zawód po dziesięciu latach w jednej firmie.');
+  await revealAll(closedAtlas);
+  await askAtlas(closedAtlas, await firstPosition(closedAtlas));
+  await finish(closedAtlas, 'Szukam zgody na zmianę, a nie gwarancji.');
+
+  const spreadDown = await create('Nie wiem, czy powiedzieć rodzicom o decyzji o wyprowadzce.');
+  const spreadOne = await create('Zastanawiam się, czy przyjąć rolę kierowniczki zespołu.');
+  await revealOne(spreadOne, await firstPosition(spreadOne));
+
+  const newAtlasSession = async () => {
+    const id = await create('Chcę zrozumieć, dlaczego ciągle odkładam rozmowę o pieniądzach.');
+    await revealAll(id);
+    return id;
+  };
+
   const fresh = await create('Muszę zdecydować, czy przyjąć ofertę przeprowadzki do innego miasta.');
 
   await ok(await admin.post(`${A}/cards/${drawn}/status`, { data: { status: 'retired' } }), 'archiving a card');
 
   return {
-    seeded: { sessions: { fresh, revealed, dialog, closed, closedArchived }, cardToTranslate, newJoinToken, states: {
-      member: await member.storageState(), 'app-admin': await admin.storageState(), superadmin: await sup.storageState(),
+    seeded: { sessions: { fresh, revealed, dialog, closed, closedArchived, spreadDown, spreadOne, closedAtlas }, newAtlasSession, cardToTranslate, newJoinToken, states: {
+      member: await member.storageState(), 'named-member': await named.storageState(), 'app-admin': await admin.storageState(), superadmin: await sup.storageState(),
     } },
     close: async () => { await Promise.all(contexts.map((c) => c.dispose())); },
   };
 }
 
 const TRANSLATION_LABEL = 'Tłumaczenie';
+const ATLAS_LABEL = 'Wgląd Atlasu';
+const ATLAS_READING_START = 'Ta karta w tej pozycji może wskazywać';
 
 const SESSION_SETUP: Record<string, keyof Seeded['sessions']> = {
   'session-fresh': 'fresh', 'session-revealed': 'revealed', 'session-dialog': 'dialog', 'session-closed': 'closed', 'session-closed-archived': 'closedArchived',
+  'session-spread-down': 'spreadDown', 'session-spread-one': 'spreadOne', 'session-closed-atlas': 'closedAtlas',
 };
 
 function modesFor(s: Screen): Mode[] {
-  return s.route.startsWith('/aporia') ? ['light', 'dark'] : ['auto'];
+  return s.route.startsWith('/aporia') ? ['light', 'dark'] : ['light'];
 }
 
 async function settle(page: Page): Promise<void> {
@@ -202,6 +230,15 @@ async function prepare(page: Page, s: Screen, cardName: string): Promise<void> {
     await page.getByRole('radio').first().check({ force: true });
   } else if (s.setup === 'expand-details') {
     await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+  } else if (s.setup === 'open-menu') {
+    await page.locator('header button[aria-expanded="false"]').last().click();
+    await page.getByRole('group', { name: 'Język' }).waitFor();
+  } else if (s.setup === 'card-editor') {
+    await page.getByRole('button', { name: cardName, exact: true }).click();
+    await page.getByRole('group', { name: 'Symbol' }).first().waitFor();
+  } else if (s.setup === 'atlas-click') {
+    await page.getByRole('button', { name: ATLAS_LABEL }).first().click();
+    await page.getByText(ATLAS_READING_START).and(page.locator(':visible')).first().waitFor();
   } else if (s.setup === 'card-translation') {
     await page.getByRole('button', { name: cardName, exact: true }).click();
     await page.getByRole('combobox', { name: TRANSLATION_LABEL }).selectOption('en');
@@ -209,7 +246,8 @@ async function prepare(page: Page, s: Screen, cardName: string): Promise<void> {
   await settle(page);
 }
 
-function routeFor(s: Screen, seeded: Seeded): string {
+async function routeFor(s: Screen, seeded: Seeded): Promise<string> {
+  if (s.setup === 'atlas-click') return s.route.replace(':id', await seeded.newAtlasSession());
   const key = s.setup ? SESSION_SETUP[s.setup] : undefined;
   return key ? s.route.replace(':id', seeded.sessions[key]) : s.route;
 }
@@ -219,11 +257,14 @@ const LAUNCH = { args: ['--disable-gpu'] };
 // Headless Chromium has died after roughly 35 pages in this setup, so the shared browser is replaced well before that.
 const RECYCLE_AFTER = 10;
 
-async function capture(base: string, seeded: Seeded, outDir: string): Promise<string[]> {
+interface Captured { rows: string[]; overflows: string[] }
+
+async function capture(base: string, seeded: Seeded, outDir: string): Promise<Captured> {
   let shared = await chromium.launch(LAUNCH);
   let shots = 0;
   const rows: string[] = [];
   const warnings: string[] = [];
+  const overflows: string[] = [];
   const contexts = new Map<string, BrowserContext>();
   const newContext = async (browser: Browser, role: ScreenRole, vp: (typeof VIEWPORTS)[number], mode: Mode): Promise<BrowserContext> => {
     const ctx = await browser.newContext({
@@ -235,7 +276,7 @@ async function capture(base: string, seeded: Seeded, outDir: string): Promise<st
         localStorage.setItem('cortex.theme', theme ?? 'light');
         localStorage.setItem('cortex.locale', 'pl');
       } catch { /* opaque origins such as about:blank refuse storage */ }
-    }, [mode === 'auto' ? 'light' : mode]);
+    }, [mode]);
     return ctx;
   };
 
@@ -243,10 +284,10 @@ async function capture(base: string, seeded: Seeded, outDir: string): Promise<st
     const page = await ctx.newPage();
     page.on('pageerror', (e) => warnings.push(`${s.id} ${vp.name} ${mode}: uncaught error: ${e.message}`));
     const hash = s.setup === 'welcome-token' ? `#t=${await seeded.newJoinToken()}` : '';
-    await page.goto(`${base}${routeFor(s, seeded)}${hash}`);
+    await page.goto(`${base}${await routeFor(s, seeded)}${hash}`);
     await prepare(page, s, seeded.cardToTranslate);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    if (overflow && vp.width === 375) warnings.push(`${s.id} ${mode}: horizontal scroll at 375 px`);
+    const overflowPx = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (overflowPx > 1 && vp.width === 375) overflows.push(`${s.id} (${mode}): ${overflowPx} px of horizontal overflow at 375 px`);
     const file = `${s.id}-${vp.name}-${mode}.png`;
     await page.screenshot({ path: join(outDir, file), fullPage: true });
     rows.push(`| ${s.id} | \`${s.route}\` | ${s.role} | ${s.state} | ${mode} | ${vp.name} | [${file}](${file}) |`);
@@ -298,7 +339,7 @@ async function capture(base: string, seeded: Seeded, outDir: string): Promise<st
   for (const ctx of contexts.values()) await ctx.close();
   await shared.close();
   warnings.forEach((w) => console.warn(`screens: warning: ${w}`));
-  return rows;
+  return { rows, overflows };
 }
 
 async function main(): Promise<void> {
@@ -307,7 +348,7 @@ async function main(): Promise<void> {
   const dataDir = mkdtempSync(join(tmpdir(), 'cortex-screens-'));
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
-  const passwords = { superadmin: secret(), appAdmin: secret() };
+  const passwords = { superadmin: secret(), appAdmin: secret(), namedMember: secret() };
   const env: NodeJS.ProcessEnv = {
     ...process.env, NODE_ENV: 'development', PORT: String(port), HOST: '127.0.0.1', CORTEX_BASE_URL: base, DATA_DIR: dataDir,
     BETTER_AUTH_SECRET: secret(), PHRASE_PEPPER: secret(), CORTEX_AI_FAKE: '1',
@@ -324,11 +365,16 @@ async function main(): Promise<void> {
     const outDir = join(ROOT, '.superpowers', 'screens', date);
     rmSync(outDir, { recursive: true, force: true });
     mkdirSync(outDir, { recursive: true });
-    const rows = await capture(base, seeded, outDir);
+    const { rows, overflows } = await capture(base, seeded, outDir);
     writeFileSync(join(outDir, 'index.md'), [
       `# Screens ${date}`, '', '| id | route | role | state | mode | viewport | file |', '| --- | --- | --- | --- | --- | --- | --- |', ...rows, '',
     ].join('\n'));
     console.log(`screens: ${rows.length} png written to .superpowers/screens/${date}/index.md`);
+    if (overflows.length > 0) {
+      const report = overflows.map((o) => `  ${o}`).join('\n');
+      if (process.env['SCREENS_OVERFLOW'] === 'warn') console.warn(`screens: warning: horizontal overflow (SCREENS_OVERFLOW=warn, not failing):\n${report}`);
+      else fail(`horizontal overflow found; every PNG was still written. Fix the layout, or set SCREENS_OVERFLOW=warn to report without failing:\n${report}`);
+    }
   } finally {
     await closeApis?.();
     host?.stop();

@@ -29,7 +29,22 @@ describe('screen registry', () => {
   it('covers every platform admin tab', () => { expect(missing(platformAdminTabs)).toEqual([]); });
   it('covers every platform route', () => { expect(missing(platformRoutes)).toEqual([]); });
   it('covers every role', () => {
-    expect(new Set(screens.map((s) => s.role))).toEqual(new Set(['signed-out', 'member', 'app-admin', 'superadmin']));
+    expect(new Set(screens.map((s) => s.role))).toEqual(new Set(['signed-out', 'member', 'named-member', 'app-admin', 'superadmin']));
+  });
+  it('pins the spread board, header menu, symbol editor and Wgląd Atlasu states', () => {
+    const byId = new Map(screens.map((s) => [s.id, s]));
+    const pinned: [string, string, string | undefined][] = [
+      ['spread-board-face-down', 'member', 'session-spread-down'],
+      ['spread-board-selected', 'member', 'session-spread-one'],
+      ['header-menu-guest', 'member', 'open-menu'],
+      ['header-menu-member', 'named-member', 'open-menu'],
+      ['header-menu-app-admin', 'app-admin', 'open-menu'],
+      ['admin-card-symbol-editor', 'app-admin', 'card-editor'],
+      ['admin-card-symbol-translation', 'app-admin', 'card-translation'],
+      ['session-atlas-insight', 'member', 'atlas-click'],
+      ['journal-entry-atlas-insight', 'member', 'session-closed-atlas'],
+    ];
+    expect(pinned.map(([id]) => { const s = byId.get(id); return [id, s?.role, s?.setup]; })).toEqual(pinned);
   });
   it('uses unique ids', () => {
     const ids = screens.map((s) => s.id);
