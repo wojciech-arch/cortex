@@ -26,6 +26,7 @@ export const KEY_BY_CODE: Record<string, ErrorKey> = {
   'signed-out': 'errors.signedOut',
   invalid: 'errors.invalid',
   precondition: 'errors.precondition',
+  'main-required': 'errors.mainRequired',
   'main-incomplete': 'errors.mainIncomplete',
   'phrase-mismatch': 'errors.phraseMismatch',
   'apps-unavailable': 'errors.appsUnavailable',

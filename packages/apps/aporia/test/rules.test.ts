@@ -61,11 +61,11 @@ describe('updateRule', () => {
   it('stores the text, the time, the acting user and a snapshot of their name', () => {
     const db = freshDb();
     const r = updateRule(db, 'manifest-3', { title: 'Nowy', body: 'Nowa treść.' }, 'a1', T0, ' Anna Admin ');
-    expect(r).toEqual({
+    expect(r).toMatchObject({
       id: 'manifest-3', kind: 'manifest', position: 3, title: 'Nowy', body: 'Nowa treść.',
       updatedAt: T0.toISOString(), updatedBy: 'a1', updatedByName: 'Anna Admin',
     });
-    expect(listRules(db).find((x) => x.id === 'manifest-3')).toEqual(r);
+    expect(listRules(db).find((x) => x.id === 'manifest-3')).toMatchObject({ title: 'Nowy', body: 'Nowa treść.' });
   });
   it('throws RuleNotFoundError for an unknown id', () => {
     expect(() => updateRule(freshDb(), 'safeguard-1', { title: 'x', body: 'y' }, 'a1', T0)).toThrow(RuleNotFoundError);

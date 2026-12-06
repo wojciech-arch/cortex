@@ -62,7 +62,8 @@ export const aporiaPl = {
       name: 'Nazwa (słowo kluczowe)', subtitle: 'Podtytuł (napięcie)', archetype: 'Archetyp (tylko admin)', essence: 'Esencja', potential: 'Potencjał',
       shadow: 'Cień', question: 'Pytanie', move: 'Ruch', authorNotes: 'Zaplecze autorskie (tylko admin)',
     },
-    allOrNone: 'Język {{locale}}: wypełnij co najmniej nazwę, podtytuł i pytanie albo zostaw język całkowicie pusty.',
+    translation: 'Tłumaczenie', mainTag: '(główny)',
+    translationState: { complete: 'kompletne', partial: 'częściowe', missing: 'brak' },
     saved: 'Zapisano.', saving: 'Zapisywanie…', range: 'Zakres: {{min}}–{{max}}', labelN: 'Etykieta {{n}}', meaningN: 'Znaczenie {{n}}',
     cardCount: 'Liczba kart: {{count}}', statusDraft: 'wersja robocza', statusPublished: 'opublikowana', statusRetired: 'archiwalna', sessionsByDay: 'Sesje według dni', loading: 'Wczytywanie…',
     groups: { arcana: 'Arkana', axiom: 'Aksjomat', major: 'Wielkie Arkana (szkic)', water: 'Woda', air: 'Powietrze', fire: 'Ogień', earth: 'Ziemia' },
@@ -74,6 +75,7 @@ export const aporiaPl = {
     },
   },
   errors: {
+    mainRequired: 'Uzupełnij wszystkie wymagane pola w języku głównym. Puste mogą być tylko tłumaczenia.',
     mainIncomplete: 'Tego języka nie można ustawić jako głównego: część opublikowanych kart, rozkładów lub zasad nie jest w nim kompletna. Najpierw uzupełnij tłumaczenia.',
     generic: 'Coś poszło nie tak. Spróbuj ponownie.',
     network: 'Brak połączenia. Sprawdź internet i spróbuj ponownie.',

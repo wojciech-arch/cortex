@@ -33,14 +33,27 @@ export interface CardTexts {
   name: string; subtitle: string; archetype: string | null; essence: string | null; potential: string | null; shadow: string | null;
   question: string; move: string | null; authorNotes: string | null;
 }
-export interface AdminCard { id: string; group: CardGroup; number: number | null; status: 'draft' | 'published' | 'retired'; texts: Partial<Record<Locale, CardTexts>> }
+export type TranslationState = 'complete' | 'partial' | 'missing';
+export type Translations = Record<Locale, TranslationState>;
+export interface AdminCard {
+  id: string; group: CardGroup; number: number | null; status: 'draft' | 'published' | 'retired';
+  texts: Partial<Record<Locale, CardTexts>>; translations: Translations;
+}
+export interface CardSave { group: CardGroup; number: number | null; texts: Partial<Record<Locale, CardTexts>> }
 export interface DeckProgress { arcana: { published: number; target: number }; axioms: { published: number; target: number } }
 export interface SpreadTexts { name: string; purpose: string; positions: { label: string; meaning: string }[] }
-export interface AdminSpread { id: number; slug: string; cardCount: number; status: 'draft' | 'published'; sort: number; texts: Partial<Record<Locale, SpreadTexts>> }
+export interface AdminSpread {
+  id: number; slug: string; cardCount: number; status: 'draft' | 'published'; sort: number;
+  texts: Partial<Record<Locale, SpreadTexts>>; translations: Translations;
+}
 export interface Settings { sessionsPerDay: number; dialogTurns: number; checkinDays: number; mainLanguage: Locale }
 export type RuleKind = 'principle' | 'manifest';
-export interface Rule { id: string; kind: RuleKind; position: number; title: string; body: string; updatedAt: string | null; updatedBy: string | null; updatedByName: string | null }
-export interface RulesData { safeguards: string[]; rules: Rule[] }
+export interface RuleText { title: string; body: string }
+export interface Rule {
+  id: string; kind: RuleKind; position: number; title: string; body: string; updatedAt: string | null; updatedBy: string | null; updatedByName: string | null;
+  texts: Partial<Record<Locale, RuleText>>; translations: Translations;
+}
+export interface RulesData { safeguards: string[]; rules: Rule[]; mainLanguage: Locale }
 export interface Stats { sessionsByDay: { day: string; count: number }[]; completionRate: number; checkinsDue: number; checkinsAnswered: number }
 
 export const api = {
@@ -57,14 +70,15 @@ export const api = {
   answerCheckin: (id: string, pos: number, note: string | null) => apiFetch<void>(`${base}/checkins/${encodeURIComponent(id)}/${pos}`, { method: 'POST', json: { note } }),
   exportUrl: `${base}/journal/export`,
   deleteEverything: (phrase: string) => apiFetch<void>('/api/me/delete', { method: 'POST', json: { phrase } }),
-  adminCards: () => apiFetch<{ cards: AdminCard[]; progress: DeckProgress }>(`${base}/admin/cards`),
-  saveCard: (id: string, body: Omit<AdminCard, 'id' | 'status'>) => apiFetch<AdminCard>(`${base}/admin/cards/${encodeURIComponent(id)}`, { method: 'PUT', json: body }),
+  adminCards: () => apiFetch<{ cards: AdminCard[]; progress: DeckProgress; mainLanguage: Locale }>(`${base}/admin/cards`),
+  saveCard: (id: string, body: CardSave) => apiFetch<AdminCard>(`${base}/admin/cards/${encodeURIComponent(id)}`, { method: 'PUT', json: body }),
+  saveCardText: (id: string, locale: Locale, body: CardTexts) => apiFetch<void>(`${base}/admin/cards/${encodeURIComponent(id)}/texts/${locale}`, { method: 'PUT', json: body }),
   setCardStatus: (id: string, status: 'draft' | 'published') => apiFetch<void>(`${base}/admin/cards/${encodeURIComponent(id)}/status`, { method: 'POST', json: { status } }),
-  adminSpreads: () => apiFetch<{ spreads: AdminSpread[] }>(`${base}/admin/spreads`),
+  adminSpreads: () => apiFetch<{ spreads: AdminSpread[]; mainLanguage: Locale }>(`${base}/admin/spreads`),
   saveSpreadTexts: (id: number, locale: Locale, body: SpreadTexts) => apiFetch<void>(`${base}/admin/spreads/${id}/texts/${locale}`, { method: 'PUT', json: body }),
   setSpreadStatus: (id: number, status: AdminSpread['status']) => apiFetch<void>(`${base}/admin/spreads/${id}/status`, { method: 'POST', json: { status } }),
   adminRules: () => apiFetch<RulesData>(`${base}/admin/rules`),
-  saveRule: (id: string, body: { title: string; body: string }) => apiFetch<Rule>(`${base}/admin/rules/${encodeURIComponent(id)}`, { method: 'PUT', json: body }),
+  saveRuleText: (id: string, locale: Locale, body: RuleText) => apiFetch<void>(`${base}/admin/rules/${encodeURIComponent(id)}/texts/${locale}`, { method: 'PUT', json: body }),
   settings: () => apiFetch<Settings>(`${base}/admin/settings`),
   saveSettings: (patch: Partial<Settings>) => apiFetch<Settings>(`${base}/admin/settings`, { method: 'PUT', json: patch }),
   stats: () => apiFetch<Stats>(`${base}/admin/stats`),

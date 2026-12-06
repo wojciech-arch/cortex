@@ -83,9 +83,11 @@ describe('cards admin', () => {
     db.prepare(`INSERT INTO card_text (card_id, locale, name, subtitle, potential, shadow, question, move) VALUES ('pusta', 'pl', 'N', 's', 'p', 'sh', 'q', '  ')`).run();
     expect(() => setCardStatus(db, 'pusta', 'published')).toThrow(/text/);
   });
-  it('cannot strip all text from a published card', () => {
+  it('keeps the stored text of a language the save leaves out', () => {
     const db = freshDb();
-    expect(() => saveCard(db, { id: 'arcana-01', group: 'arcana', number: 1, texts: {} }, T0)).toThrow(/published/);
+    translateAll(db, 'en');
+    const saved = saveCard(db, { id: 'arcana-01', group: 'arcana', number: 1, texts: {} }, T0);
+    expect(Object.keys(saved.texts).sort()).toEqual(['en', 'pl']);
   });
   it('unpublishing keeps the card readable for journals', () => {
     const db = freshDb();
@@ -267,6 +269,78 @@ describe('admin-only card fields', () => {
       expect(body).not.toContain(notes.slice(0, 40));
       expect(body).not.toContain(archetype);
     }
+  });
+});
+
+describe('translation editor routes', () => {
+  const blankEn = { name: '', subtitle: '', archetype: null, essence: null, potential: null, shadow: null, question: '', move: null, authorNotes: null };
+
+  it('lists the main language and every language state with cards, spreads and rules', async () => {
+    const { app } = adminApp();
+    const cards = await request(app).get('/admin/cards').set(admin).expect(200);
+    expect(cards.body.mainLanguage).toBe('pl');
+    expect(cards.body.cards[0].translations).toEqual({ pl: 'complete', en: 'missing' });
+    const one = await request(app).get('/admin/cards/arcana-01').set(admin).expect(200);
+    expect(one.body).toMatchObject({ mainLanguage: 'pl', translations: { pl: 'complete', en: 'missing' } });
+    const spreads = await request(app).get('/admin/spreads').set(admin).expect(200);
+    expect(spreads.body).toMatchObject({ mainLanguage: 'pl' });
+    expect(spreads.body.spreads[0].translations).toEqual({ pl: 'complete', en: 'missing' });
+    const rules = await request(app).get('/admin/rules').set(admin).expect(200);
+    expect(rules.body.mainLanguage).toBe('pl');
+    expect(rules.body.rules[0]).toMatchObject({ translations: { pl: 'complete', en: 'missing' }, texts: { pl: { title: 'Nie diagnozuje.' } } });
+  });
+
+  it('saving an en card translation never changes the pl row, and blanks leave the state partial', async () => {
+    const { app, db } = adminApp();
+    const before = getAdminCard(db, 'arcana-01')!.texts.pl;
+    await request(app).put('/admin/cards/arcana-01/texts/en').set(admin).send({ ...blankEn, name: 'CONSTRUCTION' }).expect(204);
+    const after = getAdminCard(db, 'arcana-01')!;
+    expect(after.texts.pl).toEqual(before);
+    expect(after.texts.en?.name).toBe('CONSTRUCTION');
+    expect(after.translations).toEqual({ pl: 'complete', en: 'partial' });
+  });
+
+  it('refuses a pl card save with an empty essence and names the field', async () => {
+    const { app, db } = adminApp();
+    const pl = getAdminCard(db, 'arcana-01')!.texts.pl!;
+    const res = await request(app).put('/admin/cards/arcana-01/texts/pl').set(admin).send({ ...pl, essence: '' }).expect(400);
+    expect(res.body.code).toBe('main-required');
+    expect(res.body.message).toMatch(/essence/);
+    expect(getAdminCard(db, 'arcana-01')!.texts.pl).toEqual(pl);
+  });
+
+  it('returns 404 for a translation of an unknown card and 400 for an unknown locale', async () => {
+    const { app } = adminApp();
+    await request(app).put('/admin/cards/nie-ma/texts/en').set(admin).send(blankEn).expect(404);
+    await request(app).put('/admin/cards/arcana-01/texts/de').set(admin).send(blankEn).expect(400);
+    await request(app).put('/admin/cards/arcana-01/texts/en').set(member).send(blankEn).expect(403);
+  });
+
+  it('saves an en spread translation with blanks as partial and refuses a blank pl name', async () => {
+    const { app, db } = adminApp();
+    const s = listAdminSpreads(db).find((x) => x.slug === 'slepy-punkt')!;
+    const plBefore = s.texts.pl;
+    const blanks = { name: 'Blind spot', purpose: '', positions: [1, 2, 3].map(() => ({ label: '', meaning: '' })) };
+    await request(app).put(`/admin/spreads/${s.id}/texts/en`).set(admin).send(blanks).expect(204);
+    const saved = listAdminSpreads(db).find((x) => x.id === s.id)!;
+    expect(saved.texts.pl).toEqual(plBefore);
+    expect(saved.translations).toEqual({ pl: 'complete', en: 'partial' });
+    const res = await request(app).put(`/admin/spreads/${s.id}/texts/pl`).set(admin).send({ ...blanks, name: ' ' }).expect(400);
+    expect(res.body.code).toBe('main-required');
+    expect(res.body.message).toMatch(/name/);
+  });
+
+  it('saves an en rule translation without touching pl, and refuses a blank pl body', async () => {
+    const { app, db } = adminApp();
+    const plBefore = listRules(db)[0]!;
+    await request(app).put('/admin/rules/principle-1/texts/en').set(admin).send({ title: 'Does not diagnose.', body: '' }).expect(204);
+    const after = (await request(app).get('/admin/rules').set(admin).expect(200)).body.rules[0];
+    expect(after).toMatchObject({ title: plBefore.title, body: plBefore.body, translations: { pl: 'complete', en: 'partial' }, texts: { en: { title: 'Does not diagnose.', body: '' } } });
+    const res = await request(app).put('/admin/rules/principle-1/texts/pl').set(admin).send({ title: 'Tytuł', body: ' ' }).expect(400);
+    expect(res.body).toMatchObject({ code: 'main-required' });
+    expect(res.body.message).toMatch(/body/);
+    await request(app).put('/admin/rules/nie-ma/texts/en').set(admin).send({ title: 'x', body: 'y' }).expect(404);
+    await request(app).put('/admin/rules/principle-1/texts/en').set(member).send({ title: 'x', body: 'y' }).expect(403);
   });
 });
 

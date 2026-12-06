@@ -1,4 +1,4 @@
-import type { Locale } from '@cortex/platform-core';
+import { LOCALES, type Locale } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
 import { activeSlotIdx } from './deck';
 import { isFilled } from './fallback';
@@ -11,6 +11,10 @@ export class TranslationError extends Error {
     super(message);
     this.name = 'TranslationError';
   }
+}
+
+export function statesByLocale(state: (locale: Locale) => TranslationState): Record<Locale, TranslationState> {
+  return Object.fromEntries(LOCALES.map((l) => [l, state(l)])) as Record<Locale, TranslationState>;
 }
 
 /** A row whose required fields are all blank counts as missing, the same as no row. */

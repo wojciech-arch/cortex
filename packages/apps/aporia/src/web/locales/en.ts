@@ -64,7 +64,8 @@ export const aporiaEn: AporiaResources = {
       name: 'Name (keyword)', subtitle: 'Subtitle (tension)', archetype: 'Archetype (admin only)', essence: 'Essence', potential: 'Potential',
       shadow: 'Shadow', question: 'Question', move: 'Move', authorNotes: 'Author notes (admin only)',
     },
-    allOrNone: 'Language {{locale}}: fill in at least the name, subtitle and question, or leave the language completely empty.',
+    translation: 'Translation', mainTag: '(main)',
+    translationState: { complete: 'complete', partial: 'partial', missing: 'missing' },
     saved: 'Saved.', saving: 'Saving…', range: 'Range: {{min}}–{{max}}', labelN: 'Label {{n}}', meaningN: 'Meaning {{n}}',
     cardCount: 'Cards: {{count}}', statusDraft: 'draft', statusPublished: 'published', statusRetired: 'retired', sessionsByDay: 'Sessions by day', loading: 'Loading…',
     groups: { arcana: 'Arcana', axiom: 'Axiom', major: 'Major Arcana (draft deck)', water: 'Water', air: 'Air', fire: 'Fire', earth: 'Earth' },
@@ -76,6 +77,7 @@ export const aporiaEn: AporiaResources = {
     },
   },
   errors: {
+    mainRequired: 'Fill in every required field in the main language. Only translations may be left blank.',
     mainIncomplete: 'This language cannot become the main language: some published cards, spreads or rules are not complete in it. Complete their translations first.',
     generic: 'Something went wrong. Try again.',
     network: 'No connection. Check your internet and try again.',

@@ -1,55 +1,61 @@
-import { useId, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { LOCALES, type Locale } from '@cortex/platform-core';
 import { Button } from '@cortex/platform-ui';
-import { api, type Rule, type RuleKind } from '../api';
+import { api, type Rule, type RuleKind, type RuleText } from '../api';
 import { useAporiaT } from '../t';
 import { errorText, useLocale } from '../useLocale';
+import { FIELD_CLASS, FieldWithSource } from './FieldWithSource';
+import { TranslationPicker } from './TranslationPicker';
 import { useFlash } from './useFlash';
 
 const QUERY_KEY = ['aporia', 'admin', 'rules'];
-const FIELD = 'mt-1 block min-h-11 w-full rounded border p-2 text-base';
 const GROUP_TITLE = { principle: 'admin.rules.principles', manifest: 'admin.rules.manifest' } as const;
 const RULE_LABEL = { principle: 'admin.rules.principleN', manifest: 'admin.rules.manifestN' } as const;
 
-// Keyed on updatedAt by the caller: a save or a refetch remounts the uncontrolled fields with the server's text,
+// Keyed on language and updatedAt by the caller: a save or a refetch remounts the uncontrolled fields with the server's text,
 // while the form around them keeps its flash and error state.
-function RuleFields({ rule }: { rule: Rule }) {
+function RuleFields({ rule, locale, main }: { rule: Rule; locale: Locale; main: Locale }) {
   const t = useAporiaT();
+  const isMain = locale === main;
+  const own = rule.texts[locale];
   return (
     <>
-      <label className="block text-sm">{t('admin.rules.title')}
-        <input name="title" defaultValue={rule.title} required maxLength={80} className={FIELD} />
-      </label>
-      <label className="block text-sm">{t('admin.rules.body')}
-        <textarea name="body" defaultValue={rule.body} required maxLength={1500} rows={4} className={FIELD} />
-      </label>
+      <FieldWithSource label={t('admin.rules.title')} source={isMain ? undefined : rule.title}>
+        <input name="title" defaultValue={own?.title ?? ''} required={isMain} maxLength={80} className={FIELD_CLASS} />
+      </FieldWithSource>
+      <FieldWithSource label={t('admin.rules.body')} source={isMain ? undefined : rule.body}>
+        <textarea name="body" defaultValue={own?.body ?? ''} required={isMain} maxLength={1500} rows={4} className={FIELD_CLASS} />
+      </FieldWithSource>
     </>
   );
 }
 
-function RuleForm({ rule }: { rule: Rule }) {
+function RuleForm({ rule, main }: { rule: Rule; main: Locale }) {
   const t = useAporiaT();
-  const locale = useLocale();
+  const uiLocale = useLocale();
   const qc = useQueryClient();
   const headingId = useId();
+  const [locale, setLocale] = useState<Locale>(main);
   const [saved, flash] = useFlash();
   const save = useMutation({
-    mutationFn: (text: { title: string; body: string }) => api.saveRule(rule.id, text),
+    mutationFn: (v: { locale: Locale; text: RuleText }) => api.saveRuleText(rule.id, v.locale, v.text),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: QUERY_KEY }); flash(); },
   });
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    save.mutate({ title: String(f.get('title') ?? ''), body: String(f.get('body') ?? '') });
+    save.mutate({ locale, text: { title: String(f.get('title') ?? ''), body: String(f.get('body') ?? '') } });
   }
   return (
     <form onSubmit={submit} aria-labelledby={headingId} className="space-y-3 rounded-lg border bg-white p-4">
       <h3 id={headingId} className="text-sm font-medium uppercase tracking-wide text-stone-600">{t(RULE_LABEL[rule.kind], { n: rule.position })}</h3>
-      <RuleFields key={rule.updatedAt ?? 'seed'} rule={rule} />
+      <TranslationPicker value={locale} locales={LOCALES} main={main} states={rule.translations} onChange={(l) => { save.reset(); setLocale(l); }} />
+      <RuleFields key={`${locale}:${rule.updatedAt ?? 'seed'}`} rule={rule} locale={locale} main={main} />
       {rule.updatedAt ? (
         <p className="text-sm text-stone-600">
           {t('admin.rules.lastChange', {
-            date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(rule.updatedAt)),
+            date: new Intl.DateTimeFormat(uiLocale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(rule.updatedAt)),
             who: rule.updatedByName ?? t('admin.rules.deletedUser'),
           })}
         </p>
@@ -63,13 +69,13 @@ function RuleForm({ rule }: { rule: Rule }) {
   );
 }
 
-function RuleGroup({ kind, rules }: { kind: RuleKind; rules: Rule[] }) {
+function RuleGroup({ kind, rules, main }: { kind: RuleKind; rules: Rule[]; main: Locale }) {
   const t = useAporiaT();
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="space-y-4">
       <h2 id={headingId} className="text-lg font-medium">{t(GROUP_TITLE[kind], { n: rules.length })}</h2>
-      {rules.map((r) => <RuleForm key={r.id} rule={r} />)}
+      {rules.map((r) => <RuleForm key={r.id} rule={r} main={main} />)}
     </section>
   );
 }
@@ -80,7 +86,7 @@ export function RulesAdmin() {
   const q = useQuery({ queryKey: QUERY_KEY, queryFn: api.adminRules });
   if (q.isError) return <p role="alert" className="text-base text-red-700">{errorText(q.error, t)}</p>;
   if (!q.data) return null;
-  const { safeguards, rules } = q.data;
+  const { safeguards, rules, mainLanguage } = q.data;
   return (
     <div className="max-w-2xl space-y-8">
       <section aria-labelledby={lockedId} className="space-y-3 rounded-lg border border-stone-300 bg-stone-100 p-4">
@@ -90,8 +96,8 @@ export function RulesAdmin() {
         </ol>
         <p className="text-sm text-stone-600">{t('admin.rules.safeguardsNote')}</p>
       </section>
-      <RuleGroup kind="principle" rules={rules.filter((r) => r.kind === 'principle')} />
-      <RuleGroup kind="manifest" rules={rules.filter((r) => r.kind === 'manifest')} />
+      <RuleGroup kind="principle" rules={rules.filter((r) => r.kind === 'principle')} main={mainLanguage} />
+      <RuleGroup kind="manifest" rules={rules.filter((r) => r.kind === 'manifest')} main={mainLanguage} />
     </div>
   );
 }

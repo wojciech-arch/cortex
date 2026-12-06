@@ -14,9 +14,11 @@ beforeAll(async () => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const rule = (kind: 'principle' | 'manifest', position: number, over: Record<string, unknown> = {}) => ({
-  id: `${kind}-${position}`, kind, position, title: `${kind} ${position} tytuł`, body: `${kind} ${position} treść`, updatedAt: null, updatedBy: null, updatedByName: null, ...over,
+  id: `${kind}-${position}`, kind, position, title: `${kind} ${position} tytuł`, body: `${kind} ${position} treść`, updatedAt: null, updatedBy: null, updatedByName: null,
+  texts: { pl: { title: `${kind} ${position} tytuł`, body: `${kind} ${position} treść` } }, translations: { pl: 'complete', en: 'missing' }, ...over,
 });
 const data = {
+  mainLanguage: 'pl',
   safeguards: ['Zabezpieczenie pierwsze.', 'Zabezpieczenie drugie.', 'Zabezpieczenie trzecie.', 'Cztery.', 'Pięć.', 'Sześć.'],
   rules: [
     ...[1, 2, 3, 4, 5, 6, 7].map((n) => rule('principle', n)),
@@ -25,6 +27,7 @@ const data = {
   ],
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const noContent = () => new Response(null, { status: 204 });
 const wrap = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RulesAdmin /></QueryClientProvider>);
 
 describe('RulesAdmin', () => {
@@ -62,10 +65,10 @@ describe('RulesAdmin', () => {
   });
 
   it('shows the server text after a save and its refetch, not the stale typed value', async () => {
-    const fromServer = rule('principle', 2, { title: 'Tytuł z serwera.', body: 'Treść z serwera.', updatedAt: '2026-12-05T10:00:00.000Z', updatedBy: 'a2', updatedByName: 'Bogdan' });
+    const fromServer = rule('principle', 2, { title: 'Tytuł z serwera.', body: 'Treść z serwera.', texts: { pl: { title: 'Tytuł z serwera.', body: 'Treść z serwera.' } }, updatedAt: '2026-12-05T10:00:00.000Z', updatedBy: 'a2', updatedByName: 'Bogdan' });
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(json(data))
-      .mockResolvedValueOnce(json(fromServer))
+      .mockResolvedValueOnce(noContent())
       .mockResolvedValue(json({ ...data, rules: data.rules.map((r) => (r.id === 'principle-2' ? fromServer : r)) }));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
@@ -81,7 +84,7 @@ describe('RulesAdmin', () => {
   it('saves an edited principle with a PUT and confirms with "Zapisano."', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(json(data))
-      .mockResolvedValueOnce(json(rule('principle', 3, { title: 'Nowy tytuł.', body: 'Nowa treść.', updatedAt: '2026-12-05T10:00:00.000Z', updatedBy: 'a1', updatedByName: 'a1' })))
+      .mockResolvedValueOnce(noContent())
       .mockResolvedValue(json(data));
     vi.stubGlobal('fetch', fetchMock);
     wrap();
@@ -91,7 +94,7 @@ describe('RulesAdmin', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Zapisz' }));
     expect(await within(form).findByText('Zapisano.')).toBeTruthy();
     const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
-    expect(url).toContain('/admin/rules/principle-3');
+    expect(url).toContain('/admin/rules/principle-3/texts/pl');
     expect(init.method).toBe('PUT');
     expect(JSON.parse(String(init.body))).toEqual({ title: 'Nowy tytuł.', body: 'Nowa treść.' });
   });
@@ -117,7 +120,36 @@ describe('RulesAdmin', () => {
     }
     expect(within(form).getByLabelText('Tytuł').className).toMatch(/(^|\s)w-full(\s|$)/);
     expect(within(form).getByRole('button', { name: 'Zapisz' }).className).toMatch(/(^|\s)w-full(\s|$)/);
+    expect(document.body.innerHTML).not.toMatch(/grid-cols-2/);
     expect(document.body.innerHTML).not.toMatch(/\b(grid-cols-[2-9]|w-\[\d{3,}px\]|min-w-\[\d{3,}px\])/);
+  });
+
+  it('renders one form per rule, with the picker listing the main language first and English as missing', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(data)));
+    wrap();
+    const form = await screen.findByRole('form', { name: 'Zasada 1' });
+    expect(screen.getAllByRole('form')).toHaveLength(10);
+    const picker = within(form).getByLabelText('Tłumaczenie') as HTMLSelectElement;
+    expect([...picker.options].map((o) => [o.value, o.textContent])).toEqual([['pl', 'polski (główny)'], ['en', 'angielski — brak']]);
+    expect(picker.className).toMatch(/(^|\s)min-h-11(\s|$)/);
+    expect(within(form).queryByText('principle 1 tytuł')).toBeNull();
+  });
+
+  it('shows the Polish text above each field when EN is picked, and saves to /texts/en', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(json(data)).mockResolvedValueOnce(noContent()).mockResolvedValue(json(data));
+    vi.stubGlobal('fetch', fetchMock);
+    wrap();
+    const form = await screen.findByRole('form', { name: 'Zasada 1' });
+    fireEvent.change(within(form).getByLabelText('Tłumaczenie'), { target: { value: 'en' } });
+    expect(within(form).getByText('principle 1 tytuł').className).toMatch(/text-stone-600/);
+    expect(within(form).getByText('principle 1 treść')).toBeTruthy();
+    expect((within(form).getByLabelText('Tytuł') as HTMLInputElement).value).toBe('');
+    fireEvent.change(within(form).getByLabelText('Tytuł'), { target: { value: 'Title' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Zapisz' }));
+    expect(await within(form).findByText('Zapisano.')).toBeTruthy();
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toContain('/admin/rules/principle-1/texts/en');
+    expect(JSON.parse(String(init.body))).toEqual({ title: 'Title', body: '' });
   });
 
   it('is registered as the "Zasady" admin tab right after "Karty"', () => {

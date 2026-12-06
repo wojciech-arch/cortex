@@ -2,7 +2,9 @@ import type { Locale } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
 import { getCardView } from './deck';
 import { firstFilled, inFallbackOrder } from './fallback';
+import { mainRequired } from './admin';
 import { getMainLanguage } from './settings';
+import { ruleTranslationState, statesByLocale, type TranslationState } from './translations';
 
 export type RuleKind = 'principle' | 'manifest';
 export interface Rule {
@@ -10,6 +12,10 @@ export interface Rule {
   updatedAt: string | null; updatedBy: string | null; updatedByName: string | null;
 }
 export type RuleText = Pick<Rule, 'kind' | 'title' | 'body'>;
+export interface AdminRule extends Rule {
+  texts: Partial<Record<Locale, { title: string; body: string }>>;
+  translations: Record<Locale, TranslationState>;
+}
 export interface EdgeQuestion { keyword: string; question: string }
 
 // Fixed in code on purpose: admins edit the rules below them, never these. They open the app's AI system text.
@@ -61,25 +67,46 @@ export function listRules(db: Db): Rule[] {
   return withTexts(db, db.prepare(`${SELECT_RULE} ${ORDER}`).all() as RuleRow[], getMainLanguage(db));
 }
 
+/** `title` and `body` are the main-language text; `texts` holds every stored language for the editor. */
+export function listAdminRules(db: Db): AdminRule[] {
+  const stored = db.prepare('SELECT rule_id, locale, title, body FROM rule_text').all() as RuleTextRow[];
+  return listRules(db).map((r) => ({
+    ...r,
+    texts: Object.fromEntries(stored.filter((t) => t.rule_id === r.id).map((t) => [t.locale, { title: t.title, body: t.body }])),
+    translations: statesByLocale((l) => ruleTranslationState(db, r.id, l)),
+  }));
+}
+
 /** `locale` defaults to the main language; each field falls back to it on its own. */
 export function listManifest(db: Db, locale: Locale = getMainLanguage(db)): Pick<Rule, 'title' | 'body'>[] {
   const rows = db.prepare(`${SELECT_RULE} WHERE kind = 'manifest' ${ORDER}`).all() as RuleRow[];
   return withTexts(db, rows, locale).map((r) => ({ title: r.title, body: r.body }));
 }
 
-/** Writes the main-language text only. A blank or missing `actorName` is stored as null, which the admin UI shows as a deleted user. */
-export function updateRule(db: Db, id: string, text: { title: string; body: string }, actorId: string, now: Date, actorName?: string): Rule {
+/** Writes one language of a rule. The main language needs a title and a body; a translation may leave either blank. A blank or missing `actorName` is stored as null, which the admin UI shows as a deleted user. */
+export function saveRuleText(db: Db, id: string, locale: Locale, text: { title: string; body: string }, actorId: string, now: Date, actorName?: string): AdminRule {
+  const title = text.title.trim();
+  const body = text.body.trim();
+  if (locale === getMainLanguage(db)) {
+    const missing = [!title && 'title', !body && 'body'].filter((m): m is string => m !== false);
+    if (missing.length) throw mainRequired(missing, locale);
+  }
   const name = actorName?.trim() || null;
   db.transaction(() => {
     const changed = db.prepare('UPDATE rule SET updated_at = ?, updated_by = ?, updated_by_name = ? WHERE id = ?')
       .run(now.toISOString(), actorId, name, id).changes;
     if (changed === 0) throw new RuleNotFoundError();
     db.prepare(`INSERT INTO rule_text (rule_id, locale, title, body) VALUES (?, ?, ?, ?)
-      ON CONFLICT (rule_id, locale) DO UPDATE SET title = excluded.title, body = excluded.body`).run(id, getMainLanguage(db), text.title, text.body);
+      ON CONFLICT (rule_id, locale) DO UPDATE SET title = excluded.title, body = excluded.body`).run(id, locale, title, body);
   })();
-  const [rule] = withTexts(db, db.prepare(`${SELECT_RULE} WHERE id = ?`).all(id) as RuleRow[], getMainLanguage(db));
+  const rule = listAdminRules(db).find((r) => r.id === id);
   if (!rule) throw new RuleNotFoundError();
   return rule;
+}
+
+/** Writes the main-language text only. */
+export function updateRule(db: Db, id: string, text: { title: string; body: string }, actorId: string, now: Date, actorName?: string): AdminRule {
+  return saveRuleText(db, id, getMainLanguage(db), text, actorId, now, actorName);
 }
 
 // An edited rule must stay on one line, or a newline in it could open a fake section header.

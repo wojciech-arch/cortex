@@ -2,12 +2,12 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import { LOCALES } from '@cortex/platform-core';
 import type { AppServerContext } from '@cortex/platform-server';
-import { AdminError, getAdminCard, listAdminCards, listAdminSpreads, deckProgress, saveCard, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from './admin';
-import { RuleNotFoundError, SAFEGUARDS, listRules, updateRule } from './rules';
+import { AdminError, getAdminCard, listAdminCards, listAdminSpreads, deckProgress, saveCard, saveCardText, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from './admin';
+import { RuleNotFoundError, SAFEGUARDS, listAdminRules, saveRuleText, updateRule } from './rules';
 import { SettingsError, getMainLanguage, getSettings, setMainLanguage, setSettings } from './settings';
 import { TranslationError } from './translations';
 
-const ADMIN_STATUS: Record<AdminError['code'], number> = { invalid: 400, 'not-found': 404, precondition: 409 };
+const ADMIN_STATUS: Record<AdminError['code'], number> = { invalid: 400, 'not-found': 404, precondition: 409, 'main-required': 400 };
 
 const Field = z.string().max(4000);
 const Optional = Field.nullable().default(null);
@@ -29,6 +29,7 @@ const SettingsBody = z.object({
   sessionsPerDay: z.number().int(), dialogTurns: z.number().int(), checkinDays: z.number().int(), mainLanguage: z.enum(LOCALES),
 }).partial().strict();
 const RuleBody = z.object({ title: z.string().trim().min(1).max(80), body: z.string().trim().min(1).max(1500) }).strict();
+const RuleTextBody = z.object({ title: z.string().max(80), body: z.string().max(1500) }).strict();
 const RuleIdParam = z.string().min(1).max(64);
 const CardIdParam = z.string().regex(/^[a-z][a-z0-9-]{1,40}$/, 'card id must be lowercase letters, digits and hyphens');
 const SpreadIdParam = z.coerce.number().int().min(1);
@@ -42,19 +43,23 @@ export function adminRouter(ctx: AppServerContext, now: () => Date = () => new D
   const r = Router();
   r.use(ctx.requireRole('admin'));
 
-  r.get('/cards', (_req, res) => { res.json({ cards: listAdminCards(db), progress: deckProgress(db) }); });
+  r.get('/cards', (_req, res) => { res.json({ cards: listAdminCards(db), progress: deckProgress(db), mainLanguage: getMainLanguage(db) }); });
   r.get('/cards/:id', (req, res) => {
     const c = getAdminCard(db, cardId(req));
     if (!c) throw new AdminError('not-found', 'No such card. Check the id or create it first.');
-    res.json(c);
+    res.json({ ...c, mainLanguage: getMainLanguage(db) });
   });
   r.put('/cards/:id', (req, res) => {
     const b = CardBody.parse(req.body);
     res.json(saveCard(db, { id: cardId(req), group: b.group, number: b.number, texts: b.texts }, now()));
   });
+  r.put('/cards/:id/texts/:locale', (req, res) => {
+    saveCardText(db, cardId(req), LocaleParam.parse(req.params['locale']), Text.parse(req.body), now());
+    res.status(204).end();
+  });
   r.post('/cards/:id/status', (req, res) => { setCardStatus(db, cardId(req), Status.parse(req.body).status); res.status(204).end(); });
 
-  r.get('/spreads', (_req, res) => { res.json({ spreads: listAdminSpreads(db) }); });
+  r.get('/spreads', (_req, res) => { res.json({ spreads: listAdminSpreads(db), mainLanguage: getMainLanguage(db) }); });
   r.put('/spreads/:id/texts/:locale', (req, res) => {
     saveSpreadTexts(db, spreadId(req), LocaleParam.parse(req.params['locale']), SpreadBody.parse(req.body));
     res.status(204).end();
@@ -73,7 +78,12 @@ export function adminRouter(ctx: AppServerContext, now: () => Date = () => new D
     })();
     res.json(allSettings());
   });
-  r.get('/rules', (_req, res) => { res.json({ safeguards: [...SAFEGUARDS], rules: listRules(db) }); });
+  r.get('/rules', (_req, res) => { res.json({ safeguards: [...SAFEGUARDS], rules: listAdminRules(db), mainLanguage: getMainLanguage(db) }); });
+  r.put('/rules/:id/texts/:locale', (req, res) => {
+    const user = ctx.currentUser(res);
+    saveRuleText(db, RuleIdParam.parse(req.params['id']), LocaleParam.parse(req.params['locale']), RuleTextBody.parse(req.body), user.id, now(), user.name);
+    res.status(204).end();
+  });
   r.put('/rules/:id', (req, res) => {
     const user = ctx.currentUser(res);
     res.json(updateRule(db, RuleIdParam.parse(req.params['id']), RuleBody.parse(req.body), user.id, now(), user.name));
