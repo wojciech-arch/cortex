@@ -50,7 +50,10 @@ export const aporiaPl = {
     ai: 'Twoje odpowiedzi w sesji trafiają do dostawcy AI, aby przewodnik mógł odpowiedzieć. Dziennik nie jest wysyłany do AI.',
     data: 'Nie zbieramy imienia ani e-maila.',
   },
-  aiTasks: { reading: { label: 'Odczyt karty', description: 'Odczyt karty i dialog o jednej karcie.' } },
+  aiTasks: {
+    reading: { label: 'Dialog', description: 'Dialog o wylosowanych kartach.' },
+    insight: { label: 'Wgląd Atlasu', description: 'Krótki odczyt jednej karty.' },
+  },
   languages: { pl: 'polski', en: 'angielski' },
   admin: {
     mainLanguage: 'Język główny',

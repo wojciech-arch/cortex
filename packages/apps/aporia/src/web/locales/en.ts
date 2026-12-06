@@ -52,7 +52,10 @@ export const aporiaEn: AporiaResources = {
     ai: 'What you write in a session is sent to an AI provider so the guide can reply. The journal is not sent to the AI.',
     data: 'We do not collect your name or email.',
   },
-  aiTasks: { reading: { label: 'Card reading', description: 'Card reading and dialog for one card.' } },
+  aiTasks: {
+    reading: { label: 'Dialog', description: 'Dialog about the drawn cards.' },
+    insight: { label: 'Atlas insight', description: 'A short reading of one card (Wgląd Atlasu).' },
+  },
   languages: { pl: 'Polish', en: 'English' },
   admin: {
     mainLanguage: 'Main language',

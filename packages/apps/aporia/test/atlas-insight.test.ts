@@ -83,7 +83,7 @@ describe('atlasInsight', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ userId: 'u1', locale: 'pl', promptKey: 'persona', maxOutputTokens: 1200, safetyText: undefined });
     expect(JSON.stringify(calls[0])).not.toContain('SEKRET-WGLAD');
-    expect(vi.mocked(ai.run).mock.calls[0]?.[0]).toBe('reading');
+    expect(vi.mocked(ai.run).mock.calls[0]?.[0]).toBe('insight');
     const detail = getSessionDetail(db, 'u1', id);
     expect(detail.dialogTurnsUsed).toBe(0);
     expect(detail.cards[0]?.atlasInsight).toBe('Hipoteza. Pytanie?');

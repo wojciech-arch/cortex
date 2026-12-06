@@ -10,7 +10,7 @@ import { freshDb } from './helpers';
 
 describe('meta', () => {
   it('is a valid link-phrase app with a reading task', () => {
-    expect(META).toMatchObject({ slug: 'aporia', access: 'link-phrase', aiTasks: { reading: { tier: 'reasoning' } } });
+    expect(META).toMatchObject({ slug: 'aporia', access: 'link-phrase', aiTasks: { reading: { tier: 'reasoning' }, insight: { tier: 'regular' } } });
   });
 });
 

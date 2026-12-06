@@ -10,7 +10,10 @@ export const meta = {
   icon: '/apps/aporia/icon.svg',
   roles: ['admin', 'member'],
   access: 'link-phrase',
-  aiTasks: { reading: { tier: 'reasoning', description: 'Card reading and dialog for one card' } },
+  aiTasks: {
+    reading: { tier: 'reasoning', description: 'Dialog about the drawn cards' },
+    insight: { tier: 'regular', description: 'Wgląd Atlasu: a short reading of one card' },
+  },
 } as const;
 
 export const META = parseAppMeta(meta);

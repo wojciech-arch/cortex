@@ -92,6 +92,7 @@ Date: 2026-12-06. This spec builds on `2026-12-05-aporia-alpha.md`, which is liv
 - **Safety.** The same crisis check as the dialog: the situation is classified. A crisis verdict closes the session as `crisis` and shows the crisis screen.
 - **Storage.** It is saved on the session card, once. There is no regenerate: a second request answers 409 with the saved text. It shows in the session and in the journal entry.
 - **Cost.** It counts against the user's daily AI calls and the app's monthly budget, but not against dialog turns.
+- **Model** (user ruling 2026-12-06). Its own AI task, `insight`, on the regular tier (`gpt-6.2-sol` by default), so it can be switched in Admin → AI apart from the dialog, which stays on `reading` (reasoning tier).
 - **Dialog.** The dialog's card lines include the saved reading, marked as Atlas's own earlier reading.
 - **Concurrency.** One request at a time per card; a parallel second request answers `busy`.
 

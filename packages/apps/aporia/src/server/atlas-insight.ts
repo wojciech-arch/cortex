@@ -83,7 +83,7 @@ export async function atlasInsight(db: Db, ai: AppAi, userId: string, sessionId:
       positionLabel: position.label, positionMeaning: position.meaning, card: entry.card, rejected: entry.rejected,
       rulesBlock: loadRulesBlock(db),
     });
-    const result = await ai.run('reading', { userId, locale: s.contentLocale, preamble, system, messages, safetyText: undefined, promptKey: 'persona', maxOutputTokens: 1200 });
+    const result = await ai.run('insight', { userId, locale: s.contentLocale, preamble, system, messages, safetyText: undefined, promptKey: 'persona', maxOutputTokens: 1200 });
     if (result.kind === 'crisis') {
       closeSession(db, userId, sessionId, now, 'crisis');
       return { kind: 'crisis' };
