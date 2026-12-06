@@ -11,6 +11,11 @@ import { fetchCatalogue, isAppAdmin } from './Catalogue';
 type Loader = () => Promise<{ default: AppWeb }>;
 
 function AppRoutes({ appWeb }: { appWeb: AppWeb }) {
+  const { setThemeClass } = useChromeTheme();
+  useEffect(() => {
+    setThemeClass(appWeb.themeClass ?? null);
+    return () => setThemeClass(null);
+  }, [appWeb, setThemeClass]);
   return useRoutes(appWeb.routes);
 }
 
@@ -20,8 +25,6 @@ export function AppHost({ apps }: { apps: Readonly<Record<string, Loader>> }) {
   const { i18n } = useTranslation();
   const { pathname } = useLocation();
   const [attempt, setAttempt] = useState(0);
-  const { setThemeClass } = useChromeTheme();
-  useEffect(() => () => setThemeClass(null), [setThemeClass]);
   const signedIn = Boolean(useMe().data);
   const catalogue = useQuery({ queryKey: ['catalogue'], queryFn: fetchCatalogue, enabled: signedIn });
   const showAdmin = isAppAdmin(catalogue.data?.apps.find((a) => a.slug === slug)?.role);
@@ -30,9 +33,8 @@ export function AppHost({ apps }: { apps: Readonly<Record<string, Loader>> }) {
   const Lazy = useMemo(() => (loader ? lazy(async () => {
     const mod = await loader();
     await addAppNamespace(slug, mod.default.locales, isLocale(i18n.language) ? i18n.language : 'pl');
-    setThemeClass(mod.default.themeClass ?? null);
     return { default: () => <AppRoutes appWeb={mod.default} /> };
-  }) : null), [loader, slug, attempt, setThemeClass]);
+  }) : null), [loader, slug, attempt]);
 
   if (!Lazy) return <Page><p>{t('errors.notFound', { slug })}</p></Page>;
   return (

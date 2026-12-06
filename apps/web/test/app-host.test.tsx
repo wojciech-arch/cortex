@@ -95,6 +95,29 @@ describe('AppHost', () => {
     expect(screen.getByTestId('chrome').className).toBe('');
     expect(screen.getByTestId('seen').textContent).toBe('none');
   });
+  it('never applies the theme class when the route is left before the loader resolves', async () => {
+    const themed: AppWeb = { ...appWeb, themeClass: 'test-theme' };
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/demo']} future={future}>
+          <ThemeProbe>
+            <Routes>
+              <Route path="/:slug/*" element={<AppHost apps={{ demo: async () => { await gate; return { default: themed }; } }} />} />
+              <Route path="/" element={<p>catalogue</p>} />
+            </Routes>
+            <Link to="/">to catalogue</Link>
+          </ThemeProbe>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByText('to catalogue'));
+    await screen.findByText('catalogue');
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByTestId('chrome').className).toBe('');
+  });
   it('lazy-loads the app and renders its route', async () => {
     renderAt('/demo');
     expect(await screen.findByText('home')).toBeTruthy();

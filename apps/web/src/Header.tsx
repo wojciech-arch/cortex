@@ -42,7 +42,7 @@ export function Header() {
       <div role="group" aria-label={t('nav.language')} className="flex gap-1">
         {LOCALES.map((l) => (
           <button key={l} type="button" aria-pressed={l === current} onClick={() => void switchLocale(l)}
-            className="rounded px-2 py-1 ring-1 ring-[var(--chrome-line,#e7e5e4)] aria-pressed:bg-[var(--chrome-pressed-bg,#1c1917)] aria-pressed:text-[var(--chrome-pressed-ink,#fafaf9)] focus-visible:outline focus-visible:outline-2">
+            className="min-h-11 min-w-11 rounded px-2 py-1 ring-1 ring-[var(--chrome-line,#e7e5e4)] aria-pressed:bg-[var(--chrome-pressed-bg,#1c1917)] aria-pressed:text-[var(--chrome-pressed-ink,#fafaf9)] focus-visible:outline focus-visible:outline-2">
             {l.toUpperCase()}
           </button>
         ))}

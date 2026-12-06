@@ -36,6 +36,11 @@ describe('Header', () => {
     expect(screen.queryByRole('button', { name: /Sign out|Wyloguj/ })).toBeNull();
   });
 
+  it('gives the language buttons a 44px touch target', () => {
+    renderHeader(null);
+    for (const name of ['PL', 'EN']) expect(screen.getByRole('button', { name }).className).toMatch(/\bmin-h-11\b/);
+  });
+
   it('signs out an admin directly and clears cached data', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
