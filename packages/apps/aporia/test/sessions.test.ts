@@ -3,7 +3,7 @@ import {
   SessionError, answerCheckin, closeSession, closeStaleSessions, createSession, deleteSession, deleteUserData,
   dueCheckins, exportJournal, getSessionDetail, listJournal, revealCard, updateCard,
 } from '../src/server/sessions';
-import { freshDb as fullDeckDb, legacyMessage, withoutAxioms } from './helpers';
+import { freshDb as fullDeckDb, legacyMessage, translateAll, withoutAxioms } from './helpers';
 
 const freshDb = () => withoutAxioms(fullDeckDb());
 
@@ -330,5 +330,37 @@ describe('dialog in the session detail', () => {
     ]);
     expect(d.dialogTurnsUsed).toBe(2);
     expect(JSON.stringify(exportJournal(db, 'u1'))).toContain('Jakie założenie?');
+  });
+});
+
+describe('session content language', () => {
+  const contentLocale = (db: ReturnType<typeof freshDb>, id: string) => db.prepare('SELECT content_locale FROM session WHERE id = ?').pluck().get(id);
+  const startEn = (db: ReturnType<typeof freshDb>) =>
+    createSession(db, { userId: 'u1', locale: 'en', situation, spreadSlug: 'pojedynczy-wglad' }, T0);
+  it("gives an en user of an all-pl deck the main language, pl", () => {
+    const db = freshDb();
+    const { id } = startEn(db);
+    expect(contentLocale(db, id)).toBe('pl');
+    expect(getSessionDetail(db, 'u1', id)).toMatchObject({ locale: 'en', contentLocale: 'pl' });
+  });
+  it('gives an en user en when the spread and every drawn card are complete in en', () => {
+    const db = translateAll(freshDb(), 'en');
+    const { id } = startEn(db);
+    expect(contentLocale(db, id)).toBe('en');
+    expect(getSessionDetail(db, 'u1', id).contentLocale).toBe('en');
+  });
+  it('falls back to the main language when the drawn card is only partly in en', () => {
+    const db = translateAll(freshDb(), 'en');
+    db.prepare(`UPDATE card_text SET move = NULL WHERE locale = 'en'`).run();
+    expect(contentLocale(db, startEn(db).id)).toBe('pl');
+  });
+  it('falls back to the main language when the spread is not complete in en', () => {
+    const db = translateAll(freshDb(), 'en');
+    db.prepare(`DELETE FROM spread_position WHERE locale = 'en'`).run();
+    expect(contentLocale(db, startEn(db).id)).toBe('pl');
+  });
+  it('keeps pl for a pl user even when en is complete', () => {
+    const db = translateAll(freshDb(), 'en');
+    expect(contentLocale(db, start(db).id)).toBe('pl');
   });
 });

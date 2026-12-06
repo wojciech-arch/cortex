@@ -4,6 +4,7 @@ import type { Db } from '@cortex/platform-db';
 import { DeckError, drawCards, getCardView, getSpreadById, getSpreadBySlug, type CardView, type SpreadView } from './deck';
 import type { DialogMessage } from './dialog';
 import { getSettings } from './settings';
+import { sessionContentLocale } from './translations';
 
 export type SessionErrorCode =
   | 'not-found' | 'daily-limit' | 'situation-length' | 'closed' | 'turn-limit' | 'bad-position' | 'bad-request' | 'busy'
@@ -16,7 +17,10 @@ export class SessionError extends Error {
 }
 
 type Status = 'open' | 'closed' | 'crisis';
-interface SessionRow { id: string; user_id: string; locale: string; situation: string; spread_id: number; status: Status; created_at: string; closed_at: string | null }
+interface SessionRow {
+  id: string; user_id: string; locale: string; content_locale: string; situation: string; spread_id: number; status: Status;
+  created_at: string; closed_at: string | null;
+}
 interface CardRow {
   position_idx: number; card_id: string; insight: string | null; move_accepted: number; rejected: number; revealed_at: string | null;
   checkin_due_at: string | null; checkin_note: string | null; checkin_at: string | null;
@@ -28,8 +32,9 @@ export interface SessionCardDetail {
   checkinDueAt: string | null; checkinNote: string | null; checkinAt: string | null;
   messages: { role: 'user' | 'ai'; body: string; createdAt: string }[]; aiTurns: number;
 }
+/** `locale` is the UI language the session started in; `contentLocale` is the language the AI replies in. */
 export interface SessionDetail {
-  id: string; status: Status; locale: Locale; situation: string; createdAt: string; closedAt: string | null;
+  id: string; status: Status; locale: Locale; contentLocale: Locale; situation: string; createdAt: string; closedAt: string | null;
   spread: SpreadView; cards: SessionCardDetail[];
   dialog: DialogMessage[]; dialogTurns: number; dialogTurnsUsed: number;
 }
@@ -59,10 +64,11 @@ export function createSession(db: Db, input: { userId: string; locale: Locale; s
   const spread = getSpreadBySlug(db, input.spreadSlug, input.locale);
   if (!spread || spread.status !== 'published') throw new DeckError('spread-unavailable', 'This spread is not available. Pick another one.');
   const cards = drawCards(db, spread.cardCount, input.locale);
+  const contentLocale = sessionContentLocale(db, input.locale, spread.id, cards);
   const id = randomUUID();
   db.transaction(() => {
-    db.prepare(`INSERT INTO session (id, user_id, locale, situation, spread_id, status, created_at) VALUES (?, ?, ?, ?, ?, 'open', ?)`)
-      .run(id, input.userId, input.locale, situation, spread.id, now.toISOString());
+    db.prepare(`INSERT INTO session (id, user_id, locale, content_locale, situation, spread_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?)`)
+      .run(id, input.userId, input.locale, contentLocale, situation, spread.id, now.toISOString());
     db.prepare('INSERT INTO session_start (user_id, started_at) VALUES (?, ?)').run(input.userId, now.toISOString());
     const ins = db.prepare('INSERT INTO session_card (session_id, position_idx, card_id) VALUES (?, ?, ?)');
     cards.forEach((cardId, idx) => ins.run(id, idx, cardId));
@@ -70,19 +76,22 @@ export function createSession(db: Db, input: { userId: string; locale: Locale; s
   return { id };
 }
 
-export function getSessionDetail(db: Db, userId: string, sessionId: string): SessionDetail {
+/** `textIn: 'content'` renders the cards and the spread in the session's content language, as the AI reads them. */
+export function getSessionDetail(db: Db, userId: string, sessionId: string, textIn: 'ui' | 'content' = 'ui'): SessionDetail {
   const s = ownSession(db, userId, sessionId);
   const locale = toLocale(s.locale);
-  const spread = getSpreadById(db, s.spread_id, locale);
+  const contentLocale = toLocale(s.content_locale);
+  const textLocale = textIn === 'content' ? contentLocale : locale;
+  const spread = getSpreadById(db, s.spread_id, textLocale);
   if (!spread) throw new Error(`Spread ${s.spread_id} missing for session ${s.id}; the spread row was deleted.`);
   const rows = db.prepare('SELECT * FROM session_card WHERE session_id = ? ORDER BY position_idx').all(s.id) as CardRow[];
   const msgs = db.prepare('SELECT position_idx, role, body, created_at FROM message WHERE session_id = ? ORDER BY id').all(s.id) as { position_idx: number; role: 'user' | 'ai'; body: string; created_at: string }[];
   const dialog = db.prepare('SELECT mode, role, body, created_at AS createdAt FROM dialog_message WHERE session_id = ? ORDER BY id').all(s.id) as DialogMessage[];
   return {
-    id: s.id, status: s.status, locale, situation: s.situation, createdAt: s.created_at, closedAt: s.closed_at, spread,
+    id: s.id, status: s.status, locale, contentLocale, situation: s.situation, createdAt: s.created_at, closedAt: s.closed_at, spread,
     dialog, dialogTurns: getSettings(db).dialogTurns, dialogTurnsUsed: dialog.filter((m) => m.role === 'ai').length,
     cards: rows.map((r) => {
-      const card = getCardView(db, r.card_id, locale);
+      const card = getCardView(db, r.card_id, textLocale);
       if (!card) throw new Error(`Card ${r.card_id} has no text; it was deleted from the deck.`);
       const messages = msgs.filter((m) => m.position_idx === r.position_idx).map((m) => ({ role: m.role, body: m.body, createdAt: m.created_at }));
       return {

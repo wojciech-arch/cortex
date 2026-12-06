@@ -8,7 +8,7 @@ export const aporiaEn: AporiaResources = {
     sessionsLeft_few: 'You can start {{count}} more sessions today', sessionsLeft_many: 'You can start {{count}} more sessions today',
     sessionsLeft_other: 'You can start {{count}} more sessions today', noSessionsLeft: "That's enough for today. Come back tomorrow, or reread your journal.",
     deckNotReady: 'The deck is not ready yet.',
-    languageNotice: 'The deck is available in Polish only for now; cards will appear in Polish.',
+    languageNotice: 'The deck is not fully translated yet. Missing texts appear in the original version (language: {{language}}).',
     needInvitation: 'You need an invitation link to use APORIA. Open it and you will land back here.',
     loading: 'Loading…', retry: 'Try again',
   },
@@ -52,7 +52,9 @@ export const aporiaEn: AporiaResources = {
     ai: 'What you write in a session is sent to an AI provider so the guide can reply. The journal is not sent to the AI.',
     data: 'We do not collect your name or email.',
   },
+  languages: { pl: 'Polish', en: 'English' },
   admin: {
+    mainLanguage: 'Main language',
     cards: 'Cards', spreads: 'Spreads', settings: 'Settings', stats: 'Stats',
     progress: 'Arcana: {{arcana}} / {{arcanaTarget}}, Axioms: {{axioms}} / {{axiomsTarget}}', newCard: 'New card', id: 'Id', group: 'Group',
     number: 'Number', status: 'Status', publish: 'Publish', unpublish: 'Unpublish', save: 'Save', name: 'Name', subtitle: 'Subtitle',
@@ -74,6 +76,7 @@ export const aporiaEn: AporiaResources = {
     },
   },
   errors: {
+    mainIncomplete: 'This language cannot become the main language: some published cards, spreads or rules are not complete in it. Complete their translations first.',
     generic: 'Something went wrong. Try again.',
     network: 'No connection. Check your internet and try again.',
     notFound: "We couldn't find that. Refresh the page.",

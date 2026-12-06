@@ -1,5 +1,8 @@
+import type { Locale } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
-import { CONTENT_LOCALE } from './deck';
+import { getCardView } from './deck';
+import { firstFilled, inFallbackOrder } from './fallback';
+import { getMainLanguage } from './settings';
 
 export type RuleKind = 'principle' | 'manifest';
 export interface Rule {
@@ -31,32 +34,52 @@ export class RuleNotFoundError extends Error {
 }
 
 interface RuleRow {
-  id: string; kind: RuleKind; position: number; title: string; body: string;
+  id: string; kind: RuleKind; position: number;
   updated_at: string | null; updated_by: string | null; updated_by_name: string | null;
 }
+interface RuleTextRow { rule_id: string; locale: string; title: string; body: string }
 
-const toRule = (r: RuleRow): Rule => ({
-  id: r.id, kind: r.kind, position: r.position, title: r.title, body: r.body, updatedAt: r.updated_at, updatedBy: r.updated_by, updatedByName: r.updated_by_name,
-});
+const ORDER = `ORDER BY CASE kind WHEN 'principle' THEN 0 ELSE 1 END, position`;
 
-const SELECT_RULE = 'SELECT id, kind, position, title, body, updated_at, updated_by, updated_by_name FROM rule';
+function withTexts(db: Db, rows: readonly RuleRow[], locale: Locale): Rule[] {
+  const main = getMainLanguage(db);
+  const texts = db.prepare('SELECT rule_id, locale, title, body FROM rule_text').all() as RuleTextRow[];
+  return rows.map((r) => {
+    const own = inFallbackOrder(texts.filter((t) => t.rule_id === r.id), locale, main);
+    return {
+      id: r.id, kind: r.kind, position: r.position,
+      title: firstFilled(own, (t) => t.title) ?? '', body: firstFilled(own, (t) => t.body) ?? '',
+      updatedAt: r.updated_at, updatedBy: r.updated_by, updatedByName: r.updated_by_name,
+    };
+  });
+}
 
+const SELECT_RULE = 'SELECT id, kind, position, updated_at, updated_by, updated_by_name FROM rule';
+
+/** In the main language: the admin edits it, and the AI reads it. */
 export function listRules(db: Db): Rule[] {
-  const rows = db.prepare(`${SELECT_RULE} ORDER BY CASE kind WHEN 'principle' THEN 0 ELSE 1 END, position`).all() as RuleRow[];
-  return rows.map(toRule);
+  return withTexts(db, db.prepare(`${SELECT_RULE} ${ORDER}`).all() as RuleRow[], getMainLanguage(db));
 }
 
-export function listManifest(db: Db): Pick<Rule, 'title' | 'body'>[] {
-  return db.prepare(`SELECT title, body FROM rule WHERE kind = 'manifest' ORDER BY position`).all() as Pick<Rule, 'title' | 'body'>[];
+/** `locale` defaults to the main language; each field falls back to it on its own. */
+export function listManifest(db: Db, locale: Locale = getMainLanguage(db)): Pick<Rule, 'title' | 'body'>[] {
+  const rows = db.prepare(`${SELECT_RULE} WHERE kind = 'manifest' ${ORDER}`).all() as RuleRow[];
+  return withTexts(db, rows, locale).map((r) => ({ title: r.title, body: r.body }));
 }
 
-/** A blank or missing `actorName` is stored as null, which the admin UI shows as a deleted user. */
+/** Writes the main-language text only. A blank or missing `actorName` is stored as null, which the admin UI shows as a deleted user. */
 export function updateRule(db: Db, id: string, text: { title: string; body: string }, actorId: string, now: Date, actorName?: string): Rule {
   const name = actorName?.trim() || null;
-  const changed = db.prepare('UPDATE rule SET title = ?, body = ?, updated_at = ?, updated_by = ?, updated_by_name = ? WHERE id = ?')
-    .run(text.title, text.body, now.toISOString(), actorId, name, id).changes;
-  if (changed === 0) throw new RuleNotFoundError();
-  return toRule(db.prepare(`${SELECT_RULE} WHERE id = ?`).get(id) as RuleRow);
+  db.transaction(() => {
+    const changed = db.prepare('UPDATE rule SET updated_at = ?, updated_by = ?, updated_by_name = ? WHERE id = ?')
+      .run(now.toISOString(), actorId, name, id).changes;
+    if (changed === 0) throw new RuleNotFoundError();
+    db.prepare(`INSERT INTO rule_text (rule_id, locale, title, body) VALUES (?, ?, ?, ?)
+      ON CONFLICT (rule_id, locale) DO UPDATE SET title = excluded.title, body = excluded.body`).run(id, getMainLanguage(db), text.title, text.body);
+  })();
+  const [rule] = withTexts(db, db.prepare(`${SELECT_RULE} WHERE id = ?`).all(id) as RuleRow[], getMainLanguage(db));
+  if (!rule) throw new RuleNotFoundError();
+  return rule;
 }
 
 // An edited rule must stay on one line, or a newline in it could open a fake section header.
@@ -78,9 +101,13 @@ export function composeRulesBlock({ rules, axioms }: { rules: readonly RuleText[
   ].filter(Boolean).join('\n\n');
 }
 
+/** Rules and edge questions in the main language, whatever the session's language: the persona speaks it too. */
 export function loadRulesBlock(db: Db): string {
-  const axioms = db.prepare(`SELECT t.name AS keyword, t.question FROM card c
-    JOIN card_text t ON t.card_id = c.id AND t.locale = ?
-    WHERE c."group" = 'axiom' AND c.status = 'published' ORDER BY c.id`).all(CONTENT_LOCALE) as EdgeQuestion[];
+  const main = getMainLanguage(db);
+  const ids = db.prepare(`SELECT id FROM card WHERE "group" = 'axiom' AND status = 'published' ORDER BY id`).pluck().all() as string[];
+  const axioms = ids.flatMap((id): EdgeQuestion[] => {
+    const card = getCardView(db, id, main);
+    return card ? [{ keyword: card.name, question: card.question }] : [];
+  });
   return composeRulesBlock({ rules: listRules(db), axioms });
 }

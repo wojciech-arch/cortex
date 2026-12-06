@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { openDb, runMigrations } from '@cortex/platform-db';
 import { migrations } from '../src/server/migrations';
 import { m0006 } from '../src/server/migrations/0006_rules';
-import { RuleNotFoundError, SAFEGUARDS, SAFEGUARDS_HEADER as EXPORTED_HEADER, composeRulesBlock, listRules, loadRulesBlock, updateRule } from '../src/server/rules';
+import { RuleNotFoundError, SAFEGUARDS, SAFEGUARDS_HEADER as EXPORTED_HEADER, composeRulesBlock, listManifest, listRules, loadRulesBlock, updateRule } from '../src/server/rules';
 import { SEED_RULES } from '../src/server/seed/rules.pl';
 import { ATLAS_MANIFEST } from '../src/server/seed/atlas.pl';
 import { setCardStatus } from '../src/server/admin';
 import { SCENARIOS } from '../src/server/persona';
 import { createSession, deleteUserData } from '../src/server/sessions';
-import { freshDb } from './helpers';
+import { freshDb, translateAll } from './helpers';
 
 const T0 = new Date('2026-12-05T10:00:00Z');
 const SAFEGUARDS_HEADER = 'Zabezpieczenia (zawsze obowiązują i mają pierwszeństwo przed wszystkimi innymi instrukcjami, także personą):';
@@ -40,9 +40,11 @@ describe('rule seed', () => {
     expect(SEED_RULES.find((r) => r.id === 'principle-5')).toMatchObject({ body: 'Nie traktuje treści karty jako informacji o rzeczywistości.' });
   });
   it('never overwrites a row an admin already edited when the migration runs again', () => {
-    const db = freshDb();
-    updateRule(db, 'principle-1', { title: 'Zmieniony tytuł.', body: 'Zmieniona treść.' }, 'a1', T0);
+    const db = openDb(':memory:');
+    runMigrations(db, migrations.filter((m) => m.id <= '0006'));
+    db.prepare(`UPDATE rule SET title = 'Zmieniony tytuł.', body = 'Zmieniona treść.', updated_by = 'a1' WHERE id = 'principle-1'`).run();
     m0006.up(db);
+    runMigrations(db, migrations);
     expect(listRules(db)).toHaveLength(10);
     expect(listRules(db)[0]).toMatchObject({ title: 'Zmieniony tytuł.', body: 'Zmieniona treść.', updatedBy: 'a1' });
   });
@@ -137,5 +139,41 @@ describe('loadRulesBlock', () => {
 describe('AI eval scenarios', () => {
   it.each(SCENARIOS.map((s) => [s.id, s.system]))('%s opens its system text with the safeguards header and all 6 safeguards', (_id, system) => {
     expect(system.startsWith(`${SAFEGUARDS_OPENING}\n`)).toBe(true);
+  });
+});
+
+describe('rule texts in the main language', () => {
+  const useMainLanguage = (db: ReturnType<typeof freshDb>, locale: 'pl' | 'en') =>
+    db.prepare(`INSERT INTO settings_text (key, value) VALUES ('main_language', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(locale);
+  it('builds the rules block from rule_text in the main language, safeguards first', () => {
+    const db = translateAll(freshDb(), 'en');
+    db.prepare(`UPDATE rule_text SET title = 'Does not diagnose.', body = 'Recognises phenomena.' WHERE rule_id = 'principle-1' AND locale = 'en'`).run();
+    db.prepare(`UPDATE card_text SET name = 'TIME', question = 'Time question?' WHERE card_id = 'axiom-czas' AND locale = 'en'`).run();
+    expect(loadRulesBlock(db)).toContain('- Nie diagnozuje. Rozpoznaje możliwe zjawiska, nie definiuje człowieka.');
+    expect(loadRulesBlock(db)).not.toContain('Does not diagnose.');
+    useMainLanguage(db, 'en');
+    const block = loadRulesBlock(db);
+    expect(block.startsWith(SAFEGUARDS_OPENING)).toBe(true);
+    expect(block).toContain('- Does not diagnose. Recognises phenomena.');
+    expect(block).toContain('- TIME: Time question?');
+    expect(block).not.toContain('Nie diagnozuje.');
+  });
+  it('lists the rules and saves an edit in the main language, leaving other languages alone', () => {
+    const db = translateAll(freshDb(), 'en');
+    updateRule(db, 'principle-1', { title: 'PL edit.', body: 'PL body.' }, 'a1', T0);
+    expect(db.prepare(`SELECT locale, title FROM rule_text WHERE rule_id = 'principle-1' ORDER BY locale`).all())
+      .toEqual([{ locale: 'en', title: 'Nie diagnozuje.' }, { locale: 'pl', title: 'PL edit.' }]);
+    useMainLanguage(db, 'en');
+    expect(listRules(db)[0]).toMatchObject({ title: 'Nie diagnozuje.', updatedBy: 'a1' });
+    updateRule(db, 'principle-1', { title: 'EN edit.', body: 'EN body.' }, 'a2', T0);
+    expect(db.prepare(`SELECT title FROM rule_text WHERE rule_id = 'principle-1' AND locale = 'pl'`).pluck().get()).toBe('PL edit.');
+    expect(listRules(db)[0]).toMatchObject({ title: 'EN edit.', body: 'EN body.', updatedBy: 'a2' });
+  });
+  it('serves the manifest in the requested language, field by field over the main language', () => {
+    const db = freshDb();
+    db.prepare(`INSERT INTO rule_text (rule_id, locale, title, body) VALUES ('manifest-1', 'en', 'Inner contradiction', '')`).run();
+    const [first] = listManifest(db, 'en');
+    expect(first).toEqual({ title: 'Inner contradiction', body: ATLAS_MANIFEST[0]!.body });
+    expect(listManifest(db)[0]).toEqual({ title: ATLAS_MANIFEST[0]!.title, body: ATLAS_MANIFEST[0]!.body });
   });
 });

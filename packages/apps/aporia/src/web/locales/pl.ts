@@ -6,7 +6,7 @@ export const aporiaPl = {
     sessionsLeft_few: 'Dziś możesz rozpocząć jeszcze {{count}} sesje', sessionsLeft_many: 'Dziś możesz rozpocząć jeszcze {{count}} sesji',
     sessionsLeft_other: 'Dziś możesz rozpocząć jeszcze {{count}} sesji', noSessionsLeft: 'Na dziś wystarczy. Wróć jutro albo przeczytaj dziennik.',
     deckNotReady: 'Talia nie jest jeszcze gotowa.',
-    languageNotice: 'Talia jest na razie dostępna tylko po polsku; karty pojawią się po polsku.',
+    languageNotice: 'Talia nie jest jeszcze w pełni przetłumaczona. Brakujące teksty pokażemy w wersji oryginalnej (język: {{language}}).',
     needInvitation: 'Aby korzystać z APORII, potrzebujesz linku z zaproszeniem. Otwórz go, a wrócisz tutaj.',
     loading: 'Wczytywanie…', retry: 'Spróbuj ponownie',
   },
@@ -50,7 +50,9 @@ export const aporiaPl = {
     ai: 'Twoje odpowiedzi w sesji trafiają do dostawcy AI, aby przewodnik mógł odpowiedzieć. Dziennik nie jest wysyłany do AI.',
     data: 'Nie zbieramy imienia ani e-maila.',
   },
+  languages: { pl: 'polski', en: 'angielski' },
   admin: {
+    mainLanguage: 'Język główny',
     cards: 'Karty', spreads: 'Rozkłady', settings: 'Ustawienia', stats: 'Statystyki',
     progress: 'Arcana: {{arcana}} / {{arcanaTarget}}, Aksjomaty: {{axioms}} / {{axiomsTarget}}', newCard: 'Nowa karta', id: 'Identyfikator', group: 'Grupa',
     number: 'Numer', status: 'Status', publish: 'Opublikuj', unpublish: 'Wycofaj', save: 'Zapisz', name: 'Nazwa', subtitle: 'Podtytuł',
@@ -72,6 +74,7 @@ export const aporiaPl = {
     },
   },
   errors: {
+    mainIncomplete: 'Tego języka nie można ustawić jako głównego: część opublikowanych kart, rozkładów lub zasad nie jest w nim kompletna. Najpierw uzupełnij tłumaczenia.',
     generic: 'Coś poszło nie tak. Spróbuj ponownie.',
     network: 'Brak połączenia. Sprawdź internet i spróbuj ponownie.',
     notFound: 'Nie znaleźliśmy tego. Odśwież stronę.',

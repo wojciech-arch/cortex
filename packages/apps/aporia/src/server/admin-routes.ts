@@ -4,7 +4,8 @@ import { LOCALES } from '@cortex/platform-core';
 import type { AppServerContext } from '@cortex/platform-server';
 import { AdminError, getAdminCard, listAdminCards, listAdminSpreads, deckProgress, saveCard, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from './admin';
 import { RuleNotFoundError, SAFEGUARDS, listRules, updateRule } from './rules';
-import { SettingsError, getSettings, setSettings } from './settings';
+import { SettingsError, getMainLanguage, getSettings, setMainLanguage, setSettings } from './settings';
+import { TranslationError } from './translations';
 
 const ADMIN_STATUS: Record<AdminError['code'], number> = { invalid: 400, 'not-found': 404, precondition: 409 };
 
@@ -24,7 +25,9 @@ const SpreadBody = z.object({
   name: Field, purpose: Field,
   positions: z.array(z.object({ label: Field, meaning: Field }).strict()).min(1).max(10),
 }).strict();
-const SettingsBody = z.object({ sessionsPerDay: z.number().int(), dialogTurns: z.number().int(), checkinDays: z.number().int() }).partial().strict();
+const SettingsBody = z.object({
+  sessionsPerDay: z.number().int(), dialogTurns: z.number().int(), checkinDays: z.number().int(), mainLanguage: z.enum(LOCALES),
+}).partial().strict();
 const RuleBody = z.object({ title: z.string().trim().min(1).max(80), body: z.string().trim().min(1).max(1500) }).strict();
 const RuleIdParam = z.string().min(1).max(64);
 const CardIdParam = z.string().regex(/^[a-z][a-z0-9-]{1,40}$/, 'card id must be lowercase letters, digits and hyphens');
@@ -58,10 +61,17 @@ export function adminRouter(ctx: AppServerContext, now: () => Date = () => new D
   });
   r.post('/spreads/:id/status', (req, res) => { setSpreadStatus(db, spreadId(req), Status.parse(req.body).status); res.status(204).end(); });
 
-  r.get('/settings', (_req, res) => { res.json(getSettings(db)); });
+  const allSettings = () => ({ ...getSettings(db), mainLanguage: getMainLanguage(db) });
+  r.get('/settings', (_req, res) => { res.json(allSettings()); });
   r.put('/settings', (req, res) => {
-    const patch = Object.fromEntries(Object.entries(SettingsBody.parse(req.body)).filter(([, v]) => v !== undefined));
-    res.json(setSettings(db, patch));
+    const { mainLanguage, ...numbers } = SettingsBody.parse(req.body);
+    const patch = Object.fromEntries(Object.entries(numbers).filter(([, v]) => v !== undefined));
+    // One transaction: a refused main language must not leave the number changes of the same save behind.
+    db.transaction(() => {
+      setSettings(db, patch);
+      if (mainLanguage !== undefined) setMainLanguage(db, mainLanguage);
+    })();
+    res.json(allSettings());
   });
   r.get('/rules', (_req, res) => { res.json({ safeguards: [...SAFEGUARDS], rules: listRules(db) }); });
   r.put('/rules/:id', (req, res) => {
@@ -76,6 +86,7 @@ export function adminRouter(ctx: AppServerContext, now: () => Date = () => new D
     if (err instanceof AdminError) { res.status(ADMIN_STATUS[err.code]).json({ code: err.code, message: err.message }); return; }
     if (err instanceof RuleNotFoundError) { res.status(404).json({ code: 'not-found', message: err.message }); return; }
     if (err instanceof SettingsError) { res.status(400).json({ code: 'invalid', message: err.message }); return; }
+    if (err instanceof TranslationError) { res.status(409).json({ code: err.code, message: err.message }); return; }
     if (err instanceof z.ZodError) {
       const issues = err.issues.map((i) => `${i.path.join('.') || 'value'}: ${i.message}`).join('; ');
       res.status(400).json({ code: 'bad-request', message: `The request is not valid (${issues}). Fix these fields and try again.` });

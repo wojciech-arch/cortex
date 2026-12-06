@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { CONTENT_LOCALE, DeckError, drawCards, drawableCardIds, getCardView, getSpreadBySlug, listPublishedSpreads } from '../src/server/deck';
+import * as deck from '../src/server/deck';
+import { DeckError, drawCards, drawableCardIds, getCardView, getSpreadBySlug, listPublishedSpreads } from '../src/server/deck';
 import { ATLAS_CARDS } from '../src/server/seed/atlas.pl';
+import { getMainLanguage } from '../src/server/settings';
 import { freshDb } from './helpers';
 
 const ATLAS_IDS = ATLAS_CARDS.map((c) => c.id).sort();
 const RETIRED = ['architekt', 'sedzia', 'obserwator', 'pustka', 'tesknota', 'nadzieja', 'narracja', 'glod', 'koszt'];
 
 describe('deck', () => {
-  it('content is authored in Polish', () => {
-    expect(CONTENT_LOCALE).toBe('pl');
+  it('reads the fallback language from the main language setting, not a constant', () => {
+    expect(deck).not.toHaveProperty('CONTENT_LOCALE');
+    expect(getMainLanguage(freshDb())).toBe('pl');
   });
   it('draws only the 25 published atlas cards, in every locale, never a retired one', () => {
     const db = freshDb();
@@ -69,5 +72,27 @@ describe('deck', () => {
       group: 'axiom', number: null, name: 'PRZYPADEK', subtitle: 'Kwestionuje konieczność', potential: null, shadow: null, move: null,
       imagePath: '/apps/aporia/cards/axiom-przypadek.svg',
     });
+  });
+  it('falls back per field: a card with only a name in en shows the en name and the pl essence', () => {
+    const db = freshDb();
+    db.prepare(`INSERT INTO card_text (card_id, locale, name, subtitle, question) VALUES ('arcana-01', 'en', 'CONSTRUCTION', '', ' ')`).run();
+    const pl = getCardView(db, 'arcana-01', 'pl')!;
+    const en = getCardView(db, 'arcana-01', 'en')!;
+    expect(en).toEqual({ ...pl, name: 'CONSTRUCTION' });
+    expect(en.essence).toMatch(/^Nie wszystko, co wymyka się twojej kontroli/);
+  });
+  it('falls back per field for a spread name, purpose and each position', () => {
+    const db = freshDb();
+    const id = db.prepare(`SELECT id FROM spread WHERE slug = 'slepy-punkt'`).pluck().get() as number;
+    db.prepare(`INSERT INTO spread_text (spread_id, locale, name, purpose) VALUES (?, 'en', 'Blind spot', '')`).run(id);
+    db.prepare(`INSERT INTO spread_position (spread_id, idx, locale, label, meaning) VALUES (?, 1, 'en', 'What I miss', '')`).run(id);
+    const en = getSpreadBySlug(db, 'slepy-punkt', 'en')!;
+    expect(en.name).toBe('Blind spot');
+    expect(en.purpose).toBe('Gdy własna interpretacja wydaje się wyjątkowo oczywista.');
+    expect(en.positions).toEqual([
+      { idx: 0, label: 'Co zakładam', meaning: 'Założenie, które przyjmuję bez sprawdzania.' },
+      { idx: 1, label: 'What I miss', meaning: 'To, co moja obecna narracja pomija.' },
+      { idx: 2, label: 'Co mogę sprawdzić', meaning: 'Obserwacja lub eksperyment, który przetestuje założenie.' },
+    ]);
   });
 });

@@ -4,10 +4,10 @@ import { adminApp, testApp } from './route-helpers';
 import { adminRouter } from '../src/server/admin-routes';
 import { getAdminCard, listAdminSpreads, deckProgress, saveCard, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from '../src/server/admin';
 import { drawableCardIds, getCardView } from '../src/server/deck';
-import { getSettings } from '../src/server/settings';
+import { getMainLanguage, getSettings } from '../src/server/settings';
 import { SAFEGUARDS, listRules } from '../src/server/rules';
 import { createSession, closeSession } from '../src/server/sessions';
-import { freshDb } from './helpers';
+import { freshDb, translateAll } from './helpers';
 
 const T0 = new Date('2026-12-05T10:00:00Z');
 const legacy = { name: 'Maska', subtitle: 'Tożsamość', archetype: null, essence: null, potential: 'p', shadow: 's', question: 'q?', move: 'm', authorNotes: null };
@@ -159,7 +159,34 @@ describe('admin routes', () => {
   it('updates a partial settings patch', async () => {
     const { app } = adminApp();
     const res = await request(app).put('/admin/settings').set(admin).send({ checkinDays: 7 }).expect(200);
-    expect(res.body).toEqual({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 7 });
+    expect(res.body).toEqual({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 7, mainLanguage: 'pl' });
+  });
+  it('serves the main language with the settings', async () => {
+    const { app } = adminApp();
+    const res = await request(app).get('/admin/settings').set(admin).expect(200);
+    expect(res.body).toEqual({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 3, mainLanguage: 'pl' });
+  });
+  it('refuses en as the main language with 409 main-incomplete naming the card, and keeps the rest of the patch unsaved', async () => {
+    const { app, db } = adminApp();
+    translateAll(db, 'en');
+    db.prepare(`DELETE FROM card_text WHERE card_id = 'arcana-12' AND locale = 'en'`).run();
+    const res = await request(app).put('/admin/settings').set(admin).send({ checkinDays: 9, mainLanguage: 'en' }).expect(409);
+    expect(res.body.code).toBe('main-incomplete');
+    expect(res.body.message).toContain('arcana-12');
+    expect(getSettings(db).checkinDays).toBe(3);
+    expect(getMainLanguage(db)).toBe('pl');
+  });
+  it('switches the main language once everything is complete in it', async () => {
+    const { app, db } = adminApp();
+    translateAll(db, 'en');
+    const res = await request(app).put('/admin/settings').set(admin).send({ mainLanguage: 'en' }).expect(200);
+    expect(res.body).toEqual({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 3, mainLanguage: 'en' });
+    expect(getMainLanguage(db)).toBe('en');
+  });
+  it('rejects a main language outside the UI locales with 400', async () => {
+    const { app } = adminApp();
+    const res = await request(app).put('/admin/settings').set(admin).send({ mainLanguage: 'de' }).expect(400);
+    expect(res.body.code).toBe('bad-request');
   });
   it('maps admin input problems to 400/404/409, never 500', async () => {
     const { app, db, logs } = adminApp();

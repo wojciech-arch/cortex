@@ -5,7 +5,7 @@ import { updateRule } from '../src/server/rules';
 import { ATLAS_MANIFEST } from '../src/server/seed/atlas.pl';
 import { setSettings } from '../src/server/settings';
 import { testApp } from './route-helpers';
-import { withoutAxioms } from './helpers';
+import { translateAll, withoutAxioms } from './helpers';
 
 const ok: AppAi = { run: async () => ({ kind: 'ok' as const, text: 'Czy to pasuje?' }) };
 const situation = 'Od miesięcy analizuję, czy zmienić pracę, i nie podejmuję decyzji.';
@@ -33,10 +33,22 @@ describe('user routes', () => {
     expect(res.body.spreads.map((s: { slug: string }) => s.slug)).toEqual(['pojedynczy-wglad']);
   });
 
-  it('home falls back to the Polish deck for an English UI', async () => {
+  it('home falls back to the Polish deck for an English UI and says so', async () => {
     const { app } = testApp(ok);
     const res = await request(app).get('/home?locale=en').set('x-test-user', 'u1').expect(200);
-    expect(res.body.drawableCount).toBe(25);
+    expect(res.body).toMatchObject({ drawableCount: 25, contentLanguage: 'pl', fallback: true });
+  });
+
+  it('home reports no fallback in the main language, nor once the deck is complete in the UI language', async () => {
+    const { app, db } = testApp(ok);
+    const pl = await request(app).get('/home?locale=pl').set('x-test-user', 'u1').expect(200);
+    expect(pl.body).toMatchObject({ contentLanguage: 'pl', fallback: false });
+    translateAll(db, 'en');
+    const en = await request(app).get('/home?locale=en').set('x-test-user', 'u1').expect(200);
+    expect(en.body).toMatchObject({ contentLanguage: 'pl', fallback: false });
+    db.prepare(`UPDATE card_text SET question = '' WHERE card_id = 'axiom-czas' AND locale = 'en'`).run();
+    const partial = await request(app).get('/home?locale=en').set('x-test-user', 'u1').expect(200);
+    expect(partial.body.fallback).toBe(true);
   });
 
   it('home serves the manifest rows from the rule table in position order, with an admin edit', async () => {

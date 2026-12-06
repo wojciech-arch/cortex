@@ -21,9 +21,9 @@ const MANIFEST = [
   { title: 'Zjawisko zamiast tożsamości (zmienione)', body: 'Edytowane przez admina.' },
   { title: 'Prawo do nieadekwatności', body: 'Karta nie musi pasować do sytuacji.' },
 ];
-const LANGUAGE_NOTICE = 'The deck is available in Polish only for now; cards will appear in Polish.';
+const LANGUAGE_NOTICE = 'The deck is not fully translated yet. Missing texts appear in the original version (language: Polish).';
 const homeData = (over: Record<string, unknown> = {}) => ({
-  spreads: [], drawableCount: 25, openSessionId: null, checkins: [], sessionsLeftToday: 3, manifest: MANIFEST, ...over,
+  spreads: [], drawableCount: 25, openSessionId: null, checkins: [], sessionsLeftToday: 3, manifest: MANIFEST, contentLanguage: 'pl', fallback: false, ...over,
 });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -68,7 +68,7 @@ describe('Home', () => {
 
   it('keeps the start link for an English UI and says the cards will appear in Polish', async () => {
     await i18n.changeLanguage('en');
-    const fetchMock = serve(() => json(homeData()));
+    const fetchMock = serve(() => json(homeData({ fallback: true })));
     mount(<Home />);
     expect(await screen.findByRole('heading', { name: aporiaEn.home.start })).toBeTruthy();
     expect(screen.getByText(LANGUAGE_NOTICE)).toBeTruthy();

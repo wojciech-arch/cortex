@@ -87,7 +87,7 @@ describe('CardsAdmin', () => {
 describe('SettingsAdmin', () => {
   it('shows ranges and maps an out-of-range 400 to translated text', async () => {
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce(json({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 3 }))
+      .mockResolvedValueOnce(json({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 3, mainLanguage: 'pl' }))
       .mockResolvedValueOnce(json({ code: 'invalid', message: 'raw' }, 400));
     vi.stubGlobal('fetch', fetchMock);
     wrap(<SettingsAdmin />);
@@ -95,6 +95,25 @@ describe('SettingsAdmin', () => {
     expect((screen.getByLabelText(new RegExp(aporiaPl.admin.dialogTurns)) as HTMLInputElement).value).toBe('8');
     fireEvent.click(screen.getByText('Zapisz'));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(aporiaPl.errors.invalid));
+  });
+});
+
+describe('SettingsAdmin main language', () => {
+  it('offers Język główny with polski and angielski, sends the choice and explains a 409 main-incomplete', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 3, mainLanguage: 'pl' }))
+      .mockResolvedValueOnce(json({ code: 'main-incomplete', message: 'raw' }, 409));
+    vi.stubGlobal('fetch', fetchMock);
+    wrap(<SettingsAdmin />);
+    const select = await screen.findByLabelText('Język główny') as HTMLSelectElement;
+    expect(select.value).toBe('pl');
+    expect([...select.options].map((o) => [o.value, o.textContent])).toEqual([['pl', 'polski'], ['en', 'angielski']]);
+    expect(select.className).toMatch(/(^|\s)min-h-11(\s|$)/);
+    fireEvent.change(select, { target: { value: 'en' } });
+    fireEvent.click(screen.getByText('Zapisz'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(aporiaPl.errors.mainIncomplete));
+    const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 3, mainLanguage: 'en' });
   });
 });
 

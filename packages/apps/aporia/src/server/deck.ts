@@ -1,9 +1,9 @@
 import { randomInt } from 'node:crypto';
 import type { Locale } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
+import { firstFilled, inFallbackOrder } from './fallback';
 import type { CardGroup } from './seed/cards.pl';
-
-export const CONTENT_LOCALE: Locale = 'pl';
+import { getMainLanguage } from './settings';
 
 /** `name` is the atlas keyword and `subtitle` its tension; retired draft-deck cards keep their own name and subtitle. */
 export interface CardView {
@@ -26,7 +26,13 @@ export class DeckError extends Error {
 
 export function drawableCardIds(db: Db, locale: Locale): string[] {
   return db.prepare(`SELECT c.id FROM card c WHERE c.status = 'published'
-    AND EXISTS (SELECT 1 FROM card_text t WHERE t.card_id = c.id AND t.locale IN (?, ?)) ORDER BY c.id`).pluck().all(locale, CONTENT_LOCALE) as string[];
+    AND EXISTS (SELECT 1 FROM card_text t WHERE t.card_id = c.id AND t.locale IN (?, ?)) ORDER BY c.id`).pluck().all(locale, getMainLanguage(db)) as string[];
+}
+
+/** The slot indexes a new session draws for, in order. */
+export function activeSlotIdx(db: Db, spreadId: number): number[] {
+  const count = db.prepare('SELECT card_count FROM spread WHERE id = ?').pluck().get(spreadId);
+  return typeof count === 'number' ? Array.from({ length: count }, (_, i) => i) : [];
 }
 
 export function drawCards(db: Db, count: number, locale: Locale, pick: (max: number) => number = randomInt): string[] {
@@ -39,22 +45,40 @@ export function drawCards(db: Db, count: number, locale: Locale, pick: (max: num
   return drawn;
 }
 
+interface CardTextRow {
+  locale: string; name: string; subtitle: string; essence: string | null; potential: string | null; shadow: string | null; question: string; move: string | null;
+}
+
+/** Each field falls back on its own: an `en` row with only a name shows that name over the main-language text. */
 export function getCardView(db: Db, cardId: string, locale: Locale): CardView | null {
-  const q = db.prepare(`SELECT c.id, c."group" AS "group", c.number, t.name, t.subtitle, t.essence, t.potential, t.shadow, t.question, t.move,
-      c.image_path AS imagePath
-    FROM card c JOIN card_text t ON t.card_id = c.id WHERE c.id = ? AND t.locale = ?`);
-  const row = (q.get(cardId, locale) ?? q.get(cardId, CONTENT_LOCALE)) as CardView | undefined;
-  return row ?? null;
+  const card = db.prepare('SELECT id, "group" AS "group", number, image_path AS imagePath FROM card WHERE id = ?').get(cardId) as
+    Pick<CardView, 'id' | 'group' | 'number' | 'imagePath'> | undefined;
+  if (!card) return null;
+  const all = db.prepare('SELECT locale, name, subtitle, essence, potential, shadow, question, move FROM card_text WHERE card_id = ?').all(cardId) as CardTextRow[];
+  if (all.length === 0) return null;
+  const rows = inFallbackOrder(all, locale, getMainLanguage(db));
+  const pick = (field: (r: CardTextRow) => string | null) => firstFilled(rows, field);
+  return {
+    id: card.id, group: card.group, number: card.number,
+    name: pick((r) => r.name) ?? '', subtitle: pick((r) => r.subtitle) ?? '',
+    essence: pick((r) => r.essence), potential: pick((r) => r.potential), shadow: pick((r) => r.shadow),
+    question: pick((r) => r.question) ?? '', move: pick((r) => r.move),
+    imagePath: card.imagePath,
+  };
 }
 
 function spreadView(db: Db, row: { id: number; slug: string; card_count: number }, locale: Locale): SpreadView {
-  const text = (db.prepare('SELECT name, purpose FROM spread_text WHERE spread_id = ? AND locale = ?').get(row.id, locale)
-    ?? db.prepare(`SELECT name, purpose FROM spread_text WHERE spread_id = ? AND locale = 'pl'`).get(row.id)) as { name: string; purpose: string } | undefined;
-  let positions = db.prepare('SELECT idx, label, meaning FROM spread_position WHERE spread_id = ? AND locale = ? ORDER BY idx').all(row.id, locale) as SpreadView['positions'];
-  if (positions.length !== row.card_count) {
-    positions = db.prepare(`SELECT idx, label, meaning FROM spread_position WHERE spread_id = ? AND locale = 'pl' ORDER BY idx`).all(row.id) as SpreadView['positions'];
-  }
-  return { id: row.id, slug: row.slug, cardCount: row.card_count, name: text?.name ?? row.slug, purpose: text?.purpose ?? '', positions };
+  const main = getMainLanguage(db);
+  const texts = inFallbackOrder(db.prepare('SELECT locale, name, purpose FROM spread_text WHERE spread_id = ?').all(row.id) as { locale: string; name: string; purpose: string }[], locale, main);
+  const all = db.prepare('SELECT idx, locale, label, meaning FROM spread_position WHERE spread_id = ?').all(row.id) as { idx: number; locale: string; label: string; meaning: string }[];
+  const positions = activeSlotIdx(db, row.id).map((idx) => {
+    const at = inFallbackOrder(all.filter((p) => p.idx === idx), locale, main);
+    return { idx, label: firstFilled(at, (p) => p.label) ?? '', meaning: firstFilled(at, (p) => p.meaning) ?? '' };
+  });
+  return {
+    id: row.id, slug: row.slug, cardCount: row.card_count,
+    name: firstFilled(texts, (t) => t.name) ?? row.slug, purpose: firstFilled(texts, (t) => t.purpose) ?? '', positions,
+  };
 }
 
 export function listPublishedSpreads(db: Db, locale: Locale): SpreadView[] {

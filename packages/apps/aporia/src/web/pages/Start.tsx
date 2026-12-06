@@ -44,7 +44,7 @@ export function Start() {
   return (
     <Page title={t('home.start')}>
       <AppNav />
-      <ContentLanguageNotice />
+      {home.data ? <ContentLanguageNotice language={home.data.contentLanguage} fallback={home.data.fallback} /> : null}
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (valid && !create.isPending) create.mutate(); }} className="space-y-6">
         <div>
           <label htmlFor="situation" className="mb-1 block text-base font-medium">{t('start.situationLabel')}</label>

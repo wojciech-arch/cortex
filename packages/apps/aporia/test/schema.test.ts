@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { META } from '../src/meta';
-import { getSettings, setSettings } from '../src/server/settings';
+import { getMainLanguage, getSettings, setSettings } from '../src/server/settings';
 import { openDb, runMigrations } from '@cortex/platform-db';
 import { migrations } from '../src/server/migrations';
 import { ATLAS_CARDS, ATLAS_EDITORIAL_NOTE, ATLAS_MANIFEST } from '../src/server/seed/atlas.pl';
 import { getCardView } from '../src/server/deck';
-import { exportJournal, getSessionDetail } from '../src/server/sessions';
+import { deleteUserData, exportJournal, getSessionDetail } from '../src/server/sessions';
 import { freshDb } from './helpers';
 
 describe('meta', () => {
@@ -196,5 +196,53 @@ describe('dialog migration', () => {
     insert('self', 'ai');
     db.prepare(`DELETE FROM session WHERE id = 's1'`).run();
     expect(db.prepare('SELECT count(*) FROM dialog_message').pluck().get()).toBe(0);
+  });
+});
+
+describe('translations migration', () => {
+  const at0007 = () => {
+    const db = openDb(':memory:');
+    runMigrations(db, migrations.filter((m) => m.id <= '0007'));
+    db.prepare(`UPDATE rule SET title = 'Edytowany tytuł.', body = 'Edytowana treść.', updated_at = '2026-12-04T08:00:00.000Z',
+      updated_by = 'a1', updated_by_name = 'Anna Admin' WHERE id = 'principle-2'`).run();
+    db.prepare(`INSERT INTO session (id, user_id, locale, situation, spread_id, status, created_at)
+      VALUES ('s1', 'u1', 'en', 'x', (SELECT id FROM spread LIMIT 1), 'closed', '2026-12-01T09:00:00.000Z')`).run();
+    return db;
+  };
+  it('moves every rule text into rule_text as pl, keeping an admin edit and its author', () => {
+    const db = at0007();
+    const before = db.prepare('SELECT id, kind, position, title, body, updated_at, updated_by, updated_by_name FROM rule ORDER BY id').all() as Record<string, unknown>[];
+    runMigrations(db, migrations);
+    const rules = db.prepare('SELECT id, kind, position, updated_at, updated_by, updated_by_name FROM rule ORDER BY id').all();
+    expect(rules).toEqual(before.map(({ title: _t, body: _b, ...rest }) => rest));
+    const texts = db.prepare('SELECT rule_id AS id, locale, title, body FROM rule_text ORDER BY rule_id').all();
+    expect(texts).toEqual(before.map((r) => ({ id: r['id'], locale: 'pl', title: r['title'], body: r['body'] })));
+    expect(db.prepare(`SELECT title, body FROM rule_text WHERE rule_id = 'principle-2'`).get()).toEqual({ title: 'Edytowany tytuł.', body: 'Edytowana treść.' });
+    expect(db.prepare(`SELECT updated_by, updated_by_name FROM rule WHERE id = 'principle-2'`).get()).toEqual({ updated_by: 'a1', updated_by_name: 'Anna Admin' });
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  });
+  it('drops title and body from rule and keeps its kind, position and uniqueness checks', () => {
+    const db = at0007();
+    runMigrations(db, migrations);
+    const columns = (db.prepare('PRAGMA table_info(rule)').all() as { name: string }[]).map((c) => c.name);
+    expect(columns).toEqual(['id', 'kind', 'position', 'updated_at', 'updated_by', 'updated_by_name']);
+    expect(() => db.prepare(`INSERT INTO rule (id, kind, position) VALUES ('x', 'oracle', 99)`).run()).toThrow(/CHECK/);
+    expect(() => db.prepare(`INSERT INTO rule (id, kind, position) VALUES ('x', 'principle', 1)`).run()).toThrow(/UNIQUE/);
+    expect(() => db.prepare(`INSERT INTO rule_text (rule_id, locale, title, body) VALUES ('nope', 'pl', 't', 'b')`).run()).toThrow(/FOREIGN KEY/);
+  });
+  it("gives existing sessions content_locale 'pl', whatever their UI locale, and adds an empty settings_text", () => {
+    const db = at0007();
+    runMigrations(db, migrations);
+    expect(db.prepare(`SELECT locale, content_locale FROM session WHERE id = 's1'`).get()).toEqual({ locale: 'en', content_locale: 'pl' });
+    expect(db.prepare('SELECT count(*) FROM settings_text').pluck().get()).toBe(0);
+    expect(getMainLanguage(db)).toBe('pl');
+  });
+  it('keeps clearing a deleted author from the recreated rule table', () => {
+    const db = at0007();
+    runMigrations(db, migrations);
+    deleteUserData(db, 'a1');
+    expect(db.prepare(`SELECT updated_at, updated_by, updated_by_name FROM rule WHERE id = 'principle-2'`).get())
+      .toEqual({ updated_at: '2026-12-04T08:00:00.000Z', updated_by: null, updated_by_name: null });
+    expect(db.prepare(`SELECT title FROM rule_text WHERE rule_id = 'principle-2'`).pluck().get()).toBe('Edytowany tytuł.');
   });
 });

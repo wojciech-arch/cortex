@@ -7,7 +7,7 @@ import { getCardView } from '../src/server/deck';
 import { answerCheckin, closeSession, createSession, getSessionDetail, revealCard, updateCard } from '../src/server/sessions';
 import { setSettings } from '../src/server/settings';
 import { SAFEGUARDS_BLOCK, composeRulesBlock, loadRulesBlock, updateRule } from '../src/server/rules';
-import { freshDb } from './helpers';
+import { freshDb, translateAll } from './helpers';
 
 const T0 = new Date('2026-12-05T10:00:00Z');
 const situation = 'Od miesięcy analizuję, czy zmienić pracę, i nie podejmuję decyzji.';
@@ -316,13 +316,48 @@ describe('dialogTurn', () => {
     await dialogTurn(db, ai, 'u1', id, 'situation', null, T0);
     expect(ai.run).toHaveBeenCalledWith('reading', expect.objectContaining({ promptKey: 'persona', userId: 'u1', locale: 'pl', maxOutputTokens: 4000 }));
   });
-  it('asks for Polish replies in a session started with the English UI, since the deck and persona are Polish only', async () => {
+  it("asks for replies in the session's content language: pl for an en user of an all-pl deck", async () => {
     const db = freshDb();
     const { id } = createSession(db, { userId: 'u1', locale: 'en', situation, spreadSlug: 'pojedynczy-wglad' }, T0);
     revealAll(db, id);
     const { ai } = fakeAi();
     await dialogTurn(db, ai, 'u1', id, 'self', null, T0);
     expect(ai.run).toHaveBeenCalledWith('reading', expect.objectContaining({ locale: 'pl' }));
+  });
+  it("asks for en replies and sends the en card text when the session's content language is en", async () => {
+    const db = translateAll(freshDb(), 'en');
+    db.prepare(`UPDATE card_text SET essence = 'EN-ESSENCE ' || card_id WHERE locale = 'en'`).run();
+    const { id } = createSession(db, { userId: 'u1', locale: 'en', situation, spreadSlug: 'pojedynczy-wglad' }, T0);
+    expect(db.prepare('SELECT content_locale FROM session WHERE id = ?').pluck().get(id)).toBe('en');
+    revealAll(db, id);
+    const { ai, calls } = fakeAi();
+    await dialogTurn(db, ai, 'u1', id, 'self', null, T0);
+    expect(ai.run).toHaveBeenCalledWith('reading', expect.objectContaining({ locale: 'en' }));
+    expect(calls[0]!.system).toContain('ESENCJA / essence: EN-ESSENCE ');
+  });
+  it('sends the card text in the content language, not a partial UI translation', async () => {
+    const db = freshDb();
+    db.prepare(`INSERT INTO card_text (card_id, locale, name, subtitle, question) SELECT card_id, 'en', 'EN-PARTIAL', '', '' FROM card_text WHERE locale = 'pl'`).run();
+    const { id } = createSession(db, { userId: 'u1', locale: 'en', situation, spreadSlug: 'pojedynczy-wglad' }, T0);
+    revealAll(db, id);
+    expect(getSessionDetail(db, 'u1', id).cards[0]!.card.name).toBe('EN-PARTIAL');
+    const { ai, calls } = fakeAi();
+    await dialogTurn(db, ai, 'u1', id, 'self', null, T0);
+    expect(ai.run).toHaveBeenCalledWith('reading', expect.objectContaining({ locale: 'pl' }));
+    expect(calls[0]!.system).not.toContain('EN-PARTIAL');
+  });
+  it('keeps the rules in the main language for an en session, with the safeguards opening the preamble and the system text', async () => {
+    const db = translateAll(freshDb(), 'en');
+    db.prepare(`UPDATE rule_text SET title = 'EN-RULE.' WHERE rule_id = 'principle-1' AND locale = 'en'`).run();
+    const { id } = createSession(db, { userId: 'u1', locale: 'en', situation, spreadSlug: 'pojedynczy-wglad' }, T0);
+    revealAll(db, id);
+    const { ai, calls } = fakeAi();
+    await dialogTurn(db, ai, 'u1', id, 'self', null, T0);
+    expect(calls[0]!.locale).toBe('en');
+    expect(calls[0]!.preamble).toBe(SAFEGUARDS_BLOCK);
+    expect(calls[0]!.system.startsWith(SAFEGUARDS_BLOCK)).toBe(true);
+    expect(calls[0]!.system).toContain('- Nie diagnozuje. ');
+    expect(calls[0]!.system).not.toContain('EN-RULE.');
   });
   it('rejects a closed session with closed', async () => {
     const { db, id } = single();

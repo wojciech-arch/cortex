@@ -14,12 +14,7 @@ export function Home() {
   const t = useAporiaT();
   const locale = useLocale();
   const q = useQuery({ queryKey: ['aporia', 'home', locale], queryFn: () => api.home(locale), retry: false });
-  const intro = (
-    <>
-      <p className="mb-6 text-lg italic">{t('home.tagline')}</p>
-      <ContentLanguageNotice />
-    </>
-  );
+  const intro = <p className="mb-6 text-lg italic">{t('home.tagline')}</p>;
 
   if (isSignedOut(q.error)) {
     return (
@@ -54,6 +49,7 @@ export function Home() {
     <Page title="APORIA">
       <AppNav />
       {intro}
+      <ContentLanguageNotice language={d.contentLanguage} fallback={d.fallback} />
       {d.checkins.length ? <ul className="mb-8 space-y-3">{d.checkins.map((c) => <CheckinCard key={`${c.sessionId}:${c.positionIdx}`} c={c} />)}</ul> : null}
       <div className="flex flex-col gap-3">
         {d.openSessionId ? <Link to={`/aporia/s/${encodeURIComponent(d.openSessionId)}`} className={linkClass}>{t('home.continue')}</Link> : null}

@@ -1,7 +1,7 @@
 import type { Locale } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
 import type { AiMessage, AppAi } from '@cortex/platform-ai';
-import { CONTENT_LOCALE, type CardView } from './deck';
+import type { CardView } from './deck';
 import { closeSession, getSessionDetail, SessionError, type SessionDetail } from './sessions';
 import { SAFEGUARDS_BLOCK, loadRulesBlock } from './rules';
 import { getSettings } from './settings';
@@ -94,8 +94,8 @@ function dialogMessages(input: DialogContextInput): AiMessage[] {
 
 function toDialogInput(s: SessionDetail, mode: DialogMode, rulesBlock: string): DialogContextInput {
   return {
-    // Replies follow the deck and persona, which are Polish only, not the UI language the session started in.
-    locale: CONTENT_LOCALE,
+    // Set at session start: the UI language only when the spread and every drawn card were complete in it.
+    locale: s.contentLocale,
     situation: s.situation,
     spread: { name: s.spread.name, cardCount: s.spread.cardCount },
     cards: s.cards.map((c) => {
@@ -111,7 +111,7 @@ function toDialogInput(s: SessionDetail, mode: DialogMode, rulesBlock: string): 
 }
 
 export function loadDialogInput(db: Db, userId: string, sessionId: string, mode: DialogMode): DialogContextInput {
-  return toDialogInput(getSessionDetail(db, userId, sessionId), mode, loadRulesBlock(db));
+  return toDialogInput(getSessionDetail(db, userId, sessionId, 'content'), mode, loadRulesBlock(db));
 }
 
 const TURN_LIMIT_MESSAGE = 'This dialog has used all its turns. Write your own insight on the cards, or finish the session.';
@@ -160,7 +160,7 @@ async function runTurn(db: Db, ai: AppAi, userId: string, sessionId: string, loa
 
 /** `text` null opens the dialog in `mode`, or switches to `mode` once it has started; null in the active mode is refused. */
 export async function dialogTurn(db: Db, ai: AppAi, userId: string, sessionId: string, mode: DialogMode, text: string | null, now: Date): Promise<DialogResult> {
-  const s = getSessionDetail(db, userId, sessionId);
+  const s = getSessionDetail(db, userId, sessionId, 'content');
   if (s.status !== 'open') throw new SessionError('closed', 'This session is closed. Start a new one from the home screen.');
   const body = text === null ? null : text.trim();
   if (body !== null && (body.length === 0 || body.length > 2000)) throw new SessionError('bad-request', 'Write a message of 1 to 2000 characters.');

@@ -17,8 +17,9 @@ afterEach(async () => { cleanup(); vi.unstubAllGlobals(); await i18n.changeLangu
 
 const homeData = {
   spreads: [{ id: 1, slug: 'pojedynczy-wglad', cardCount: 1, name: 'Pojedynczy wgląd', purpose: 'p1', positions: [] }],
-  drawableCount: 25, openSessionId: null, checkins: [], sessionsLeftToday: 3, manifest: [],
+  drawableCount: 25, openSessionId: null, checkins: [], sessionsLeftToday: 3, manifest: [], contentLanguage: 'pl', fallback: false,
 };
+const EN_NOTICE = 'The deck is not fully translated yet. Missing texts appear in the original version (language: Polish).';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const mount = () => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -46,12 +47,38 @@ describe('Start', () => {
     expect(draw.getAttribute('aria-describedby')).toBeNull();
   });
 
-  it('gives the hint in English for an English UI, says the cards are Polish, and keeps the draw button', async () => {
+  it('names polski as the main language in the notice, and shows it only when the server reports a fallback', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json({ ...homeData, fallback: true })));
+    mount();
+    await screen.findByLabelText(/Pojedynczy wgląd/);
+    expect(screen.getByText('Talia nie jest jeszcze w pełni przetłumaczona. Brakujące teksty pokażemy w wersji oryginalnej (język: polski).')).toBeTruthy();
+    cleanup();
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json(homeData)));
+    mount();
+    await screen.findByLabelText(/Pojedynczy wgląd/);
+    expect(screen.queryByText(/Talia nie jest jeszcze w pełni przetłumaczona/)).toBeNull();
+  });
+
+  it('names angielski when the main language is en', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json({ ...homeData, contentLanguage: 'en', fallback: true })));
+    mount();
+    expect(await screen.findByText(/\(język: angielski\)\.$/)).toBeTruthy();
+  });
+
+  it('hides the notice for an English UI once the deck is complete in English', async () => {
     await i18n.changeLanguage('en');
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json(homeData)));
     mount();
     await screen.findByLabelText(/Pojedynczy wgląd/);
-    expect(screen.getByText('The deck is available in Polish only for now; cards will appear in Polish.')).toBeTruthy();
+    expect(screen.queryByText(EN_NOTICE)).toBeNull();
+  });
+
+  it('gives the hint in English for an English UI, says untranslated cards are Polish, and keeps the draw button', async () => {
+    await i18n.changeLanguage('en');
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json({ ...homeData, fallback: true })));
+    mount();
+    await screen.findByLabelText(/Pojedynczy wgląd/);
+    expect(screen.getByText(EN_NOTICE)).toBeTruthy();
     fireEvent.change(textarea(), { target: { value: 'a'.repeat(19) } });
     const draw = drawButton(aporiaEn.start.draw);
     expect(document.getElementById(draw.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Write 1 more character (minimum 20).');

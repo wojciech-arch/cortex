@@ -10,7 +10,8 @@ import {
   SessionError, answerCheckin, closeSession, closeStaleSessions, createSession, deleteSession, dueCheckins,
   exportJournal, getSessionDetail, listJournal, revealCard, sessionsCreatedToday, updateCard, type CardPatch,
 } from './sessions';
-import { getSettings } from './settings';
+import { getMainLanguage, getSettings } from './settings';
+import { deckFallback } from './translations';
 
 const SESSION_STATUS: Record<SessionError['code'], number> = {
   'not-found': 404, 'daily-limit': 429, 'situation-length': 400, 'bad-position': 400, 'bad-request': 400, invalid: 400, 'spread-needs-two': 400,
@@ -72,7 +73,9 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
       openSessionId: typeof open === 'string' ? open : null,
       checkins: dueCheckins(db, userId, now(), locale),
       sessionsLeftToday: Math.max(0, getSettings(db).sessionsPerDay - sessionsCreatedToday(db, userId, now())),
-      manifest: listManifest(db),
+      manifest: listManifest(db, locale),
+      contentLanguage: getMainLanguage(db),
+      fallback: deckFallback(db, locale),
     });
   });
 

@@ -10,7 +10,11 @@ export interface CardView {
 export interface SpreadView { id: number; slug: string; cardCount: number; name: string; purpose: string; positions: { idx: number; label: string; meaning: string }[] }
 export interface DueCheckin { sessionId: string; positionIdx: number; cardName: string; move: string; dueAt: string }
 export interface ManifestRow { title: string; body: string }
-export interface HomeData { spreads: SpreadView[]; drawableCount: number; openSessionId: string | null; checkins: DueCheckin[]; sessionsLeftToday: number; manifest: ManifestRow[] }
+/** `fallback` is true when some published card or spread is not complete in the UI language, so `contentLanguage` text shows instead. */
+export interface HomeData {
+  spreads: SpreadView[]; drawableCount: number; openSessionId: string | null; checkins: DueCheckin[]; sessionsLeftToday: number; manifest: ManifestRow[];
+  contentLanguage: Locale; fallback: boolean;
+}
 export interface Message { role: 'user' | 'ai'; body: string; createdAt: string }
 /** `messages` and `aiTurns` hold the per-card readings of sessions from before the session dialog: read-only history. */
 export interface SessionCard {
@@ -21,7 +25,7 @@ export type DialogMode = 'self' | 'spread' | 'confront' | 'situation';
 export interface DialogMessage { mode: DialogMode; role: 'user' | 'ai'; body: string; createdAt: string }
 export type DialogResult = { kind: 'reply'; text: string; turnsUsed: number } | { kind: 'crisis' };
 export interface SessionDetail {
-  id: string; status: 'open' | 'closed' | 'crisis'; locale: Locale; situation: string; createdAt: string; closedAt: string | null; spread: SpreadView;
+  id: string; status: 'open' | 'closed' | 'crisis'; locale: Locale; contentLocale: Locale; situation: string; createdAt: string; closedAt: string | null; spread: SpreadView;
   cards: SessionCard[]; dialog: DialogMessage[]; dialogTurns: number; dialogTurnsUsed: number;
 }
 export interface JournalItem { id: string; createdAt: string; status: SessionDetail['status']; situationExcerpt: string; spreadName: string; cards: { name: string; insight: string | null }[] }
@@ -33,7 +37,7 @@ export interface AdminCard { id: string; group: CardGroup; number: number | null
 export interface DeckProgress { arcana: { published: number; target: number }; axioms: { published: number; target: number } }
 export interface SpreadTexts { name: string; purpose: string; positions: { label: string; meaning: string }[] }
 export interface AdminSpread { id: number; slug: string; cardCount: number; status: 'draft' | 'published'; sort: number; texts: Partial<Record<Locale, SpreadTexts>> }
-export interface Settings { sessionsPerDay: number; dialogTurns: number; checkinDays: number }
+export interface Settings { sessionsPerDay: number; dialogTurns: number; checkinDays: number; mainLanguage: Locale }
 export type RuleKind = 'principle' | 'manifest';
 export interface Rule { id: string; kind: RuleKind; position: number; title: string; body: string; updatedAt: string | null; updatedBy: string | null; updatedByName: string | null }
 export interface RulesData { safeguards: string[]; rules: Rule[] }
