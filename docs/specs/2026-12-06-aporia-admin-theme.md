@@ -1,5 +1,7 @@
 # APORIA: theme, navigation, translations and content admin
 
+Plan: `docs/plans/2026-12-06-aporia-admin-theme.md`.
+
 Date: 2026-12-06. This spec builds on `2026-12-05-aporia-alpha.md`, which is live on enki at cf8e508. Design approved in chat on 2026-12-06. The user's rulings:
 - **Scope:** both spread positions and deck cards can be added and removed.
 - **Removal:** archive only. Nothing is ever hard-deleted.
@@ -26,7 +28,7 @@ Date: 2026-12-06. This spec builds on `2026-12-05-aporia-alpha.md`, which is liv
   | `--aporia-muted` | ivory 75 % | ink 72 % |
   | `--aporia-line` | ivory 20 % | ink 20 % |
   | `--aporia-accent` | `#9E4C3B` | `#9E4C3B` |
-  | `--aporia-card` | `#EAE6DC` | `#F5F2EB`, with a 1 px `--aporia-line` edge |
+  | `--aporia-card` | dark surface for panels and card backs | `#F5F2EB`, with a 1 px `--aporia-line` edge |
 
   The alert colour is derived per mode and must keep AA contrast.
 - **Tailwind.** These colours map to the tokens. The 15 aporia web files replace `stone`, `white`, `amber` and `red` utilities with them, and the re-mapping block in `aporia.css` is deleted.
@@ -49,7 +51,7 @@ Date: 2026-12-06. This spec builds on `2026-12-05-aporia-alpha.md`, which is liv
         4. **Wyloguj** (signed in only; a guest still gets the keep-your-phrase confirmation)
 - **Chrome.** On app routes, the platform wraps the header and the app in the app's theme class, taken from the web app manifest (`themeClass`). The header uses the tokens there. The catalogue, login and admin pages keep the neutral platform look (alpha spec §2).
 - **Cards.**
-  - Arcana: `--aporia-card` with ink text and accent labels.
+  - Arcana: an ivory face (`#EAE6DC`) in both modes, with ink text and accent labels (ruling R-T10d). `--aporia-card` is not used for the face.
   - Axioms: accent background with ivory text in both modes.
   - Legacy (retired) cards render in the same atlas palette as arcana.
 

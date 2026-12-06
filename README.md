@@ -33,8 +33,29 @@ Admin → Members (`/<slug>/admin`) manages who can use an app:
 
 - **Admin → Zasady.** The 7 agent principles and the 3 manifest entries are rows in the app's `rule` table; app admins edit their title and body, and the next AI turn and the landing page use the edited text. A later migration never overwrites an edited row. The 6 safeguards are fixed in code (`SAFEGUARDS` in `packages/apps/aporia/src/server/rules.ts`), shown read-only in the tab, and always open the app's part of the AI system text: they go right after the platform safety rules, ahead of the persona (Admin → Prompty) and the editable rules. Every dialog turn and every Admin → Prompty test run sends them in that order. Change them only with a code change and its tests.
 - **Public manifest.** `GET /api/a/aporia/manifest` needs no sign-in, because the signed-out landing page shows the manifest. It is read-only and returns only each entry's `title` and `body` (`Cache-Control: no-cache`, so an edit shows on the next load).
-- **Language.** Card content is Polish only. Other UI languages show the Polish deck with a notice, and the AI dialog always replies in Polish.
+- **Language.** Content has one main language per app; see Translations below.
+- **Wgląd Atlasu.** An on-demand AI reading of one revealed card. It is saved once per card (a second request answers 409 with the saved text) and counts against the AI limits, not against dialog turns.
 - **Typeface.** Only Lato 400 ships (`@fontsource/lato`, OFL-1.1). The package has no Medium (500) weight, so names and the signature render at Regular.
+
+## Theme
+
+The header menu has **Motyw**: Auto, Jasny, Ciemny. The choice is stored in `localStorage` under `cortex.theme`. The default is Auto, which follows the system and reacts when the system setting changes. It applies on app pages only; the catalogue, login and admin keep the neutral look.
+
+## Translations
+
+Each app has one main language, set in Ustawienia → Język główny (`pl` by default). Cards, spreads and rules have one editor in the main language and a **Tłumaczenie** picker for the other UI locales, each marked complete, partial or missing. Saving a translation never changes the main text. A field without a translation falls back to the main language. A session uses the user's UI locale when the drawn cards and the spread are complete in it, otherwise the main language. Rules and the persona stay in the main language.
+
+## Screen registry
+
+```bash
+pnpm screens
+```
+
+Builds the app, starts the host on a temporary data directory, seeds it through the real paths and captures every screen at 375×812 and 1280×800 (app screens in light and dark). Output goes to `.superpowers/screens/<date>/`, with `index.md` listing each PNG (id, route, role, state, mode, viewport, file). The run empties that day's folder first. It fails on horizontal overflow at 375 px; `SCREENS_OVERFLOW=warn` reports the overflow without failing.
+
+## Fake AI for screenshots
+
+`CORTEX_AI_FAKE=1` replaces the model with a scripted one. Use it locally and for `pnpm screens` only. The host refuses to start with it when `NODE_ENV=production`.
 
 ## AI providers
 
