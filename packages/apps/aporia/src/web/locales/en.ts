@@ -75,9 +75,13 @@ export const aporiaEn: AporiaResources = {
       safeguardsNote: 'These rules live in the code and always come before the rules below.',
       principles: 'Working principles ({{n}})', manifest: 'Manifesto ({{n}})', principleN: 'Principle {{n}}', manifestN: 'Manifesto {{n}}',
       title: 'Title', body: 'Text', lastChange: 'Last changed: {{date}} · {{who}}', deletedUser: '(deleted user)',
+      addPrinciple: 'Add a principle', addManifest: 'Add a manifesto entry', add: 'Add', added: 'Added.', moveUp: 'Move up', moveDown: 'Move down',
+      archive: 'Archive', restore: 'Restore', archived: 'Archived ({{n}})',
     },
   },
   errors: {
+    edge: 'This is already the last position.',
+    edgeFirst: 'This is already the first position.',
     mainRequired: 'Fill in every required field in the main language. Only translations may be left blank.',
     mainIncomplete: 'This language cannot become the main language: some published cards, spreads or rules are not complete in it. Complete their translations first.',
     generic: 'Something went wrong. Try again.',

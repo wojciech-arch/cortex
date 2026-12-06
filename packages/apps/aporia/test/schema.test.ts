@@ -225,7 +225,7 @@ describe('translations migration', () => {
     const db = at0007();
     runMigrations(db, migrations);
     const columns = (db.prepare('PRAGMA table_info(rule)').all() as { name: string }[]).map((c) => c.name);
-    expect(columns).toEqual(['id', 'kind', 'position', 'updated_at', 'updated_by', 'updated_by_name']);
+    expect(columns).toEqual(['id', 'kind', 'position', 'updated_at', 'updated_by', 'updated_by_name', 'status']);
     expect(() => db.prepare(`INSERT INTO rule (id, kind, position) VALUES ('x', 'oracle', 99)`).run()).toThrow(/CHECK/);
     expect(() => db.prepare(`INSERT INTO rule (id, kind, position) VALUES ('x', 'principle', 1)`).run()).toThrow(/UNIQUE/);
     expect(() => db.prepare(`INSERT INTO rule_text (rule_id, locale, title, body) VALUES ('nope', 'pl', 't', 'b')`).run()).toThrow(/FOREIGN KEY/);

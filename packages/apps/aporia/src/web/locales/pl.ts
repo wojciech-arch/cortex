@@ -73,9 +73,13 @@ export const aporiaPl = {
       safeguardsNote: 'Te zasady są zapisane w kodzie i zawsze poprzedzają zasady poniżej.',
       principles: 'Zasady działania ({{n}})', manifest: 'Manifest ({{n}})', principleN: 'Zasada {{n}}', manifestN: 'Manifest {{n}}',
       title: 'Tytuł', body: 'Treść', lastChange: 'Ostatnia zmiana: {{date}} · {{who}}', deletedUser: '(usunięty użytkownik)',
+      addPrinciple: 'Dodaj zasadę', addManifest: 'Dodaj punkt manifestu', add: 'Dodaj', added: 'Dodano.', moveUp: 'Przesuń wyżej', moveDown: 'Przesuń niżej',
+      archive: 'Archiwizuj', restore: 'Przywróć', archived: 'Zarchiwizowane ({{n}})',
     },
   },
   errors: {
+    edge: 'To już ostatnia pozycja.',
+    edgeFirst: 'To już pierwsza pozycja.',
     mainRequired: 'Uzupełnij wszystkie wymagane pola w języku głównym. Puste mogą być tylko tłumaczenia.',
     mainIncomplete: 'Tego języka nie można ustawić jako głównego: część opublikowanych kart, rozkładów lub zasad nie jest w nim kompletna. Najpierw uzupełnij tłumaczenia.',
     generic: 'Coś poszło nie tak. Spróbuj ponownie.',

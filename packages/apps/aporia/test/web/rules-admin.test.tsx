@@ -14,7 +14,7 @@ beforeAll(async () => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const rule = (kind: 'principle' | 'manifest', position: number, over: Record<string, unknown> = {}) => ({
-  id: `${kind}-${position}`, kind, position, title: `${kind} ${position} tytuł`, body: `${kind} ${position} treść`, updatedAt: null, updatedBy: null, updatedByName: null,
+  id: `${kind}-${position}`, kind, position, status: 'active', title: `${kind} ${position} tytuł`, body: `${kind} ${position} treść`, updatedAt: null, updatedBy: null, updatedByName: null,
   texts: { pl: { title: `${kind} ${position} tytuł`, body: `${kind} ${position} treść` } }, translations: { pl: 'complete', en: 'missing' }, ...over,
 });
 const data = {
@@ -128,7 +128,7 @@ describe('RulesAdmin', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(data)));
     wrap();
     const form = await screen.findByRole('form', { name: 'Zasada 1' });
-    expect(screen.getAllByRole('form')).toHaveLength(10);
+    expect(screen.getAllByRole('form')).toHaveLength(12);
     const picker = within(form).getByLabelText('Tłumaczenie') as HTMLSelectElement;
     expect([...picker.options].map((o) => [o.value, o.textContent])).toEqual([['pl', 'polski (główny)'], ['en', 'angielski — brak']]);
     expect(picker.className).toMatch(/(^|\s)min-h-11(\s|$)/);
@@ -150,6 +150,78 @@ describe('RulesAdmin', () => {
     const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(url).toContain('/admin/rules/principle-1/texts/en');
     expect(JSON.parse(String(init.body))).toEqual({ title: 'Title', body: '' });
+  });
+
+  it('adds a principle through the "Dodaj zasadę" form and a manifest entry through "Dodaj punkt manifestu"', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(json(data)).mockResolvedValueOnce(json(rule('principle', 8), 201)).mockResolvedValue(json(data));
+    vi.stubGlobal('fetch', fetchMock);
+    wrap();
+    const form = await screen.findByRole('form', { name: 'Dodaj zasadę' });
+    fireEvent.change(within(form).getByLabelText('Tytuł'), { target: { value: 'Nowy tytuł.' } });
+    fireEvent.change(within(form).getByLabelText('Treść'), { target: { value: 'Nowa treść.' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Dodaj' }));
+    expect(await screen.findByText('Dodano.')).toBeTruthy();
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toMatch(/\/admin\/rules$/);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ kind: 'principle', title: 'Nowy tytuł.', body: 'Nowa treść.' });
+    expect((within(screen.getByRole('form', { name: 'Dodaj zasadę' })).getByLabelText('Tytuł') as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('form', { name: 'Dodaj punkt manifestu' })).toBeTruthy();
+  });
+
+  it('moves a rule with 44 px up and down buttons and disables the ends', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(json(data)).mockResolvedValueOnce(noContent()).mockResolvedValue(json(data));
+    vi.stubGlobal('fetch', fetchMock);
+    wrap();
+    const first = await screen.findByRole('form', { name: 'Zasada 1' });
+    expect((within(first).getByRole('button', { name: 'Przesuń wyżej' }) as HTMLButtonElement).disabled).toBe(true);
+    const last = screen.getByRole('form', { name: 'Zasada 7' });
+    expect((within(last).getByRole('button', { name: 'Przesuń niżej' }) as HTMLButtonElement).disabled).toBe(true);
+    const form = screen.getByRole('form', { name: 'Zasada 3' });
+    for (const name of ['Przesuń wyżej', 'Przesuń niżej']) {
+      const b = within(form).getByRole('button', { name });
+      expect(b.className).toMatch(/(^|\s)min-h-11(\s|$)/);
+      expect(b.className).toMatch(/(^|\s)min-w-11(\s|$)/);
+    }
+    fireEvent.click(within(form).getByRole('button', { name: 'Przesuń niżej' }));
+    await within(form).findByRole('button', { name: 'Przesuń niżej' });
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toContain('/admin/rules/principle-3/move');
+    expect(JSON.parse(String(init.body))).toEqual({ direction: 'down' });
+  });
+
+  it('shows the edge copy when the server refuses a move', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(json(data)).mockResolvedValueOnce(json({ code: 'edge', message: 'This rule is already last in its list. Nothing to move.' }, 409));
+    vi.stubGlobal('fetch', fetchMock);
+    wrap();
+    const form = await screen.findByRole('form', { name: 'Zasada 3' });
+    fireEvent.click(within(form).getByRole('button', { name: 'Przesuń niżej' }));
+    expect((await within(form).findByRole('alert')).textContent).toBe('To już ostatnia pozycja.');
+  });
+
+  it('archives a rule, then lists it under a collapsed "Zarchiwizowane (1)" with "Przywróć"', async () => {
+    const archived = { ...data, rules: data.rules.map((r) => (r.id === 'principle-2' ? { ...r, status: 'archived' } : r)) };
+    const fetchMock = vi.fn().mockResolvedValueOnce(json(data)).mockResolvedValueOnce(noContent()).mockResolvedValueOnce(json(archived)).mockResolvedValueOnce(noContent()).mockResolvedValue(json(data));
+    vi.stubGlobal('fetch', fetchMock);
+    wrap();
+    const form = await screen.findByRole('form', { name: 'Zasada 2' });
+    fireEvent.click(within(form).getByRole('button', { name: 'Archiwizuj' }));
+    const summary = await screen.findByText('Zarchiwizowane (1)');
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toContain('/admin/rules/principle-2/status');
+    expect(JSON.parse(String(init.body))).toEqual({ status: 'archived' });
+    expect(screen.getByRole('heading', { name: 'Zasady działania (6)' })).toBeTruthy();
+    expect(screen.queryByText('Zarchiwizowane (0)')).toBeNull();
+    const details = summary.closest('details') as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(summary.className).toMatch(/(^|\s)min-h-11(\s|$)/);
+    expect(within(details).getByText('principle 2 tytuł')).toBeTruthy();
+    fireEvent.click(within(details).getByRole('button', { name: 'Przywróć' }));
+    await screen.findByRole('heading', { name: 'Zasady działania (7)' });
+    const [url2, init2] = fetchMock.mock.calls[3] as [string, RequestInit];
+    expect(url2).toContain('/admin/rules/principle-2/status');
+    expect(JSON.parse(String(init2.body))).toEqual({ status: 'active' });
+    expect(screen.queryByText(/Zarchiwizowane/)).toBeNull();
   });
 
   it('is registered as the "Zasady" admin tab right after "Karty"', () => {

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { LOCALES } from '@cortex/platform-core';
 import type { AppServerContext } from '@cortex/platform-server';
 import { AdminError, getAdminCard, listAdminCards, listAdminSpreads, deckProgress, saveCard, saveCardText, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from './admin';
-import { RuleNotFoundError, SAFEGUARDS, listAdminRules, saveRuleText, updateRule } from './rules';
+import { RuleEdgeError, RuleNotFoundError, SAFEGUARDS, createRule, listAdminRules, moveRule, saveRuleText, setRuleStatus, updateRule } from './rules';
 import { SettingsError, getMainLanguage, getSettings, setMainLanguage, setSettings } from './settings';
 import { TranslationError } from './translations';
 
@@ -29,6 +29,9 @@ const SettingsBody = z.object({
   sessionsPerDay: z.number().int(), dialogTurns: z.number().int(), checkinDays: z.number().int(), mainLanguage: z.enum(LOCALES),
 }).partial().strict();
 const RuleBody = z.object({ title: z.string().trim().min(1).max(80), body: z.string().trim().min(1).max(1500) }).strict();
+const NewRuleBody = RuleBody.extend({ kind: z.enum(['principle', 'manifest']) }).strict();
+const MoveBody = z.object({ direction: z.enum(['up', 'down']) }).strict();
+const RuleStatusBody = z.object({ status: z.enum(['active', 'archived']) }).strict();
 const RuleTextBody = z.object({ title: z.string().max(80), body: z.string().max(1500) }).strict();
 const RuleIdParam = z.string().min(1).max(64);
 const CardIdParam = z.string().regex(/^[a-z][a-z0-9-]{1,40}$/, 'card id must be lowercase letters, digits and hyphens');
@@ -79,6 +82,20 @@ export function adminRouter(ctx: AppServerContext, now: () => Date = () => new D
     res.json(allSettings());
   });
   r.get('/rules', (_req, res) => { res.json({ safeguards: [...SAFEGUARDS], rules: listAdminRules(db), mainLanguage: getMainLanguage(db) }); });
+  r.post('/rules', (req, res) => {
+    const user = ctx.currentUser(res);
+    res.status(201).json(createRule(db, NewRuleBody.parse(req.body), user.id, now(), user.name));
+  });
+  r.post('/rules/:id/move', (req, res) => {
+    const user = ctx.currentUser(res);
+    moveRule(db, RuleIdParam.parse(req.params['id']), MoveBody.parse(req.body).direction, user.id, now(), user.name);
+    res.status(204).end();
+  });
+  r.post('/rules/:id/status', (req, res) => {
+    const user = ctx.currentUser(res);
+    setRuleStatus(db, RuleIdParam.parse(req.params['id']), RuleStatusBody.parse(req.body).status, user.id, now(), user.name);
+    res.status(204).end();
+  });
   r.put('/rules/:id/texts/:locale', (req, res) => {
     const user = ctx.currentUser(res);
     saveRuleText(db, RuleIdParam.parse(req.params['id']), LocaleParam.parse(req.params['locale']), RuleTextBody.parse(req.body), user.id, now(), user.name);
@@ -95,6 +112,7 @@ export function adminRouter(ctx: AppServerContext, now: () => Date = () => new D
     if (res.headersSent) { next(err); return; }
     if (err instanceof AdminError) { res.status(ADMIN_STATUS[err.code]).json({ code: err.code, message: err.message }); return; }
     if (err instanceof RuleNotFoundError) { res.status(404).json({ code: 'not-found', message: err.message }); return; }
+    if (err instanceof RuleEdgeError) { res.status(409).json({ code: err.code, message: err.message }); return; }
     if (err instanceof SettingsError) { res.status(400).json({ code: 'invalid', message: err.message }); return; }
     if (err instanceof TranslationError) { res.status(409).json({ code: err.code, message: err.message, ids: err.ids, total: err.total }); return; }
     if (err instanceof z.ZodError) {

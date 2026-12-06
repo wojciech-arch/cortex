@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { openDb, runMigrations } from '@cortex/platform-db';
 import { migrations } from '../src/server/migrations';
 import { m0006 } from '../src/server/migrations/0006_rules';
-import { RuleNotFoundError, SAFEGUARDS, SAFEGUARDS_HEADER as EXPORTED_HEADER, composeRulesBlock, listManifest, listRules, loadRulesBlock, updateRule } from '../src/server/rules';
+import { RuleNotFoundError, SAFEGUARDS, SAFEGUARDS_HEADER as EXPORTED_HEADER, RuleEdgeError, composeRulesBlock, createRule, listManifest, listRules, loadRulesBlock, moveRule, setRuleStatus, updateRule } from '../src/server/rules';
 import { SEED_RULES } from '../src/server/seed/rules.pl';
 import { ATLAS_MANIFEST } from '../src/server/seed/atlas.pl';
 import { setCardStatus } from '../src/server/admin';
@@ -30,7 +30,7 @@ describe('rule seed', () => {
     expect(rules.filter((r) => r.kind === 'manifest').map((r) => r.title)).toEqual(ATLAS_MANIFEST.map((m) => m.title));
     expect(rules.map((r) => r.id)).toEqual([...PRINCIPLE_TITLES.map((_, i) => `principle-${i + 1}`), 'manifest-1', 'manifest-2', 'manifest-3']);
     expect(rules[0]).toEqual({
-      id: 'principle-1', kind: 'principle', position: 1, title: 'Nie diagnozuje.',
+      id: 'principle-1', kind: 'principle', position: 1, status: 'active', title: 'Nie diagnozuje.',
       body: 'Rozpoznaje możliwe zjawiska, nie definiuje człowieka.', updatedAt: null, updatedBy: null, updatedByName: null,
     });
     expect(rules.find((r) => r.id === 'manifest-2')!.body).toBe(ATLAS_MANIFEST[1]!.body);
@@ -182,5 +182,99 @@ describe('rule texts in the main language', () => {
     db.prepare(`INSERT INTO rule_text (rule_id, locale, title, body) VALUES ('manifest-1', 'en', 'EN title', 'EN body')`).run();
     expect(listManifest(db, 'pl')[0]).toEqual({ title: ATLAS_MANIFEST[0]!.title, body: '' });
     expect(listManifest(db, 'en')[0]).toEqual({ title: 'EN title', body: 'EN body' });
+  });
+});
+
+const idsOf = (db: ReturnType<typeof freshDb>, kind: 'principle' | 'manifest') => listRules(db).filter((r) => r.kind === kind).map((r) => r.id);
+
+describe('createRule', () => {
+  it('appends a principle at the end in the main language and records the author', () => {
+    const db = freshDb();
+    const r = createRule(db, { kind: 'principle', title: ' Nowa zasada. ', body: ' Treść nowej zasady. ' }, 'a1', T0, 'Anna');
+    expect(r).toMatchObject({ id: 'principle-8', kind: 'principle', position: 8, status: 'active', title: 'Nowa zasada.', body: 'Treść nowej zasady.', updatedBy: 'a1', updatedByName: 'Anna', updatedAt: T0.toISOString() });
+    expect(r.translations).toEqual({ pl: 'complete', en: 'missing' });
+    expect(idsOf(db, 'principle').at(-1)).toBe('principle-8');
+    expect(createRule(db, { kind: 'manifest', title: 'M', body: 'B' }, 'a1', T0).id).toBe('manifest-4');
+  });
+  it('never reuses an id or a position, even after the last rule is archived', () => {
+    const db = freshDb();
+    setRuleStatus(db, 'principle-7', 'archived', 'a1', T0);
+    const r = createRule(db, { kind: 'principle', title: 'T', body: 'B' }, 'a1', T0);
+    expect(r).toMatchObject({ id: 'principle-8', position: 8 });
+  });
+  it('refuses a blank title or body with the main-language error', () => {
+    expect(() => createRule(freshDb(), { kind: 'principle', title: ' ', body: 'B' }, 'a1', T0)).toThrow(/title/);
+    expect(listRules(freshDb())).toHaveLength(10);
+  });
+  it('is cleared with the rest when its author deletes their data', () => {
+    const db = freshDb();
+    createSession(db, { userId: 'a1', locale: 'pl', situation: 'Wystarczająco długi opis sytuacji.', spreadSlug: 'pojedynczy-wglad' }, T0);
+    createRule(db, { kind: 'principle', title: 'T', body: 'B' }, 'a1', T0, 'Anna');
+    deleteUserData(db, 'a1');
+    expect(listRules(db).find((r) => r.id === 'principle-8')).toMatchObject({ updatedBy: null, updatedByName: null });
+  });
+});
+
+describe('moveRule', () => {
+  it('swaps a rule with its neighbour in both directions', () => {
+    const db = freshDb();
+    moveRule(db, 'principle-3', 'down', 'a1', T0, 'Anna');
+    expect(idsOf(db, 'principle').slice(0, 4)).toEqual(['principle-1', 'principle-2', 'principle-4', 'principle-3']);
+    moveRule(db, 'principle-3', 'up', 'a1', T0);
+    expect(idsOf(db, 'principle').slice(0, 4)).toEqual(['principle-1', 'principle-2', 'principle-3', 'principle-4']);
+    expect(listRules(db).map((r) => r.position).filter((_, i) => i < 7)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+  it('records who moved the rule it moved', () => {
+    const db = freshDb();
+    moveRule(db, 'principle-1', 'down', 'a1', T0, 'Anna');
+    expect(listRules(db).find((r) => r.id === 'principle-1')).toMatchObject({ updatedBy: 'a1', updatedByName: 'Anna', updatedAt: T0.toISOString() });
+  });
+  it('skips archived rules when it looks for the neighbour', () => {
+    const db = freshDb();
+    setRuleStatus(db, 'principle-2', 'archived', 'a1', T0);
+    moveRule(db, 'principle-1', 'down', 'a1', T0);
+    expect(listRules(db).filter((r) => r.kind === 'principle' && r.status === 'active').map((r) => r.id).slice(0, 2)).toEqual(['principle-3', 'principle-1']);
+    expect(listRules(db).find((r) => r.id === 'principle-2')).toMatchObject({ position: 2, status: 'archived' });
+  });
+  it('is a no-op edge error at the ends, and never crosses into the other kind', () => {
+    const db = freshDb();
+    const before = listRules(db).map((r) => [r.id, r.position]);
+    expect(() => moveRule(db, 'principle-7', 'down', 'a1', T0)).toThrow(RuleEdgeError);
+    expect(() => moveRule(db, 'principle-1', 'up', 'a1', T0)).toThrow(RuleEdgeError);
+    expect(() => moveRule(db, 'manifest-3', 'down', 'a1', T0)).toThrow(RuleEdgeError);
+    expect(listRules(db).map((r) => [r.id, r.position])).toEqual(before);
+  });
+  it('throws RuleNotFoundError for an unknown id', () => {
+    expect(() => moveRule(freshDb(), 'nie-ma', 'up', 'a1', T0)).toThrow(RuleNotFoundError);
+  });
+});
+
+describe('setRuleStatus', () => {
+  it('keeps an archived principle out of the rules block and brings it back on restore, without renumbering', () => {
+    const db = freshDb();
+    setRuleStatus(db, 'principle-1', 'archived', 'a1', T0, 'Anna');
+    expect(loadRulesBlock(db)).not.toContain('Nie diagnozuje.');
+    expect(loadRulesBlock(db).startsWith(SAFEGUARDS_OPENING)).toBe(true);
+    expect(listRules(db).find((r) => r.id === 'principle-2')!.position).toBe(2);
+    expect(listRules(db).find((r) => r.id === 'principle-1')).toMatchObject({ status: 'archived', updatedBy: 'a1' });
+    setRuleStatus(db, 'principle-1', 'active', 'a1', T0);
+    expect(loadRulesBlock(db)).toContain('- Nie diagnozuje.');
+  });
+  it('keeps the safeguards when every rule is archived', () => {
+    const db = freshDb();
+    for (const r of listRules(db)) setRuleStatus(db, r.id, 'archived', 'a1', T0);
+    expect(loadRulesBlock(db).startsWith(SAFEGUARDS_OPENING)).toBe(true);
+    expect(loadRulesBlock(db)).not.toContain('Zasady działania:');
+    expect(listManifest(db)).toEqual([]);
+  });
+  it('hides an archived manifest entry from listManifest', () => {
+    const db = freshDb();
+    setRuleStatus(db, 'manifest-1', 'archived', 'a1', T0);
+    expect(listManifest(db)).toHaveLength(2);
+    setRuleStatus(db, 'manifest-1', 'active', 'a1', T0);
+    expect(listManifest(db)).toHaveLength(3);
+  });
+  it('throws RuleNotFoundError for an unknown id', () => {
+    expect(() => setRuleStatus(freshDb(), 'nie-ma', 'archived', 'a1', T0)).toThrow(RuleNotFoundError);
   });
 });

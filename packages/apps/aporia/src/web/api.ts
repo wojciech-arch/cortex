@@ -50,7 +50,7 @@ export interface Settings { sessionsPerDay: number; dialogTurns: number; checkin
 export type RuleKind = 'principle' | 'manifest';
 export interface RuleText { title: string; body: string }
 export interface Rule {
-  id: string; kind: RuleKind; position: number; title: string; body: string; updatedAt: string | null; updatedBy: string | null; updatedByName: string | null;
+  id: string; kind: RuleKind; position: number; status: 'active' | 'archived'; title: string; body: string; updatedAt: string | null; updatedBy: string | null; updatedByName: string | null;
   texts: Partial<Record<Locale, RuleText>>; translations: Translations;
 }
 export interface RulesData { safeguards: string[]; rules: Rule[]; mainLanguage: Locale }
@@ -79,6 +79,9 @@ export const api = {
   setSpreadStatus: (id: number, status: AdminSpread['status']) => apiFetch<void>(`${base}/admin/spreads/${id}/status`, { method: 'POST', json: { status } }),
   adminRules: () => apiFetch<RulesData>(`${base}/admin/rules`),
   saveRuleText: (id: string, locale: Locale, body: RuleText) => apiFetch<void>(`${base}/admin/rules/${encodeURIComponent(id)}/texts/${locale}`, { method: 'PUT', json: body }),
+  createRule: (body: RuleText & { kind: RuleKind }) => apiFetch<Rule>(`${base}/admin/rules`, { method: 'POST', json: body }),
+  moveRule: (id: string, direction: 'up' | 'down') => apiFetch<void>(`${base}/admin/rules/${encodeURIComponent(id)}/move`, { method: 'POST', json: { direction } }),
+  setRuleStatus: (id: string, status: Rule['status']) => apiFetch<void>(`${base}/admin/rules/${encodeURIComponent(id)}/status`, { method: 'POST', json: { status } }),
   settings: () => apiFetch<Settings>(`${base}/admin/settings`),
   saveSettings: (patch: Partial<Settings>) => apiFetch<Settings>(`${base}/admin/settings`, { method: 'PUT', json: patch }),
   stats: () => apiFetch<Stats>(`${base}/admin/stats`),

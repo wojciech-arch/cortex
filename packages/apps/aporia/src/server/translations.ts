@@ -55,7 +55,7 @@ const publishedSpreads = (db: Db): { id: number; slug: string }[] =>
 
 /** Ids of published cards (by id), published spreads (by slug) and rules (by id) not complete in `locale`. */
 export function incompleteInLanguage(db: Db, locale: Locale): string[] {
-  const rules = db.prepare(`SELECT id FROM rule ORDER BY CASE kind WHEN 'principle' THEN 0 ELSE 1 END, position`).pluck().all() as string[];
+  const rules = db.prepare(`SELECT id FROM rule WHERE status = 'active' ORDER BY CASE kind WHEN 'principle' THEN 0 ELSE 1 END, position`).pluck().all() as string[];
   return [
     ...publishedCardIds(db).filter((id) => cardTranslationState(db, id, locale) !== 'complete'),
     ...publishedSpreads(db).filter((s) => spreadTranslationState(db, s.id, locale) !== 'complete').map((s) => s.slug),

@@ -5,7 +5,7 @@ import { adminRouter } from '../src/server/admin-routes';
 import { getAdminCard, listAdminSpreads, deckProgress, saveCard, saveSpreadTexts, setCardStatus, setSpreadStatus, stats } from '../src/server/admin';
 import { drawableCardIds, getCardView } from '../src/server/deck';
 import { getMainLanguage, getSettings } from '../src/server/settings';
-import { SAFEGUARDS, listRules } from '../src/server/rules';
+import { SAFEGUARDS, listRules, setRuleStatus } from '../src/server/rules';
 import { createSession, closeSession } from '../src/server/sessions';
 import { freshDb, translateAll } from './helpers';
 
@@ -391,5 +391,52 @@ describe('rules admin routes', () => {
     const res = await request(app).get('/admin/rules').set(admin).expect(200);
     expect(res.body.rules.find((r: { id: string }) => r.id === 'principle-3')).toEqual(put.body);
     expect(put.body.updatedAt).toEqual(expect.any(String));
+  });
+});
+
+describe('rules admin: add, move, archive', () => {
+  it('adds a rule, moves it, archives it and restores it', async () => {
+    const { app, db } = adminApp();
+    const created = await request(app).post('/admin/rules').set(admin).send({ kind: 'principle', title: 'Nowa.', body: 'Treść.' }).expect(201);
+    expect(created.body).toMatchObject({ id: 'principle-8', position: 8, status: 'active' });
+    await request(app).post('/admin/rules/principle-8/move').set(admin).send({ direction: 'up' }).expect(204);
+    expect(listRules(db).filter((r) => r.kind === 'principle').at(-2)!.id).toBe('principle-8');
+    await request(app).post('/admin/rules/principle-8/status').set(admin).send({ status: 'archived' }).expect(204);
+    const list = await request(app).get('/admin/rules').set(admin).expect(200);
+    expect(list.body.rules.find((r: { id: string }) => r.id === 'principle-8').status).toBe('archived');
+    await request(app).post('/admin/rules/principle-8/status').set(admin).send({ status: 'active' }).expect(204);
+  });
+  it('answers 409 edge, with an actionable message, when a rule cannot move further', async () => {
+    const { app } = adminApp();
+    const down = await request(app).post('/admin/rules/manifest-3/move').set(admin).send({ direction: 'down' }).expect(409);
+    expect(down.body.code).toBe('edge');
+    expect(down.body.message).toMatch(/last/);
+    const up = await request(app).post('/admin/rules/principle-1/move').set(admin).send({ direction: 'up' }).expect(409);
+    expect(up.body.code).toBe('edge-first');
+  });
+  it('validates every body and 404s an unknown id', async () => {
+    const { app } = adminApp();
+    await request(app).post('/admin/rules').set(admin).send({ kind: 'safeguard', title: 'T', body: 'B' }).expect(400);
+    await request(app).post('/admin/rules').set(admin).send({ kind: 'principle', title: ' ', body: 'B' }).expect(400);
+    await request(app).post('/admin/rules').set(admin).send({ kind: 'principle', title: 'T', body: 'B', position: 1 }).expect(400);
+    await request(app).post('/admin/rules/principle-1/move').set(admin).send({ direction: 'sideways' }).expect(400);
+    await request(app).post('/admin/rules/principle-1/status').set(admin).send({ status: 'deleted' }).expect(400);
+    await request(app).post('/admin/rules/nie-ma/move').set(admin).send({ direction: 'up' }).expect(404);
+    await request(app).post('/admin/rules/nie-ma/status').set(admin).send({ status: 'archived' }).expect(404);
+  });
+  it('forbids members on every new route', async () => {
+    const { app } = adminApp();
+    await request(app).post('/admin/rules').set(member).send({ kind: 'principle', title: 'T', body: 'B' }).expect(403);
+    await request(app).post('/admin/rules/principle-1/move').set(member).send({ direction: 'down' }).expect(403);
+    await request(app).post('/admin/rules/principle-1/status').set(member).send({ status: 'archived' }).expect(403);
+  });
+  it('drops an archived manifest entry from GET /manifest and restores it', async () => {
+    const { app, db } = testApp({ run: async () => ({ kind: 'ok' as const, text: '' }) });
+    const title = listRules(db).find((r) => r.id === 'manifest-1')!.title;
+    expect(((await request(app).get('/manifest').expect(200)).body.manifest as { title: string }[]).map((m) => m.title)).toContain(title);
+    setRuleStatus(db, 'manifest-1', 'archived', 'a1', T0);
+    expect(((await request(app).get('/manifest').expect(200)).body.manifest as { title: string }[]).map((m) => m.title)).not.toContain(title);
+    setRuleStatus(db, 'manifest-1', 'active', 'a1', T0);
+    expect(((await request(app).get('/manifest').expect(200)).body.manifest as { title: string }[]).map((m) => m.title)).toContain(title);
   });
 });
