@@ -105,6 +105,8 @@ Date: 2026-12-06. This spec builds on `2026-12-05-aporia-alpha.md`, which is liv
 | Card | Arcanum (number 1–99, unique) or axiom; keyword, tension, essence, potential, shadow, question, move, author notes | Yes (the `retired` status is renamed in the UI as archived) | Restore reverses the alpha rule that retired cards stay retired (58c9255). |
 
 - **Card symbols.** A new card either has no symbol (text-only face) or reuses one of the 25 existing symbols from a picker.
+  - **Editing** (user ruling 2026-12-06). The card editor shows the current symbol as a preview (or "Bez symbolu"). It offers the same picker, so the symbol can be changed or removed on any card, legacy cards included. The change saves with the card and records its author.
+  - **Later, a separate Trello task:** an LLM proposes 3 SVG symbols from the card's text, and the admin picks one.
   - **Risk note:** SVG upload is out of scope, because an uploaded SVG can carry script.
 - **Validation.** All inputs are validated at the route (lengths, required fields, the number range), with actionable Polish errors.
 - **Admin only.** All writes need the app admin role. Every change records its author with the name snapshot used by rules (cleared when the author is deleted).

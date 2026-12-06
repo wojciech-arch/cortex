@@ -559,3 +559,49 @@
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Run `pnpm -r test && pnpm -r typecheck && pnpm build`. Expected: PASS.
 - [ ] **Step 5:** `git commit -m "feat(web): header with the app nav and an account menu"`
+
+### Task 13: Show and change a card's symbol in the editor (spec §4 Card symbols, user ruling 2026-12-06)
+
+**Interfaces:**
+- Consumes:
+  - `listCardSymbols()` and the `bad-symbol` code from `createCard` (Task 8)
+  - `SymbolPicker({ symbols, value, onChange })`
+  - `AdminCard.imagePath`
+- Produces: `saveCard(db, { id, group, number, texts, imageId? }, actor, now)`.
+  - `imageId: undefined` leaves the image as it is.
+  - `null` clears it.
+  - A string must be an allowed symbol id, otherwise it throws the same `bad-symbol` admin error as `createCard`.
+
+**Files:**
+- Modify `packages/apps/aporia/src/server/admin.ts`:
+  - `saveCard` takes the optional `imageId` and resolves it through `listCardSymbols()`, exactly as `createCard` does.
+  - It writes `image_path` and the author fields in the same transaction.
+- Modify `packages/apps/aporia/src/server/admin-routes.ts`: the `PUT /cards/:id` body gains `imageId: z.string().max(64).nullable().optional()`.
+- Modify `packages/apps/aporia/src/web/admin/CardsAdmin.tsx`: the card editor, main-language view only, gets a **Symbol** block above the text fields.
+  - **Preview:** the current image at `h-24 w-24`, with `alt` set to the symbol id, or the `admin.card.noSymbol` text when there is none.
+  - **Picker:** `SymbolPicker`. The chosen value is sent as `imageId` on save, and only when it changed.
+  - **Translations:** the translation view shows the preview read-only.
+- Modify `packages/apps/aporia/src/web/api.ts`: `saveCard` sends `imageId` when given.
+- Modify `packages/apps/aporia/src/web/admin/SymbolPicker.tsx`: `aria-label` becomes `t('admin.card.symbolN', { id })` instead of the raw id (a T8 deferred minor). Add the key to `pl.ts` ("Symbol {{id}}") and `en.ts` ("Symbol {{id}}").
+- Test:
+  - `packages/apps/aporia/test/admin.test.ts` (or the existing admin cards test file)
+  - `packages/apps/aporia/test/web/cards-admin.test.tsx`
+
+**Steps:**
+- [ ] **Step 1: Write failing tests.**
+  - **Server:**
+    - `saveCard` with an allowed `imageId` sets `imagePath` to `/apps/aporia/cards/<id>.svg` and records the author.
+    - `imageId: null` clears it.
+    - Omitting it keeps the image.
+    - An unknown id throws `bad-symbol`, and the route answers 400 `bad-symbol`.
+    - A legacy (retired) card can change its symbol.
+  - **Web:**
+    - The editor shows the current symbol preview (`img` with `alt` set to the id), or "Bez symbolu".
+    - Picking another symbol and saving sends `imageId`, and the preview updates.
+    - "Bez symbolu" sends `imageId: null`.
+    - Saving without touching the picker sends no `imageId`.
+    - The translation view shows the preview but no picker.
+- [ ] **Step 2:** Run `pnpm -F @cortex/app-aporia test`. Expected: FAIL.
+- [ ] **Step 3:** Implement. Admin screens stay neutral stone (R-P2).
+- [ ] **Step 4:** Run `pnpm -r test && pnpm -r typecheck && pnpm build`. Expected: PASS.
+- [ ] **Step 5:** `git commit -m "feat(aporia): show and change a card's symbol in the editor"`
