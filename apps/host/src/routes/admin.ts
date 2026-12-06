@@ -6,7 +6,7 @@ import {
   listPromptVersions, monthSpendUsd, resolveModel, setModelOverride, setMonthlyBudgetUsd, usageSummary, type AiErrorCode,
 } from '@cortex/platform-ai';
 import {
-  AlreadyMemberError, NoCredentialAccountError, addExistingUserToApp, createMemberAccount, createShareLink, getAppRole, getOrganizationId, listShareLinks, revokeShareLink, roleSatisfies, setUserPassword,
+  AlreadyMemberError, NoCredentialAccountError, addExistingUserToApp, createMemberAccount, createShareLink, getAppRole, getOrganizationId, listShareLinks, revealShareLinkToken, revokeShareLink, roleSatisfies, setUserPassword,
 } from '@cortex/platform-auth';
 import type { AppServerResult } from '@cortex/platform-server';
 import type { HostDeps } from '../create-host';
@@ -78,6 +78,8 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
   const apps = new Map<string, OkApp>(loaded.flatMap((a) => (a.status === 'ok' ? [[a.slug, { meta: a.meta, result: a.result }] as const] : [])));
   const r = Router();
   r.use(json({ limit: '200kb' }));
+
+  const shareLinkUrl = (slug: string, token: string) => `${deps.baseURL.replace(/\/$/, '')}/${slug}/welcome#t=${token}`;
 
   const appOf = (req: Request): OkApp => {
     const slug = param(req, 'slug');
@@ -229,8 +231,19 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
     const { id, token } = createShareLink(db, {
       app: meta.slug, label: body.data.label, maxUses: body.data.maxUses,
       expiresAt: body.data.expiresAt ? new Date(body.data.expiresAt) : null, createdBy: actor(res).id,
-    });
-    res.status(201).json({ id, url: `${deps.baseURL.replace(/\/$/, '')}/${meta.slug}/welcome#t=${token}` });
+    }, deps.shareLinkKey);
+    res.status(201).json({ id, url: shareLinkUrl(meta.slug, token) });
+  });
+
+  r.get('/apps/:slug/share-links/:id/url', appAdmin, (req, res) => {
+    const { meta } = appOf(req);
+    const params = ShareLinkIdParam.safeParse(req.params);
+    const token = params.success ? revealShareLinkToken(db, deps.shareLinkKey, meta.slug, params.data.id) : null;
+    res.set('Cache-Control', 'no-store');
+    if (token === null) {
+      return fail(res, 404, 'not-copyable', 'This link cannot be copied: it was created before copying existed, is no longer active, or the server secret changed. Create a new link.');
+    }
+    res.json({ url: shareLinkUrl(meta.slug, token) });
   });
 
   r.delete('/apps/:slug/share-links/:id', appAdmin, (req, res) => {

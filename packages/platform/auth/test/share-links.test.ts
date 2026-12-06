@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { openDb, runMigrations } from '@cortex/platform-db';
 import { authMigrations } from '../src/migrations';
-import { consumeShareLink, createShareLink, listShareLinks, revokeShareLink } from '../src/phrase/share-links';
+import { deriveShareLinkKey } from '../src/phrase/share-link-crypto';
+import { consumeShareLink, createShareLink as create, listShareLinks, revealShareLinkToken, revokeShareLink } from '../src/phrase/share-links';
 
 const fresh = () => { const db = openDb(':memory:'); runMigrations(db, authMigrations); return db; };
 const now = new Date('2026-12-05T10:00:00Z');
+const key = deriveShareLinkKey('s'.repeat(40));
+const createShareLink = (db: ReturnType<typeof fresh>, input: Parameters<typeof create>[1]) => create(db, input, key);
 
 describe('share links', () => {
   it('stores only a hash of the token', () => {
@@ -61,5 +64,55 @@ describe('share links', () => {
     expect(() => revokeShareLink(db, 'other', id)).toThrow(/not found/);
     revokeShareLink(db, 'aporia', id);
     expect(() => revokeShareLink(db, 'aporia', id)).toThrow(/already revoked/);
+  });
+
+  describe('revealing a token', () => {
+    const base = { app: 'aporia', maxUses: null, expiresAt: null, createdBy: 'u' };
+    const future = new Date('2026-12-06T00:00:00Z');
+
+    it('stores token_enc and reveals the token that consume accepts', () => {
+      const db = fresh();
+      const { id, token } = createShareLink(db, { ...base, label: 'a' });
+      expect(db.prepare('SELECT token_enc FROM share_link WHERE id = ?').pluck().get(id)).toMatch(/^v1\./);
+      expect(revealShareLinkToken(db, key, 'aporia', id, now)).toBe(token);
+      expect(consumeShareLink(db, token, now)).toEqual({ ok: true, app: 'aporia' });
+    });
+    it('reveals while uses remain and stops once the link is used up', () => {
+      const db = fresh();
+      const { id, token } = createShareLink(db, { ...base, label: 'a', maxUses: 1 });
+      expect(revealShareLinkToken(db, key, 'aporia', id, now)).toBe(token);
+      consumeShareLink(db, token, now);
+      expect(revealShareLinkToken(db, key, 'aporia', id, now)).toBeNull();
+    });
+    it('returns null for revoked, expired, other-app, unknown and legacy links', () => {
+      const db = fresh();
+      const revoked = createShareLink(db, { ...base, label: 'r' });
+      revokeShareLink(db, 'aporia', revoked.id);
+      const expired = createShareLink(db, { ...base, label: 'e', expiresAt: new Date('2026-12-04T00:00:00Z') });
+      const other = createShareLink(db, { ...base, label: 'o' });
+      const legacy = createShareLink(db, { ...base, label: 'l', expiresAt: future });
+      db.prepare('UPDATE share_link SET token_enc = NULL WHERE id = ?').run(legacy.id);
+      expect(revealShareLinkToken(db, key, 'aporia', revoked.id, now)).toBeNull();
+      expect(revealShareLinkToken(db, key, 'aporia', expired.id, now)).toBeNull();
+      expect(revealShareLinkToken(db, key, 'other', other.id, now)).toBeNull();
+      expect(revealShareLinkToken(db, key, 'aporia', 'missing', now)).toBeNull();
+      expect(revealShareLinkToken(db, key, 'aporia', legacy.id, now)).toBeNull();
+    });
+    it('returns null after the secret changed, while the link itself still works', () => {
+      const db = fresh();
+      const { id, token } = createShareLink(db, { ...base, label: 'a' });
+      expect(revealShareLinkToken(db, deriveShareLinkKey('new'.repeat(14)), 'aporia', id, now)).toBeNull();
+      expect(consumeShareLink(db, token, now)).toMatchObject({ ok: true });
+    });
+    it('lists copyable only for active links that hold an encrypted token', () => {
+      const db = fresh();
+      createShareLink(db, { ...base, label: 'fresh' });
+      const legacy = createShareLink(db, { ...base, label: 'legacy' });
+      db.prepare('UPDATE share_link SET token_enc = NULL WHERE id = ?').run(legacy.id);
+      const gone = createShareLink(db, { ...base, label: 'gone' });
+      revokeShareLink(db, 'aporia', gone.id);
+      const copyable = Object.fromEntries(listShareLinks(db, 'aporia', now).map((l) => [l.label, l.copyable]));
+      expect(copyable).toEqual({ fresh: true, legacy: false, gone: false });
+    });
   });
 });

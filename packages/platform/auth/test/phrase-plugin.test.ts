@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSuperadmin, ensureAppOrganizations, getAppRole, isAnonymousUser, verifyPhraseForUser } from '../src';
+import { deriveShareLinkKey } from '../src/phrase/share-link-crypto';
 import { createShareLink } from '../src/phrase/share-links';
 import { CLIENT_IP_HEADER } from '../src/phrase/plugin';
 import { BASE_ORIGIN, TEST_WORDS, makeAuth } from './helpers';
@@ -10,7 +11,7 @@ async function setup(wordlists?: typeof TEST_WORDS) {
   const { auth, db } = await makeAuth(wordlists ? { wordlists } : {});
   await createSuperadmin(auth, db, { email: 'w@example.com', name: 'W', password: 'correct horse battery' });
   await ensureAppOrganizations(auth, db, [{ slug: 'aporia', name: 'Aporia' }]);
-  const { token } = createShareLink(db, { app: 'aporia', label: 'beta', maxUses: 2, expiresAt: null, createdBy: 'w' });
+  const { token } = createShareLink(db, { app: 'aporia', label: 'beta', maxUses: 2, expiresAt: null, createdBy: 'w' }, deriveShareLinkKey('s'.repeat(40)));
   const post = (path: string, body: unknown, ip = '1.1.1.1', cookie?: string) =>
     auth.handler(new Request(`${BASE_ORIGIN}/api/auth${path}`, {
       method: 'POST',

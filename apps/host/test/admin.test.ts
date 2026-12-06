@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openDb, runMigrations, type Db } from '@cortex/platform-db';
 import { SAFETY_RULES, aiMigrations, type CallModel } from '@cortex/platform-ai';
-import { createAuth, createShareLink, createSuperadmin, migratePlatformAuth } from '@cortex/platform-auth';
+import { createAuth, createShareLink, deriveShareLinkKey, createSuperadmin, migratePlatformAuth } from '@cortex/platform-auth';
 import type { RegistryEntry } from '@cortex/platform-server';
 import { createHost } from '../src/create-host';
 import { deleted, faultyDeleteRegistry, healthyRegistry, registry } from './fixtures';
@@ -26,7 +26,7 @@ async function boot(reg: readonly RegistryEntry[], callModel: CallModel = okMode
   const info = vi.spyOn(console, 'log').mockImplementation(() => {});
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
   try {
-    const { app } = await createHost({ platformDb: db, dataDir, registry: reg, auth, pepper: 'p'.repeat(40), baseURL: 'http://127.0.0.1', callModel });
+    const { app } = await createHost({ platformDb: db, dataDir, registry: reg, auth, pepper: 'p'.repeat(40), shareLinkKey: deriveShareLinkKey('s'.repeat(40)), baseURL: 'http://127.0.0.1', callModel });
     return { app, db };
   } finally {
     info.mockRestore();
@@ -46,7 +46,7 @@ async function signIn(target: Express, email: string, password: string) {
 const superadminOf = (h: Booted) => signIn(h.app, 'w@example.com', 'correct horse battery');
 
 async function anonymousOf(h: Booted, slug = 'good') {
-  const { token } = createShareLink(h.db, { app: slug, label: 't', maxUses: null, expiresAt: null, createdBy: 'w' });
+  const { token } = createShareLink(h.db, { app: slug, label: 't', maxUses: null, expiresAt: null, createdBy: 'w' }, deriveShareLinkKey('s'.repeat(40)));
   const agent = request.agent(h.app);
   await agent.post('/api/auth/phrase/join').send({ token, locale: 'pl' }).expect(200);
   return { agent };
@@ -236,6 +236,41 @@ describe('admin API edges', () => {
     const { body } = await s.post('/api/admin/apps/good/share-links').send({ label: 'fresh', maxUses: null, expiresAt: null }).expect(201);
     const listed = await s.get('/api/admin/apps/good/share-links').expect(200);
     expect(listed.body.links.find((l: { id: string }) => l.id === body.id).status).toBe('active');
+  });
+  it('share links: an admin copies an active link URL from the public origin, never the Host header', async () => {
+    const s = await superadminAgent();
+    const created = await s.post('/api/admin/apps/good/share-links').send({ label: 'copy', maxUses: null, expiresAt: null }).expect(201);
+    const listed = await s.get('/api/admin/apps/good/share-links').expect(200);
+    expect(listed.body.links.find((l: { id: string }) => l.id === created.body.id).copyable).toBe(true);
+    const res = await s.get(`/api/admin/apps/good/share-links/${created.body.id}/url`).set('Host', 'evil.example').expect(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.body).toEqual({ url: created.body.url });
+    expect(res.body.url.startsWith('http://127.0.0.1/good/welcome#t=')).toBe(true);
+  });
+  it('share links: a member cannot read the URL', async () => {
+    const s = await superadminAgent();
+    const created = await s.post('/api/admin/apps/good/share-links').send({ label: 'private', maxUses: null, expiresAt: null }).expect(201);
+    const { agent } = await anonymousAgent();
+    await agent.get(`/api/admin/apps/good/share-links/${created.body.id}/url`).expect(403);
+  });
+  it('share links: answers 404 not-copyable for revoked, legacy, unknown and malformed ids, without logging the token', async () => {
+    const s = await superadminAgent();
+    const revoked = await s.post('/api/admin/apps/good/share-links').send({ label: 'gone', maxUses: null, expiresAt: null }).expect(201);
+    await s.delete(`/api/admin/apps/good/share-links/${revoked.body.id}`).expect(204);
+    const legacy = await s.post('/api/admin/apps/good/share-links').send({ label: 'legacy', maxUses: null, expiresAt: null }).expect(201);
+    main.db.prepare('UPDATE share_link SET token_enc = NULL WHERE id = ?').run(legacy.body.id);
+    const listed = await s.get('/api/admin/apps/good/share-links').expect(200);
+    expect(listed.body.links.find((l: { id: string }) => l.id === legacy.body.id).copyable).toBe(false);
+    const live = await s.post('/api/admin/apps/good/share-links').send({ label: 'live', maxUses: null, expiresAt: null }).expect(201);
+    const { logged } = await withConsoleOutput(async () => {
+      for (const id of [revoked.body.id, legacy.body.id, 'not-a-uuid', crypto.randomUUID()]) {
+        const res = await s.get(`/api/admin/apps/good/share-links/${id}/url`).expect(404);
+        expect(res.body.code).toBe('not-copyable');
+        expect(res.body.message).toMatch(/create a new link/i);
+      }
+      await s.get(`/api/admin/apps/good/share-links/${live.body.id}/url`).expect(200);
+    });
+    expect(logged).not.toContain(live.body.url.split('#t=')[1]);
   });
   it('clears an override and rejects unknown prompt keys and versions', async () => {
     const s = await superadminAgent();

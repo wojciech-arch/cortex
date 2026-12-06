@@ -4,7 +4,7 @@ import { apiFetch, Button } from '@cortex/platform-ui';
 import { useCommonT } from '@cortex/platform-i18n';
 import { ErrorLine, useActionError } from './ErrorLine';
 
-interface Link { id: string; label: string; maxUses: number | null; uses: number; expiresAt: string | null; revokedAt: string | null; createdAt: string; status: LinkStatus }
+interface Link { id: string; label: string; maxUses: number | null; uses: number; expiresAt: string | null; revokedAt: string | null; createdAt: string; status: LinkStatus; copyable?: boolean }
 type LinkStatus = 'active' | 'used-up' | 'expired' | 'revoked';
 interface Banner { id: number; url: string; copy: CopyState }
 const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -22,6 +22,7 @@ export function LinksPanel({ slug }: { slug: string }) {
   const [banners, setBanners] = useState<Banner[]>([]);
   const nextBannerId = useRef(0);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [rowCopy, setRowCopy] = useState<Record<string, CopyState>>({});
   const errors = useActionError();
   const create = useMutation({
     ...errors.options,
@@ -58,6 +59,17 @@ export function LinksPanel({ slug }: { slug: string }) {
     setBanners((all) => all.map((b) => (b.id === banner.id ? { ...b, copy } : b)));
   }
 
+  async function copyRowUrl(id: string) {
+    let copy: CopyState = 'copied';
+    try {
+      const { url } = await apiFetch<{ url: string }>(`/api/admin/apps/${slug}/share-links/${id}/url`);
+      await navigator.clipboard.writeText(url);
+    } catch {
+      copy = 'failed';
+    }
+    setRowCopy((all) => ({ ...all, [id]: copy }));
+  }
+
   return (
     <section className="space-y-6">
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
@@ -78,10 +90,9 @@ export function LinksPanel({ slug }: { slug: string }) {
           {b.copy === 'failed' ? <p role="alert" className="text-sm text-red-700">{t('admin.copyFailed')}</p> : null}
         </div>
       ))}
-      <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-left">
+      <table className="block w-full text-sm md:table">
+        <thead className="max-md:sr-only">
+          <tr className="text-left md:table-row">
             <th scope="col" className="py-2 pr-2 font-medium">{t('admin.label')}</th>
             <th scope="col" className="pr-2 font-medium">{t('admin.uses')}</th>
             <th scope="col" className="pr-2 font-medium">{t('admin.expiresAt')}</th>
@@ -89,28 +100,33 @@ export function LinksPanel({ slug }: { slug: string }) {
             <th scope="col"><span className="sr-only" /></th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="block md:table-row-group">
           {(list.data?.links ?? []).map((l) => (
-            <tr key={l.id} className="border-t">
-              <td className="py-2 pr-2">{l.label}</td>
-              <td className="pr-2">{l.uses} / {l.maxUses ?? '∞'}</td>
-              <td className="pr-2">{l.expiresAt?.slice(0, 10) ?? '—'}</td>
-              <td className="pr-2"><span className={`rounded px-2 py-1 ${BADGE[l.status]}`}>{t(`admin.linkStatus.${l.status}`)}</span></td>
-              <td className="py-1 text-right">
+            <tr key={l.id} className="block space-y-1 border-t py-2 md:table-row md:space-y-0 md:py-0">
+              <td className="block font-medium md:table-cell md:py-2 md:pr-2 md:font-normal">{l.label}</td>
+              <td className="block md:table-cell md:pr-2"><span className="md:hidden">{t('admin.uses')}: </span>{l.uses} / {l.maxUses ?? '∞'}</td>
+              <td className="block md:table-cell md:pr-2"><span className="md:hidden">{t('admin.expiresAt')}: </span>{l.expiresAt?.slice(0, 10) ?? '—'}</td>
+              <td className="block md:table-cell md:pr-2"><span className={`rounded px-2 py-1 ${BADGE[l.status]}`}>{t(`admin.linkStatus.${l.status}`)}</span></td>
+              <td className="block pt-1 md:table-cell md:py-1 md:text-right">
                 {l.status !== 'active' ? null : confirming === l.id ? (
-                  <div className="flex flex-wrap justify-end gap-2">
+                  <div className="flex flex-wrap gap-2 md:justify-end">
                     <Button variant="danger" disabled={revoke.isPending} onClick={() => revoke.mutate(l.id)}>{t('admin.confirmRevoke')}</Button>
                     <Button variant="secondary" disabled={revoke.isPending} onClick={() => setConfirming(null)}>{t('admin.cancel')}</Button>
                   </div>
                 ) : (
-                  <Button variant="secondary" disabled={revoke.isPending} onClick={() => setConfirming(l.id)}>{t('admin.revoke')}</Button>
+                  <div className="flex flex-wrap gap-2 md:justify-end">
+                    {l.copyable ? (
+                      <Button variant="secondary" onClick={() => void copyRowUrl(l.id)}>{rowCopy[l.id] === 'copied' ? t('admin.copied') : t('admin.copyLink')}</Button>
+                    ) : null}
+                    <Button variant="secondary" disabled={revoke.isPending} onClick={() => setConfirming(l.id)}>{t('admin.revoke')}</Button>
+                  </div>
                 )}
+                {rowCopy[l.id] === 'failed' ? <p role="alert" className="mt-1 text-sm text-red-700">{t('admin.copyFailed')}</p> : null}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-      </div>
     </section>
   );
 }

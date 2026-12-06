@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openDb, runMigrations, type Db } from '@cortex/platform-db';
 import { aiMigrations } from '@cortex/platform-ai';
-import { CLIENT_IP_HEADER, createAuth, createShareLink, createSuperadmin, migratePlatformAuth, type CortexAuth } from '@cortex/platform-auth';
+import { CLIENT_IP_HEADER, createAuth, createShareLink, deriveShareLinkKey, createSuperadmin, migratePlatformAuth, type CortexAuth } from '@cortex/platform-auth';
 import type { RegistryEntry } from '@cortex/platform-server';
 import { createHost } from '../src/create-host';
 import { deleted, failingRegistry, faultyDeleteRegistry, healthyRegistry, registry } from './fixtures';
@@ -27,7 +27,7 @@ async function boot(reg: readonly RegistryEntry[], opts: { webDist?: string; bef
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
   try {
     const { app } = await createHost({
-      platformDb: db, dataDir, registry: reg, auth, pepper: 'p'.repeat(40), baseURL: 'http://127.0.0.1', webDist: opts.webDist,
+      platformDb: db, dataDir, registry: reg, auth, pepper: 'p'.repeat(40), shareLinkKey: deriveShareLinkKey('s'.repeat(40)), baseURL: 'http://127.0.0.1', webDist: opts.webDist,
       callModel: async () => ({ text: 'OK', inputTokens: 1, outputTokens: 1, finishReason: 'stop' }),
     });
     return { app, db, auth, dataDir, bootErrors: errors.mock.calls.flat().map(String).join('\n') };
@@ -43,7 +43,7 @@ async function superadminAgent(app: Express) {
   return agent;
 }
 async function anonymousAgent(h: Booted, slug = 'good') {
-  const { token } = createShareLink(h.db, { app: slug, label: 't', maxUses: null, expiresAt: null, createdBy: 'w' });
+  const { token } = createShareLink(h.db, { app: slug, label: 't', maxUses: null, expiresAt: null, createdBy: 'w' }, deriveShareLinkKey('s'.repeat(40)));
   const agent = request.agent(h.app);
   const res = await agent.post('/api/auth/phrase/join').send({ token, locale: 'pl' }).expect(200);
   return { agent, phrase: (res.body as { phrase: string }).phrase, token };

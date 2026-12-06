@@ -20,6 +20,8 @@ export interface HostDeps {
   auth: CortexAuth;
   callModel: CallModel;
   pepper: string;
+  /** Derived from BETTER_AUTH_SECRET by deriveShareLinkKey; encrypts share-link tokens so admins can copy a link again. */
+  shareLinkKey: Buffer;
   /** Public origin (CORTEX_BASE_URL); share-link URLs are built from it, never from the request Host header. */
   baseURL: string;
   webDist?: string;

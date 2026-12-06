@@ -13,4 +13,9 @@ export const authMigrations: readonly Migration[] = [
         user_id TEXT PRIMARY KEY, lookup TEXT NOT NULL UNIQUE, locale TEXT NOT NULL, created_at TEXT NOT NULL);
     `),
   },
+  {
+    id: 'auth-0002',
+    description: 'share link token encrypted for later copying',
+    up: (db) => db.exec('ALTER TABLE share_link ADD COLUMN token_enc TEXT'),
+  },
 ];

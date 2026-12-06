@@ -22,7 +22,8 @@ describe('LinksPanel', () => {
     fireEvent.change(screen.getByLabelText('Maks. użyć'), { target: { value: '30' } });
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz link' }));
     expect(await screen.findByText('https://x/aporia/welcome#t=abc')).toBeTruthy();
-    expect(screen.getByText(/nie pokażemy go ponownie/)).toBeTruthy();
+    expect(screen.getByText(/później z listy/)).toBeTruthy();
+    expect(screen.queryByText(/nie pokażemy/)).toBeNull();
     expect(JSON.parse(fetchMock.mock.calls[1]![1].body as string)).toEqual({ label: 'beta', maxUses: 30, expiresAt: null });
   });
 
@@ -129,5 +130,72 @@ describe('LinksPanel', () => {
     render(<QueryClientProvider client={client()}><LinksPanel slug="aporia" /></QueryClientProvider>);
     expect((await screen.findByRole('button', { name: 'Unieważnij' })).className).toContain('min-h-11');
     expect(screen.getByRole('button', { name: 'Utwórz link' }).className).toContain('min-h-11');
+  });
+
+  describe('copying a link from the list', () => {
+    const writeText = vi.fn();
+    const stubClipboard = (impl: () => Promise<void>) => {
+      writeText.mockReset().mockImplementation(impl);
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    };
+    const stubApi = (links: unknown[], urlReply: () => Response = () => json({ url: 'https://x/aporia/welcome#t=secret' })) => {
+      const fetchMock = vi.fn().mockImplementation(async (url: string) => (url.endsWith('/url') ? urlReply() : json({ links })));
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    };
+    const renderPanel = () => render(<QueryClientProvider client={client()}><LinksPanel slug="aporia" /></QueryClientProvider>);
+
+    it('offers Copy link only on active rows the server marks copyable, at 44 px', async () => {
+      stubApi([
+        link({ id: 'a', label: 'act', copyable: true }),
+        link({ id: 'l', label: 'legacy', copyable: false }),
+        link({ id: 'r', label: 'rev', status: 'revoked', copyable: false }),
+      ]);
+      renderPanel();
+      await screen.findByText('legacy');
+      const buttons = screen.getAllByRole('button', { name: 'Kopiuj link' });
+      expect(buttons).toHaveLength(1);
+      expect(buttons[0]!.className).toContain('min-h-11');
+      expect(screen.getAllByRole('button', { name: 'Unieważnij' })).toHaveLength(2);
+    });
+
+    it('fetches the URL on click, writes it to the clipboard and says Skopiowano', async () => {
+      stubClipboard(async () => {});
+      const fetchMock = stubApi([link({ id: 'a', copyable: true })]);
+      renderPanel();
+      fireEvent.click(await screen.findByRole('button', { name: 'Kopiuj link' }));
+      expect(await screen.findByRole('button', { name: 'Skopiowano' })).toBeTruthy();
+      expect(fetchMock.mock.calls.map(([u]) => u)).toContain('/api/admin/apps/aporia/share-links/a/url');
+      expect(writeText).toHaveBeenCalledWith('https://x/aporia/welcome#t=secret');
+      expect(document.body.textContent).not.toContain('secret');
+    });
+
+    it('does not keep the URL in the query cache', async () => {
+      stubClipboard(async () => {});
+      stubApi([link({ id: 'a', copyable: true })]);
+      const qc = client();
+      render(<QueryClientProvider client={qc}><LinksPanel slug="aporia" /></QueryClientProvider>);
+      fireEvent.click(await screen.findByRole('button', { name: 'Kopiuj link' }));
+      await screen.findByRole('button', { name: 'Skopiowano' });
+      expect(JSON.stringify(qc.getQueryCache().getAll().map((q) => q.state.data))).not.toContain('secret');
+    });
+
+    it('shows the copy-failed alert when the clipboard refuses', async () => {
+      stubClipboard(async () => { throw new Error('denied'); });
+      stubApi([link({ id: 'a', copyable: true })]);
+      renderPanel();
+      fireEvent.click(await screen.findByRole('button', { name: 'Kopiuj link' }));
+      expect((await screen.findByRole('alert')).textContent).toContain('Nie udało się skopiować');
+    });
+
+    it('shows the copy-failed alert when the server cannot give the URL', async () => {
+      stubClipboard(async () => {});
+      stubApi([link({ id: 'a', copyable: true })], () => json({ code: 'not-copyable', message: 'SERVER-DETAIL' }, 404));
+      renderPanel();
+      fireEvent.click(await screen.findByRole('button', { name: 'Kopiuj link' }));
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toContain('Nie udało się skopiować');
+      expect(writeText).not.toHaveBeenCalled();
+    });
   });
 });

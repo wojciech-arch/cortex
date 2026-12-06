@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Db } from '@cortex/platform-db';
+import { decryptToken, encryptToken } from './share-link-crypto';
 
 export interface ShareLinkInfo {
   id: string;
@@ -10,6 +11,8 @@ export interface ShareLinkInfo {
   revokedAt: string | null;
   createdAt: string;
   status: ShareLinkStatus;
+  /** True when the stored token can be revealed: the link is active and was created with an encrypted token. */
+  copyable: boolean;
 }
 
 export type ShareLinkStatus = 'active' | 'used-up' | 'expired' | 'revoked';
@@ -17,16 +20,16 @@ export type ShareLinkStatus = 'active' | 'used-up' | 'expired' | 'revoked';
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 export function createShareLink(
-  db: Db, input: { app: string; label: string; maxUses: number | null; expiresAt: Date | null; createdBy: string },
+  db: Db, input: { app: string; label: string; maxUses: number | null; expiresAt: Date | null; createdBy: string }, tokenKey: Buffer,
 ): { id: string; token: string } {
   if (input.maxUses !== null && (!Number.isInteger(input.maxUses) || input.maxUses < 1)) {
     throw new Error('Max uses must be a whole number ≥ 1, or empty for unlimited.');
   }
   const id = randomUUID();
   const token = randomBytes(24).toString('base64url');
-  db.prepare(`INSERT INTO share_link (id, app, token_hash, label, max_uses, expires_at, created_by, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(id, input.app, hashToken(token), input.label, input.maxUses, input.expiresAt?.toISOString() ?? null, input.createdBy, new Date().toISOString());
+  db.prepare(`INSERT INTO share_link (id, app, token_hash, token_enc, label, max_uses, expires_at, created_by, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(id, input.app, hashToken(token), encryptToken(tokenKey, id, token), input.label, input.maxUses, input.expiresAt?.toISOString() ?? null, input.createdBy, new Date().toISOString());
   return { id, token };
 }
 
@@ -55,14 +58,29 @@ export function consumeShareLink(db: Db, token: string, now: Date): ConsumeShare
   }).immediate();
 }
 
+interface ListRow extends Omit<ShareLinkInfo, 'status' | 'copyable'> { hasToken: number }
+
+const statusOf = (r: { revokedAt: string | null; expiresAt: string | null; maxUses: number | null; uses: number }, iso: string): ShareLinkStatus =>
+  r.revokedAt ? 'revoked' : r.expiresAt && r.expiresAt <= iso ? 'expired' : r.maxUses !== null && r.uses >= r.maxUses ? 'used-up' : 'active';
+
 export function listShareLinks(db: Db, app: string, now: Date = new Date()): ShareLinkInfo[] {
-  const rows = db.prepare(`SELECT id, label, max_uses AS maxUses, uses, expires_at AS expiresAt, revoked_at AS revokedAt, created_at AS createdAt
-    FROM share_link WHERE app = ? ORDER BY created_at DESC`).all(app) as Omit<ShareLinkInfo, 'status'>[];
+  const rows = db.prepare(`SELECT id, label, max_uses AS maxUses, uses, expires_at AS expiresAt, revoked_at AS revokedAt, created_at AS createdAt,
+    token_enc IS NOT NULL AS hasToken FROM share_link WHERE app = ? ORDER BY created_at DESC`).all(app) as ListRow[];
   const iso = now.toISOString();
-  return rows.map((r) => ({
-    ...r,
-    status: r.revokedAt ? 'revoked' : r.expiresAt && r.expiresAt <= iso ? 'expired' : r.maxUses !== null && r.uses >= r.maxUses ? 'used-up' : 'active',
-  }));
+  return rows.map(({ hasToken, ...r }) => {
+    const status = statusOf(r, iso);
+    return { ...r, status, copyable: status === 'active' && hasToken === 1 };
+  });
+}
+
+/** The raw token of one active link, or null when it cannot be shown: wrong app, not active, legacy row, or undecryptable. */
+export function revealShareLinkToken(db: Db, tokenKey: Buffer, app: string, id: string, now: Date = new Date()): string | null {
+  const row = db.prepare(`SELECT max_uses AS maxUses, uses, expires_at AS expiresAt, revoked_at AS revokedAt, token_enc AS tokenEnc
+    FROM share_link WHERE id = ? AND app = ?`).get(id, app) as
+    | { maxUses: number | null; uses: number; expiresAt: string | null; revokedAt: string | null; tokenEnc: string | null }
+    | undefined;
+  if (!row?.tokenEnc || statusOf(row, now.toISOString()) !== 'active') return null;
+  return decryptToken(tokenKey, id, row.tokenEnc);
 }
 
 export function revokeShareLink(db: Db, app: string, id: string): void {

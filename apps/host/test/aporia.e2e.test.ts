@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openDb, runMigrations } from '@cortex/platform-db';
 import { SAFETY_CHECK_SYSTEM, aiMigrations, type CallModel } from '@cortex/platform-ai';
-import { WORDLISTS, createAuth, createShareLink, createSuperadmin, migratePlatformAuth } from '@cortex/platform-auth';
+import { WORDLISTS, createAuth, createShareLink, deriveShareLinkKey, createSuperadmin, migratePlatformAuth } from '@cortex/platform-auth';
 import { createHost } from '../src/create-host';
 
 let crisisNext = false;
@@ -25,12 +25,12 @@ beforeAll(async () => {
   await migratePlatformAuth(auth, db);
   runMigrations(db, aiMigrations);
   await createSuperadmin(auth, db, { email: 'w@example.com', name: 'W', password: 'correct horse battery' });
-  ({ app } = await createHost({ platformDb: db, dataDir, auth, callModel, pepper: 'p'.repeat(40), baseURL: 'http://127.0.0.1',
+  ({ app } = await createHost({ platformDb: db, dataDir, auth, callModel, pepper: 'p'.repeat(40), shareLinkKey: deriveShareLinkKey('s'.repeat(40)), baseURL: 'http://127.0.0.1',
     registry: [{ slug: 'aporia', load: () => import('@cortex/app-aporia/server') }] }));
 });
 
 async function joinAporia() {
-  const { token } = createShareLink(db, { app: 'aporia', label: 'e2e', maxUses: null, expiresAt: null, createdBy: 'w' });
+  const { token } = createShareLink(db, { app: 'aporia', label: 'e2e', maxUses: null, expiresAt: null, createdBy: 'w' }, deriveShareLinkKey('s'.repeat(40)));
   const agent = request.agent(app);
   const res = await agent.post('/api/auth/phrase/join').send({ token, locale: 'pl' }).expect(200);
   return { agent, phrase: res.body.phrase as string };

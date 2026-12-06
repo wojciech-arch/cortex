@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { createLogger } from '@cortex/platform-core';
 import { openDb, runMigrations } from '@cortex/platform-db';
 import { aiMigrations } from '@cortex/platform-ai';
-import { WORDLISTS, createAuth, migratePlatformAuth } from '@cortex/platform-auth';
+import { WORDLISTS, createAuth, deriveShareLinkKey, migratePlatformAuth } from '@cortex/platform-auth';
 import { loadConfig } from './config';
 import { createHost } from './create-host';
 import { listen } from './listen';
@@ -28,5 +28,5 @@ const auth = createAuth({
 await migratePlatformAuth(auth, platformDb);
 runMigrations(platformDb, aiMigrations);
 
-const { app, loaded } = await createHost({ platformDb, dataDir: config.DATA_DIR, registry, auth, callModel: picked.callModel, pepper: config.PHRASE_PEPPER, baseURL: config.CORTEX_BASE_URL, webDist: config.WEB_DIST });
+const { app, loaded } = await createHost({ platformDb, dataDir: config.DATA_DIR, registry, auth, callModel: picked.callModel, pepper: config.PHRASE_PEPPER, shareLinkKey: deriveShareLinkKey(config.BETTER_AUTH_SECRET), baseURL: config.CORTEX_BASE_URL, webDist: config.WEB_DIST });
 listen(app, { port: config.PORT, host: config.HOST, apps: loaded.map((a) => `${a.slug}:${a.status}`) }, log);
