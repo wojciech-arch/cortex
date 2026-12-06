@@ -2,6 +2,7 @@ export const commonPl = {
   nav: { catalogue: 'Aplikacje', admin: 'Administracja', signOut: 'Wyloguj', language: 'Język',
     signOutConfirm: 'Zachowaj swoją frazę — będzie potrzebna, aby tu wrócić.', signOutAnyway: 'Wyloguj mimo to', stay: 'Zostań',
   },
+  theme: { label: 'Motyw', auto: 'Auto', light: 'Jasny', dark: 'Ciemny' },
   auth: {
     title: 'Logowanie administratora', email: 'E-mail', password: 'Hasło', submit: 'Zaloguj',
     failed: 'Nieprawidłowy e-mail lub hasło.', noAccess: 'Potrzebujesz linku zaproszenia, aby wejść do aplikacji.',

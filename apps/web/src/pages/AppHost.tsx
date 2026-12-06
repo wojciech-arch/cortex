@@ -1,10 +1,10 @@
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams, useRoutes } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { isLocale } from '@cortex/platform-core';
 import { addAppNamespace, useCommonT } from '@cortex/platform-i18n';
-import { Button, ErrorBoundary, Page, type AppWeb } from '@cortex/platform-ui';
+import { Button, ErrorBoundary, Page, useChromeTheme, type AppWeb } from '@cortex/platform-ui';
 import { useMe } from '../useMe';
 import { fetchCatalogue, isAppAdmin } from './Catalogue';
 
@@ -20,6 +20,8 @@ export function AppHost({ apps }: { apps: Readonly<Record<string, Loader>> }) {
   const { i18n } = useTranslation();
   const { pathname } = useLocation();
   const [attempt, setAttempt] = useState(0);
+  const { setThemeClass } = useChromeTheme();
+  useEffect(() => () => setThemeClass(null), [setThemeClass]);
   const signedIn = Boolean(useMe().data);
   const catalogue = useQuery({ queryKey: ['catalogue'], queryFn: fetchCatalogue, enabled: signedIn });
   const showAdmin = isAppAdmin(catalogue.data?.apps.find((a) => a.slug === slug)?.role);
@@ -28,8 +30,9 @@ export function AppHost({ apps }: { apps: Readonly<Record<string, Loader>> }) {
   const Lazy = useMemo(() => (loader ? lazy(async () => {
     const mod = await loader();
     await addAppNamespace(slug, mod.default.locales, isLocale(i18n.language) ? i18n.language : 'pl');
+    setThemeClass(mod.default.themeClass ?? null);
     return { default: () => <AppRoutes appWeb={mod.default} /> };
-  }) : null), [loader, slug, attempt]);
+  }) : null), [loader, slug, attempt, setThemeClass]);
 
   if (!Lazy) return <Page><p>{t('errors.notFound', { slug })}</p></Page>;
   return (

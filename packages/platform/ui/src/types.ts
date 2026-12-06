@@ -13,4 +13,6 @@ export interface AppWeb {
   adminRoutes: AdminRoute[];
   locales: Record<Locale, () => Promise<Record<string, unknown>>>;
   welcomeNotice?: ComponentType;
+  themeClass?: string;
+  ownNav?: boolean;
 }

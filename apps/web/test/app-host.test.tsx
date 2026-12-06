@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { Link, MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initI18n } from '@cortex/platform-i18n';
-import type { AppWeb } from '@cortex/platform-ui';
+import { ChromeThemeContext, useChromeTheme, type AppWeb } from '@cortex/platform-ui';
 import { AppHost } from '../src/pages/AppHost';
 
 beforeAll(async () => { await initI18n('pl'); });
@@ -25,6 +25,18 @@ const appWeb: AppWeb = {
   adminRoutes: [],
   locales: { pl: async () => ({}), en: async () => ({}) },
 };
+
+function ThemeProbe({ children }: { children: React.ReactNode }) {
+  const [themeClass, setThemeClass] = useState<string | null>(null);
+  return (
+    <ChromeThemeContext.Provider value={{ themeClass, setThemeClass }}>
+      <div data-testid="chrome" className={themeClass ?? undefined}>{children}</div>
+    </ChromeThemeContext.Provider>
+  );
+}
+function ChromeClass() {
+  return <p data-testid="seen">{useChromeTheme().themeClass ?? 'none'}</p>;
+}
 
 const future = { v7_startTransition: true, v7_relativeSplatPath: true } as const;
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
@@ -59,6 +71,29 @@ describe('AppHost', () => {
     await screen.findByText('home');
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(1));
     expect(screen.queryByRole('link', { name: 'Administracja' })).toBeNull();
+  });
+  it('puts the app theme class on the chrome wrapper and removes it on unmount', async () => {
+    const themed: AppWeb = { ...appWeb, themeClass: 'test-theme' };
+    const view = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/demo']} future={future}>
+          <ThemeProbe>
+            <Routes>
+              <Route path="/:slug/*" element={<AppHost apps={{ demo: async () => ({ default: themed }) }} />} />
+              <Route path="/away" element={<p>away</p>} />
+            </Routes>
+            <ChromeClass />
+            <Link to="/away">go away</Link>
+          </ThemeProbe>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByText('home');
+    await waitFor(() => expect(screen.getByTestId('chrome').className).toBe('test-theme'));
+    fireEvent.click(view.getByText('go away'));
+    await screen.findByText('away');
+    expect(screen.getByTestId('chrome').className).toBe('');
+    expect(screen.getByTestId('seen').textContent).toBe('none');
   });
   it('lazy-loads the app and renders its route', async () => {
     renderAt('/demo');

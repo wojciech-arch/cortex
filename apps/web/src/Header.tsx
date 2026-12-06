@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { LOCALES, isLocale, type Locale } from '@cortex/platform-core';
-import { apiFetch, Button } from '@cortex/platform-ui';
+import { apiFetch, Button, ThemeSwitch, useChromeTheme } from '@cortex/platform-ui';
 import { setLocale, useCommonT } from '@cortex/platform-i18n';
 import { errorText, isAbort } from './errorText';
 import { useMe } from './useMe';
@@ -14,6 +14,7 @@ export function Header() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const me = useMe().data;
+  const { themeClass } = useChromeTheme();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const current: Locale = isLocale(i18n.language) ? i18n.language : 'pl';
@@ -37,15 +38,16 @@ export function Header() {
   }
 
   return (
-    <header className="flex flex-wrap items-center justify-end gap-3 border-b border-stone-200 px-4 py-2 text-sm">
+    <header className="flex flex-wrap items-center justify-end gap-3 border-b border-[var(--chrome-line,#e7e5e4)] bg-[var(--chrome-bg,#fafaf9)] px-4 py-2 text-sm text-[var(--chrome-ink,#1c1917)]">
       <div role="group" aria-label={t('nav.language')} className="flex gap-1">
         {LOCALES.map((l) => (
           <button key={l} type="button" aria-pressed={l === current} onClick={() => void switchLocale(l)}
-            className="rounded px-2 py-1 ring-1 ring-stone-300 aria-pressed:bg-stone-900 aria-pressed:text-stone-50 focus-visible:outline focus-visible:outline-2">
+            className="rounded px-2 py-1 ring-1 ring-[var(--chrome-line,#e7e5e4)] aria-pressed:bg-[var(--chrome-pressed-bg,#1c1917)] aria-pressed:text-[var(--chrome-pressed-ink,#fafaf9)] focus-visible:outline focus-visible:outline-2">
             {l.toUpperCase()}
           </button>
         ))}
       </div>
+      {themeClass ? <ThemeSwitch /> : null}
       {me ? (
         confirming ? (
           <div className="flex flex-wrap items-center gap-2" role="alertdialog" aria-label={t('nav.signOut')}>

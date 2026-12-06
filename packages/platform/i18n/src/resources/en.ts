@@ -4,6 +4,7 @@ export const commonEn: CommonResources = {
   nav: { catalogue: 'Apps', admin: 'Admin', signOut: 'Sign out', language: 'Language',
     signOutConfirm: 'Keep your phrase — you need it to come back.', signOutAnyway: 'Sign out anyway', stay: 'Stay',
   },
+  theme: { label: 'Theme', auto: 'Auto', light: 'Light', dark: 'Dark' },
   auth: {
     title: 'Administrator sign-in', email: 'Email', password: 'Password', submit: 'Sign in',
     failed: 'Incorrect email or password.', noAccess: 'You need an invitation link to enter the apps.',

@@ -14,13 +14,9 @@ import { SessionPage } from './pages/SessionPage';
 import { Start } from './pages/Start';
 import { WelcomeNotice } from './pages/WelcomeNotice';
 
-export function AporiaTheme() {
-  return <div className="aporia-theme"><Outlet /></div>;
-}
-
 const appWeb: AppWeb = {
   routes: [{
-    element: <AporiaTheme />,
+    element: <Outlet />,
     children: [
       { index: true, element: <Home /> },
       { path: 'start', element: <Start /> },
@@ -41,6 +37,7 @@ const appWeb: AppWeb = {
     en: () => import('./locales/en').then((m) => m.aporiaEn),
   },
   welcomeNotice: WelcomeNotice,
+  themeClass: 'aporia-theme',
 };
 
 export default appWeb;
