@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { SAFETY_CHECK_SYSTEM, parseSafetyVerdict } from '../src/safety';
+import { createScriptedCallModel } from '../src/fake-model';
+import type { ModelRequest } from '../src/types';
+
+const base: ModelRequest = { provider: 'anthropic', modelId: 'fake', system: 'persona', messages: [{ role: 'user', content: 'Cześć' }], maxOutputTokens: 100 };
+
+describe('createScriptedCallModel', () => {
+  it('answers the safety check with a verdict the parser reads as ok', async () => {
+    const res = await createScriptedCallModel()({ ...base, system: SAFETY_CHECK_SYSTEM });
+    expect(parseSafetyVerdict(res.text)).toBe('ok');
+  });
+  it('answers every other request with a Polish reply of two sentences ending in one question', async () => {
+    const res = await createScriptedCallModel()(base);
+    expect(res.text.match(/[.?!](\s|$)/g)).toHaveLength(2);
+    expect(res.text.match(/\?/g)).toHaveLength(1);
+    expect(res.text.endsWith('?')).toBe(true);
+    expect(res.finishReason).toBe('stop');
+  });
+  it('is deterministic', async () => {
+    const model = createScriptedCallModel();
+    expect(await model(base)).toEqual(await model(base));
+  });
+});

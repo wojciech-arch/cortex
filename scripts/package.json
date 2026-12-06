@@ -2,6 +2,13 @@
   "name": "@cortex/scripts",
   "private": true,
   "type": "module",
-  "scripts": { "test": "vitest run" },
-  "devDependencies": { "vitest": "^2.1.9", "@types/node": "^22" }
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.9",
+    "@types/node": "^22",
+    "@cortex/app-aporia": "workspace:*",
+    "@cortex/platform-ui": "workspace:*"
+  }
 }

@@ -7,3 +7,4 @@ export * from './call-model';
 export * from './safety';
 export * from './prompts';
 export * from './app-ai';
+export * from './fake-model';
