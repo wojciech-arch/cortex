@@ -21,7 +21,7 @@ export const aporiaPl = {
     missing_many: 'Napisz jeszcze {{count}} znaków (minimum 20).', missing_other: 'Napisz jeszcze {{count}} znaku (minimum 20).',
     spread: 'Wybierz rozkład', draw: 'Wylosuj karty', notEnough: 'W talii jest za mało kart na ten rozkład.',
   },
-  card: { reveal: 'Odkryj kartę', rejected: 'Nie pasuje', signature: 'A P O R I A', intervention: 'Interwencja', essence: 'Esencja', potential: 'Potencjał', shadow: 'Cień', question: 'Pytanie konfrontacyjne', move: 'Ruch', position: 'Pozycja {{n}}' },
+  card: { reveal: 'Odkryj kartę', board: 'Karty rozkładu', rejected: 'Nie pasuje', signature: 'A P O R I A', intervention: 'Interwencja', essence: 'Esencja', potential: 'Potencjał', shadow: 'Cień', question: 'Pytanie konfrontacyjne', move: 'Ruch', position: 'Pozycja {{n}}' },
   session: { situation: 'Twoja sytuacja' },
   dialog: {
     you: 'Ty', guide: 'Aporia', placeholder: 'Twoja odpowiedź…', send: 'Wyślij', thinking: 'Aporia zastanawia się…',

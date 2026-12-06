@@ -98,6 +98,7 @@ function fakeServer(initial: Detail, opts: { dialog?: DialogHandler; patchStatus
   return { fetchMock, state };
 }
 
+const phoneList = () => within(document.querySelector('ol.md\\:hidden') as HTMLElement);
 const openPanel = async () => fireEvent.click(await screen.findByRole('button', { name: 'Otwórz dialog' }));
 const textbox = () => screen.getByRole('textbox', { name: 'Twoja odpowiedź…' }) as HTMLTextAreaElement;
 
@@ -121,10 +122,11 @@ describe('SessionPage — page and cards', () => {
   it('stacks every position with its label and meaning, face down, without a next-card stepper', async () => {
     fakeServer(detail(3, {}, { revealedAt: null }));
     mount();
-    expect(await screen.findAllByRole('button', { name: aporiaPl.card.reveal })).toHaveLength(3);
+    await screen.findByRole('heading', { level: 1 });
+    expect(phoneList().getAllByRole('button', { name: aporiaPl.card.reveal })).toHaveLength(3);
     for (const n of [1, 2, 3]) {
-      expect(screen.getByText(new RegExp(`Pozycja-${n}`))).toBeTruthy();
-      expect(screen.getByText(`Znaczenie ${n}`)).toBeTruthy();
+      expect(phoneList().getByText(new RegExp(`Pozycja-${n}`))).toBeTruthy();
+      expect(phoneList().getByText(`Znaczenie ${n}`)).toBeTruthy();
     }
     expect(screen.queryByRole('button', { name: /Następna karta/ })).toBeNull();
   });
@@ -135,31 +137,32 @@ describe('SessionPage — page and cards', () => {
     gap.cards = [sessionCard(0, { revealedAt: null }), sessionCard(2, { revealedAt: null })];
     const { fetchMock } = fakeServer(gap);
     mount();
-    expect(await screen.findByRole('heading', { name: 'Pozycja 1 · Pozycja-1' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Pozycja 2 · Pozycja-3' })).toBeTruthy();
-    fireEvent.click(screen.getAllByRole('button', { name: aporiaPl.card.reveal })[1] as HTMLElement);
+    await screen.findByRole('heading', { level: 1 });
+    expect(phoneList().getByRole('heading', { name: 'Pozycja 1 · Pozycja-1' })).toBeTruthy();
+    expect(phoneList().getByRole('heading', { name: 'Pozycja 2 · Pozycja-3' })).toBeTruthy();
+    fireEvent.click(phoneList().getAllByRole('button', { name: aporiaPl.card.reveal })[1] as HTMLElement);
     await waitFor(() => expect(calls(fetchMock)).toContain('POST /sessions/s1/cards/2/reveal'));
   });
 
   it('reveals a card through the reveal endpoint and never calls the dialog on its own', async () => {
     const { fetchMock } = fakeServer(detail(2, {}, { revealedAt: null }));
     mount();
-    const [first] = await screen.findAllByRole('button', { name: aporiaPl.card.reveal });
-    fireEvent.click(first as HTMLElement);
+    await screen.findByRole('heading', { level: 1 });
+    fireEvent.click(phoneList().getAllByRole('button', { name: aporiaPl.card.reveal })[0] as HTMLElement);
     await waitFor(() => expect(calls(fetchMock)).toContain('POST /sessions/s1/cards/0/reveal'));
-    expect(await screen.findByRole('heading', { name: /Karta 1/ })).toBeTruthy();
+    expect(await phoneList().findByRole('heading', { name: /Karta 1/ })).toBeTruthy();
     expect(calls(fetchMock).filter((c) => c.startsWith('POST'))).toEqual(['POST /sessions/s1/cards/0/reveal']);
   });
 
   it('turns a card back face down and shows the error on that card only when the reveal fails', async () => {
     fakeServer(detail(2, {}, { revealedAt: null }), { revealStatus: 500 });
     mount();
-    const [first] = await screen.findAllByRole('button', { name: aporiaPl.card.reveal });
-    fireEvent.click(first as HTMLElement);
-    const alert = await screen.findByText(aporiaPl.errors.internal);
-    expect(screen.getAllByText(aporiaPl.errors.internal)).toHaveLength(1);
+    await screen.findByRole('heading', { level: 1 });
+    fireEvent.click(phoneList().getAllByRole('button', { name: aporiaPl.card.reveal })[0] as HTMLElement);
+    const alert = await phoneList().findByText(aporiaPl.errors.internal);
+    expect(phoneList().getAllByText(aporiaPl.errors.internal)).toHaveLength(1);
     expect(alert.closest('li')?.textContent).toContain('Pozycja-1');
-    expect(screen.getAllByRole('button', { name: aporiaPl.card.reveal })).toHaveLength(2);
+    expect(phoneList().getAllByRole('button', { name: aporiaPl.card.reveal })).toHaveLength(2);
   });
 
   it('toggles "Nie pasuje" with aria-pressed and PATCHes rejected', async () => {
@@ -178,17 +181,19 @@ describe('SessionPage — page and cards', () => {
     s.cards[1] = { ...s.cards[1]!, card: { ...axiom, id: 'ax', name: 'CZAS' } };
     fakeServer(s);
     mount();
-    expect(await screen.findAllByLabelText(/Twój wgląd/)).toHaveLength(2);
-    expect(screen.getAllByText(new RegExp(aporiaPl.dialog.acceptMove))).toHaveLength(1);
+    await screen.findByRole('heading', { level: 1 });
+    expect(phoneList().getAllByLabelText(/Twój wgląd/)).toHaveLength(2);
+    expect(phoneList().getAllByText(new RegExp(aporiaPl.dialog.acceptMove))).toHaveLength(1);
   });
 
   it('flushes every unsaved trimmed insight before closing the session', async () => {
     const { fetchMock } = fakeServer(detail(2));
     mount();
-    const [a, b] = await screen.findAllByLabelText(/Twój wgląd/);
+    await screen.findByRole('heading', { level: 1 });
+    const [a, b] = phoneList().getAllByLabelText(/Twój wgląd/);
     fireEvent.change(a as HTMLElement, { target: { value: '  mój wgląd  ' } });
     fireEvent.change(b as HTMLElement, { target: { value: 'drugi' } });
-    expect(screen.getByText('9 / 300')).toBeTruthy();
+    expect(phoneList().getByText('9 / 300')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: aporiaPl.dialog.finish }));
     await waitFor(() => expect(calls(fetchMock).some((c) => c.endsWith('/close'))).toBe(true));
     expect(calls(fetchMock).filter((c) => !c.startsWith('GET'))).toEqual(['PATCH /sessions/s1/cards/0', 'PATCH /sessions/s1/cards/1', 'POST /sessions/s1/close']);
@@ -246,11 +251,12 @@ describe('SessionPage — DIALOG panel', () => {
   it('stays absent until every card is revealed, then opens on request without calling the AI', async () => {
     const { fetchMock } = fakeServer(detail(2, {}, { revealedAt: null }));
     mount();
-    const reveal = async () => fireEvent.click((await screen.findAllByRole('button', { name: aporiaPl.card.reveal }))[0] as HTMLElement);
-    await reveal();
-    await screen.findByRole('heading', { name: /Karta 1/ });
+    await screen.findByRole('heading', { level: 1 });
+    const reveal = () => fireEvent.click(phoneList().getAllByRole('button', { name: aporiaPl.card.reveal })[0] as HTMLElement);
+    reveal();
+    await phoneList().findByRole('heading', { name: /Karta 1/ });
     expect(screen.queryByText('DIALOG')).toBeNull();
-    await reveal();
+    reveal();
     expect(await screen.findByRole('heading', { level: 2, name: 'DIALOG' })).toBeTruthy();
     expect(screen.getByText('APORIA / PARTNER REFLEKSJI')).toBeTruthy();
     const header = screen.getByRole('region', { name: 'DIALOG' }).querySelector('header') as HTMLElement;

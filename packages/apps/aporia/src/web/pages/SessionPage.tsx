@@ -1,18 +1,17 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, CrisisScreen, Page } from '@cortex/platform-ui';
 import { api, type SessionCard } from '../api';
-import { AiText } from '../components/AiText';
 import { AppNav } from '../components/AppNav';
+import { CardDetail, sessionKey, useReveals } from '../components/CardDetail';
 import { DialogPanel } from '../components/DialogPanel';
 import { RevealCard } from '../components/RevealCard';
+import { SpreadBoard } from '../components/SpreadBoard';
 import { SignedOut } from '../components/SignedOut';
 import { isSignedOut } from '../errors';
 import { useAporiaT } from '../t';
 import { errorText } from '../useLocale';
-
-const sessionKey = (id: string) => ['aporia', 'session', id];
 
 export function SessionPage() {
   const { id = '' } = useParams();
@@ -85,31 +84,41 @@ function SessionView({ id }: { id: string }) {
     close.mutate();
   }
 
+  const board = s.cards.length >= 2;
+  const reading = board ? 'md:max-w-2xl' : '';
+  const detailOf = (c: SessionCard) => (
+    <CardDetail sessionId={id} card={c} open={isOpen} insightText={drafts[c.positionIdx] ?? c.insight ?? ''}
+      insightError={insight.variables?.pos === c.positionIdx ? insight.error : null}
+      onInsightChange={(text) => setDrafts((d) => ({ ...d, [c.positionIdx]: text }))}
+      onInsightBlur={() => void saveInsight(c)} />
+  );
+
   return (
-    <Page>
+    <Page className={board ? 'md:max-w-5xl' : ''}>
       <AppNav />
-      <h1 ref={heading} tabIndex={-1} className="text-3xl tracking-wide outline-none">{s.spread.name}</h1>
-      <figure className="mt-4">
+      <h1 ref={heading} tabIndex={-1} className={`text-3xl tracking-wide outline-none ${reading}`}>{s.spread.name}</h1>
+      <figure className={`mt-4 ${reading}`}>
         <figcaption className="sr-only">{t('session.situation')}</figcaption>
         <blockquote className="whitespace-pre-wrap border-l-2 border-[color:var(--aporia-accent)] pl-4 text-base italic leading-relaxed">{s.situation}</blockquote>
       </figure>
-      <ol className="mt-10 space-y-12">
-        {s.cards.map((c, i) => {
-          const position = s.spread.positions.find((p) => p.idx === c.positionIdx);
-          return (
-            <CardItem key={c.positionIdx} sessionId={id} card={c} number={i + 1} open={isOpen}
-              label={position?.label ?? ''} meaning={position?.meaning ?? ''}
-              insightText={drafts[c.positionIdx] ?? c.insight ?? ''}
-              insightError={insight.variables?.pos === c.positionIdx ? insight.error : null}
-              onInsightChange={(text) => setDrafts((d) => ({ ...d, [c.positionIdx]: text }))}
-              onInsightBlur={() => void saveInsight(c)} />
-          );
-        })}
-      </ol>
-      {!legacy && allRevealed && (isOpen || s.dialog.length > 0) ? <DialogPanel session={s} onCrisis={() => setCrisis(true)} /> : null}
+      {board ? (
+        <SpreadBoard sessionId={id} cards={s.cards} positions={s.spread.positions} open={isOpen} renderDetail={detailOf} />
+      ) : (
+        <ol className="mt-10">
+          {s.cards.map((c) => {
+            const position = s.spread.positions.find((p) => p.idx === c.positionIdx);
+            return (
+              <CardItem key={c.positionIdx} sessionId={id} card={c} open={isOpen} label={position?.label ?? ''} meaning={position?.meaning ?? ''}>
+                {detailOf(c)}
+              </CardItem>
+            );
+          })}
+        </ol>
+      )}
+      {!legacy && allRevealed && (isOpen || s.dialog.length > 0) ? <div className={reading}><DialogPanel session={s} onCrisis={() => setCrisis(true)} /></div> : null}
       {close.error ? <p role="alert" className="mt-6 text-base text-ap-alert">{errorText(close.error, t)}</p> : null}
       {isOpen ? (
-        <div className="mt-12">
+        <div className={`mt-12 ${reading}`}>
           <Button onClick={() => void finish(s.cards)} disabled={close.isPending || insight.isPending} className="w-full sm:w-auto">
             {t('dialog.finish')}
           </Button>
@@ -119,79 +128,21 @@ function SessionView({ id }: { id: string }) {
   );
 }
 
-interface CardItemProps {
-  sessionId: string;
-  card: SessionCard;
-  /** The card's place in the session, from 1. `card.positionIdx` may skip a position archived before the session started. */
-  number: number;
-  open: boolean;
-  label: string;
-  meaning: string;
-  insightText: string;
-  insightError: unknown;
-  onInsightChange: (text: string) => void;
-  onInsightBlur: () => void;
-}
-
-function CardItem({ sessionId, card, number, open, label, meaning, insightText, insightError, onInsightChange, onInsightBlur }: CardItemProps) {
+function CardItem({ sessionId, card, open, label, meaning, children }: { sessionId: string; card: SessionCard; open: boolean; label: string; meaning: string; children: ReactNode }) {
   const t = useAporiaT();
-  const qc = useQueryClient();
   const headingId = useId();
-  const insightId = useId();
-  const pos = card.positionIdx;
-  const [shown, setShown] = useState(card.revealedAt !== null);
-  const refresh = () => qc.invalidateQueries({ queryKey: sessionKey(sessionId) });
-  const reveal = useMutation({ mutationFn: () => api.revealCard(sessionId, pos), onError: () => setShown(false), onSettled: refresh });
-  const reject = useMutation({ mutationFn: (rejected: boolean) => api.patchCard(sessionId, pos, { rejected }), onSettled: refresh });
-  const move = useMutation({ mutationFn: (moveAccepted: boolean) => api.patchCard(sessionId, pos, { moveAccepted }), onSettled: refresh });
-  const rejected = reject.isPending && reject.variables !== undefined ? reject.variables : card.rejected;
-  const error = reveal.error ?? reject.error ?? move.error ?? insightError;
-
-  function onReveal() {
-    setShown(true);
-    if (open && card.revealedAt === null) reveal.mutate();
-  }
+  const reveals = useReveals(sessionId, open);
+  const error = reveals.errorFor(card);
 
   return (
     <li aria-labelledby={headingId}>
       <h2 id={headingId} className="text-sm font-medium uppercase tracking-[0.2em] text-ap-muted">
-        {t('card.position', { n: number })} · {label}
+        {t('card.position', { n: 1 })} · {label}
       </h2>
       <p className="mb-4 mt-1 text-base">{meaning}</p>
-      <RevealCard card={card.card} revealed={shown} onReveal={onReveal} describedBy={headingId} />
+      <RevealCard card={card.card} revealed={reveals.isShown(card)} onReveal={() => reveals.reveal(card)} describedBy={headingId} />
       {error ? <p role="alert" className="mt-3 text-base text-ap-alert">{errorText(error, t)}</p> : null}
-      {shown ? (
-        <div className="mt-4 space-y-4">
-          {card.messages.length > 0 ? (
-            <ol className="space-y-3">
-              {card.messages.map((m, i) => (
-                <li key={i} className={m.role === 'ai' ? 'text-base' : 'whitespace-pre-wrap border-l-2 border-ap-line pl-3 text-base text-ap-muted'}>
-                  <span className="sr-only">{m.role === 'ai' ? t('dialog.guide') : t('dialog.you')}: </span>
-                  {m.role === 'ai' ? <AiText text={m.body} /> : m.body}
-                </li>
-              ))}
-            </ol>
-          ) : null}
-          <button type="button" aria-pressed={rejected} disabled={!open || reject.isPending} onClick={() => reject.mutate(!rejected)}
-            className={`min-h-11 rounded-full border px-4 text-base disabled:opacity-60 ${rejected ? 'border-[color:var(--aporia-accent)] bg-[color:var(--aporia-accent)] text-[color:var(--aporia-ivory)]' : 'border-ap-line'}`}>
-            {t('card.rejected')}
-          </button>
-          <div>
-            <label htmlFor={insightId} className="block text-base">{t('dialog.insightLabel')}</label>
-            <input id={insightId} value={insightText} maxLength={300} disabled={!open} aria-describedby={`${insightId}-count`}
-              onChange={(e) => onInsightChange(e.target.value)} onBlur={onInsightBlur}
-              className="mt-1 min-h-11 w-full rounded border border-ap-line p-2 text-base" />
-            <p id={`${insightId}-count`} role="status" className="text-sm text-ap-muted">{insightText.trim().length} / 300</p>
-          </div>
-          {card.card.move ? (
-            <label className="flex min-h-11 items-center gap-3 text-base">
-              <input type="checkbox" className="h-5 w-5 shrink-0" checked={card.moveAccepted} disabled={!open || move.isPending}
-                onChange={(e) => move.mutate(e.target.checked)} />
-              <span>{t('dialog.acceptMove')}: <span className="italic">{card.card.move}</span></span>
-            </label>
-          ) : null}
-        </div>
-      ) : null}
+      {reveals.isShown(card) ? <div className="mt-4">{children}</div> : null}
     </li>
   );
 }

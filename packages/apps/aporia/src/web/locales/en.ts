@@ -23,7 +23,7 @@ export const aporiaEn: AporiaResources = {
     missing_many: 'Write {{count}} more characters (minimum 20).', missing_other: 'Write {{count}} more characters (minimum 20).',
     spread: 'Choose a spread', draw: 'Draw the cards', notEnough: 'The deck has too few cards for this spread.',
   },
-  card: { reveal: 'Reveal the card', rejected: "Doesn't fit", signature: 'A P O R I A', intervention: 'Intervention', essence: 'Essence', potential: 'Potential', shadow: 'Shadow', question: 'Confronting question', move: 'Move', position: 'Position {{n}}' },
+  card: { reveal: 'Reveal the card', board: 'Spread cards', rejected: "Doesn't fit", signature: 'A P O R I A', intervention: 'Intervention', essence: 'Essence', potential: 'Potential', shadow: 'Shadow', question: 'Confronting question', move: 'Move', position: 'Position {{n}}' },
   session: { situation: 'Your situation' },
   dialog: {
     you: 'You', guide: 'Aporia', placeholder: 'Your answer…', send: 'Send', thinking: 'Aporia is thinking…',
