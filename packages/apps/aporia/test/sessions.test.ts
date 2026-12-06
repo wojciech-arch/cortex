@@ -3,8 +3,8 @@ import {
   SessionError, answerCheckin, closeSession, closeStaleSessions, createSession, deleteSession, deleteUserData,
   dueCheckins, exportJournal, getSessionDetail, listJournal, revealCard, updateCard,
 } from '../src/server/sessions';
-import { createSpread, setSlotStatus, setSpreadStatus } from '../src/server/admin';
-import { getSpreadBySlug } from '../src/server/deck';
+import { createSpread, setCardStatus, setSlotStatus, setSpreadStatus } from '../src/server/admin';
+import { drawableCardIds, getSpreadBySlug } from '../src/server/deck';
 import { loadDialogInput } from '../src/server/dialog';
 import { freshDb as fullDeckDb, legacyMessage, translateAll, withoutAxioms } from './helpers';
 
@@ -401,5 +401,28 @@ describe('spread slots in sessions', () => {
     const author = (id: number) => db.prepare('SELECT updated_at, updated_by, updated_by_name FROM spread WHERE id = ?').get(id);
     expect(author(mine.id)).toEqual({ updated_at: T0.toISOString(), updated_by: null, updated_by_name: null });
     expect(author(theirs.id)).toEqual({ updated_at: T0.toISOString(), updated_by: 'a2', updated_by_name: 'Bob' });
+  });
+
+  it('deleteUserData clears the card author fields of that admin only', () => {
+    const db = freshDb();
+    setCardStatus(db, 'arcana-01', 'draft', A1, T0);
+    setCardStatus(db, 'arcana-02', 'draft', { id: 'a2', name: 'Bob' }, T0);
+    deleteUserData(db, 'a1');
+    const author = (id: string) => db.prepare('SELECT updated_at, updated_by, updated_by_name FROM card WHERE id = ?').get(id);
+    expect(author('arcana-01')).toEqual({ updated_at: T0.toISOString(), updated_by: null, updated_by_name: null });
+    expect(author('arcana-02')).toEqual({ updated_at: T0.toISOString(), updated_by: 'a2', updated_by_name: 'Bob' });
+  });
+
+  it('an archived card still renders in a past session and is not drawn again; a restored card is drawable', () => {
+    const db = freshDb();
+    const s = start(db);
+    const drawn = getSessionDetail(db, 'u1', s.id).cards[0]!.card;
+    setCardStatus(db, drawn.id, 'retired', A1, later(1));
+    const past = getSessionDetail(db, 'u1', s.id);
+    expect(past.cards[0]!.card).toMatchObject({ id: drawn.id, name: drawn.name });
+    expect(listJournal(db, 'u1', 'pl').find((j) => j.id === s.id)!.cards[0]!.name).toBe(drawn.name);
+    expect(drawableCardIds(db, 'pl')).not.toContain(drawn.id);
+    setCardStatus(db, drawn.id, 'published', A1, later(2));
+    expect(drawableCardIds(db, 'pl')).toContain(drawn.id);
   });
 });

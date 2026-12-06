@@ -14,6 +14,13 @@ describe('meta', () => {
   });
 });
 
+describe('card author migration', () => {
+  it('adds empty author columns to every existing card and keeps the rows', () => {
+    const db = freshDb();
+    expect(db.prepare(`SELECT count(*) FROM card WHERE updated_by IS NULL AND updated_by_name IS NULL`).pluck().get()).toBe(34);
+  });
+});
+
 describe('seed', () => {
   it('publishes the 25 atlas cards and retires the 9 draft-deck cards', () => {
     const db = freshDb();
@@ -269,7 +276,7 @@ describe('spread slots migration', () => {
     const texts = all(db, 'SELECT * FROM spread_text ORDER BY spread_id, locale');
     const positions = all(db, 'SELECT * FROM spread_position ORDER BY spread_id, idx, locale');
     const before = getSessionDetail(db, 'u1', 's1');
-    expect(runMigrations(db, migrations)).toEqual(['0010']);
+    expect(runMigrations(db, migrations)).toEqual(['0010', '0011']);
     expect(all(db, 'SELECT id, slug, card_count, status, sort FROM spread ORDER BY id')).toEqual(spreads);
     expect(all(db, 'SELECT * FROM spread_text ORDER BY spread_id, locale')).toEqual(texts);
     expect(all(db, 'SELECT * FROM spread_position ORDER BY spread_id, idx, locale')).toEqual(positions);

@@ -25,15 +25,18 @@ function stateOf(required: readonly (string | null | undefined)[]): TranslationS
   return n === required.length ? 'complete' : 'partial';
 }
 
-type CardTextField = 'name' | 'subtitle' | 'essence' | 'potential' | 'shadow' | 'question' | 'move';
+export type CardTextField = 'name' | 'subtitle' | 'essence' | 'potential' | 'shadow' | 'question' | 'move';
 const CARD_REQUIRED: readonly CardTextField[] = ['name', 'subtitle', 'essence', 'question'];
 const ARCANA_REQUIRED: readonly CardTextField[] = [...CARD_REQUIRED, 'potential', 'shadow', 'move'];
+
+/** The one list of fields a card must have in the main language: arcana need all seven, every other group (axioms and the retired draft deck) the base four. */
+export const requiredCardFields = (group: unknown): readonly CardTextField[] => (group === 'arcana' ? ARCANA_REQUIRED : CARD_REQUIRED);
 
 export function cardTranslationState(db: Db, cardId: string, locale: Locale): TranslationState {
   const group = db.prepare('SELECT "group" FROM card WHERE id = ?').pluck().get(cardId);
   const row = db.prepare('SELECT name, subtitle, essence, potential, shadow, question, move FROM card_text WHERE card_id = ? AND locale = ?')
     .get(cardId, locale) as Record<CardTextField, string | null> | undefined;
-  return stateOf((group === 'arcana' ? ARCANA_REQUIRED : CARD_REQUIRED).map((f) => row?.[f]));
+  return stateOf(requiredCardFields(group).map((f) => row?.[f]));
 }
 
 export function spreadTranslationState(db: Db, spreadId: number, locale: Locale): TranslationState {

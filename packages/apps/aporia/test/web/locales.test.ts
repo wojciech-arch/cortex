@@ -31,7 +31,7 @@ it('renders the card form in Polish with no English field labels', async () => {
     progress: { arcana: { published: 0, target: 22 }, axioms: { published: 0, target: 3 } }, cards: [],
   }), { status: 200 })));
   render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(CardsAdmin)));
-  fireEvent.click(await screen.findByRole('button', { name: 'Nowa karta' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Dodaj kartę' }));
   expect(screen.getAllByText(/Nazwa/).length).toBeGreaterThan(0);
   for (const english of [/^Name\b/, /^Purpose\b/, /^Label\b/, /^Subtitle\b/, /^Essence\b/]) expect(screen.queryByText(english)).toBeNull();
 });

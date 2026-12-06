@@ -2,7 +2,7 @@ import type { Locale } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
 import { getCardView } from './deck';
 import { firstFilled, inFallbackOrder } from './fallback';
-import { mainRequired } from './admin';
+import { mainRequired } from './admin-error';
 import { getMainLanguage } from './settings';
 import { ruleTranslationState, statesByLocale, type TranslationState } from './translations';
 

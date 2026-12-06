@@ -20,7 +20,7 @@ describe('server entry', () => {
       users: { lookup: () => [] }, log: { info: () => {}, warn: () => {}, error: () => {} },
     });
     expect(result.prompts).toEqual({ persona: DEFAULT_PERSONA });
-    expect(result.migrations.map((m) => m.id)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010']);
+    expect(result.migrations.map((m) => m.id)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011']);
     createSession(db, { userId: 'gone', locale: 'pl', situation: 'Wystarczająco długi opis sytuacji.', spreadSlug: 'pojedynczy-wglad' }, new Date());
     updateRule(db, 'manifest-1', { title: 'T', body: 'B' }, 'gone', new Date(), 'Gone Admin');
     setSpreadStatus(db, 1, 'published', { id: 'gone', name: 'Gone Admin' }, new Date());

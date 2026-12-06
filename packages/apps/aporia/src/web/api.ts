@@ -35,10 +35,14 @@ export interface CardTexts {
 }
 export type TranslationState = 'complete' | 'partial' | 'missing';
 export type Translations = Record<Locale, TranslationState>;
+export type CardStatus = 'draft' | 'published' | 'retired';
 export interface AdminCard {
-  id: string; group: CardGroup; number: number | null; status: 'draft' | 'published' | 'retired';
+  id: string; group: CardGroup; number: number | null; status: CardStatus; imagePath: string | null;
+  updatedAt: string; updatedBy: string | null; updatedByName: string | null;
   texts: Partial<Record<Locale, CardTexts>>; translations: Translations;
 }
+export interface CardSymbol { id: string; path: string }
+export interface NewCard { group: 'arcana' | 'axiom'; number: number | null; texts: CardTexts; imageId: string | null }
 export interface CardSave { group: CardGroup; number: number | null; texts: Partial<Record<Locale, CardTexts>> }
 export interface DeckProgress { arcana: { published: number; target: number }; axioms: { published: number; target: number } }
 export type SlotStatus = 'active' | 'archived';
@@ -80,7 +84,9 @@ export const api = {
   adminCards: () => apiFetch<{ cards: AdminCard[]; progress: DeckProgress; mainLanguage: Locale }>(`${base}/admin/cards`),
   saveCard: (id: string, body: CardSave) => apiFetch<AdminCard>(`${base}/admin/cards/${encodeURIComponent(id)}`, { method: 'PUT', json: body }),
   saveCardText: (id: string, locale: Locale, body: CardTexts) => apiFetch<void>(`${base}/admin/cards/${encodeURIComponent(id)}/texts/${locale}`, { method: 'PUT', json: body }),
-  setCardStatus: (id: string, status: 'draft' | 'published') => apiFetch<void>(`${base}/admin/cards/${encodeURIComponent(id)}/status`, { method: 'POST', json: { status } }),
+  cardSymbols: () => apiFetch<{ symbols: CardSymbol[] }>(`${base}/admin/cards/symbols`),
+  createCard: (body: NewCard) => apiFetch<AdminCard>(`${base}/admin/cards`, { method: 'POST', json: body }),
+  setCardStatus: (id: string, status: CardStatus) => apiFetch<void>(`${base}/admin/cards/${encodeURIComponent(id)}/status`, { method: 'POST', json: { status } }),
   adminSpreads: () => apiFetch<{ spreads: AdminSpread[]; mainLanguage: Locale }>(`${base}/admin/spreads`),
   saveSpreadTexts: (id: number, locale: Locale, body: SpreadTexts) => apiFetch<void>(`${base}/admin/spreads/${id}/texts/${locale}`, { method: 'PUT', json: body }),
   setSpreadStatus: (id: number, status: AdminSpread['status']) => apiFetch<void>(`${base}/admin/spreads/${id}/status`, { method: 'POST', json: { status } }),

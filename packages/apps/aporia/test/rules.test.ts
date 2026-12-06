@@ -124,7 +124,7 @@ describe('loadRulesBlock', () => {
     const db = freshDb();
     const czas = db.prepare(`SELECT name, question FROM card_text WHERE card_id = 'axiom-czas' AND locale = 'pl'`).get() as { name: string; question: string };
     expect(loadRulesBlock(db)).toContain(`- ${czas.name}: ${czas.question}`);
-    setCardStatus(db, 'axiom-czas', 'draft');
+    setCardStatus(db, 'axiom-czas', 'draft', { id: 'a1', name: 'Anna' }, new Date('2026-12-05T10:00:00Z'));
     expect(loadRulesBlock(db)).not.toContain(czas.question);
   });
   it('keeps every safeguard at the start even after a principle is rewritten to contradict it', () => {

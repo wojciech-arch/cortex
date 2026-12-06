@@ -221,5 +221,6 @@ export function deleteUserData(db: Db, userId: string): void {
     db.prepare('DELETE FROM session_start WHERE user_id = ?').run(userId);
     db.prepare('UPDATE rule SET updated_by = NULL, updated_by_name = NULL WHERE updated_by = ?').run(userId);
     db.prepare('UPDATE spread SET updated_by = NULL, updated_by_name = NULL WHERE updated_by = ?').run(userId);
+    db.prepare('UPDATE card SET updated_by = NULL, updated_by_name = NULL WHERE updated_by = ?').run(userId);
   })();
 }

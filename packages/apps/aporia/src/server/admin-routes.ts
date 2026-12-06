@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { LOCALES } from '@cortex/platform-core';
 import type { AppServerContext } from '@cortex/platform-server';
 import {
-  AdminError, MAX_SLOTS, addSlot, createSpread, getAdminCard, listAdminCards, listAdminSpreads, deckProgress, saveCard, saveCardText, saveSpreadTexts,
+  AdminError, MAX_SLOTS, addSlot, createCard, createSpread, getAdminCard, listCardSymbols, listAdminCards, listAdminSpreads, deckProgress, saveCard, saveCardText, saveSpreadTexts,
   setCardStatus, setSlotStatus, setSpreadStatus, stats, type Actor,
 } from './admin';
 import { RuleEdgeError, RuleNotFoundError, SAFEGUARDS, createRule, listAdminRules, moveRule, saveRuleText, setRuleStatus, updateRule } from './rules';
@@ -12,6 +12,7 @@ import { TranslationError } from './translations';
 
 const ADMIN_STATUS: Record<AdminError['code'], number> = {
   invalid: 400, 'not-found': 404, precondition: 409, 'main-required': 400, 'positions-required': 400, 'too-many-slots': 400, 'last-slot': 409,
+  'number-taken': 409, 'bad-symbol': 400, 'last-card': 409,
 };
 
 const Field = z.string().max(4000);
@@ -22,10 +23,14 @@ const Text = z.object({
 }).strict();
 const CardBody = z.object({
   group: z.enum(['arcana', 'axiom', 'major', 'water', 'air', 'fire', 'earth']),
-  number: z.number().int().min(0).max(22).nullable(),
+  number: z.number().int().min(0).max(99).nullable(),
   texts: z.object({ pl: Text.optional(), en: Text.optional() }).strict(),
 }).strict();
-const Status = z.object({ status: z.enum(['draft', 'published']) }).strict();
+// imageId is checked against the allowed list in createCard, so an unknown id gets the bad-symbol code, not a bare 400.
+const NewCardBody = z.object({
+  group: z.enum(['arcana', 'axiom']), number: z.number().int().nullable().default(null), texts: Text, imageId: z.string().max(64).nullable().default(null),
+}).strict();
+const Status = z.object({ status: z.enum(['draft', 'published', 'retired']) }).strict();
 const SpreadName = z.string().max(80);
 const SlotLabel = z.string().max(80);
 const SlotBody = z.object({ label: SlotLabel, meaning: Field }).strict();
@@ -60,7 +65,14 @@ export function adminRouter(ctx: AppServerContext, now: () => Date = () => new D
   const r = Router();
   r.use(ctx.requireRole('admin'));
 
+  const actor = (res: Response): Actor => {
+    const user = ctx.currentUser(res);
+    return { id: user.id, name: user.name };
+  };
+
   r.get('/cards', (_req, res) => { res.json({ cards: listAdminCards(db), progress: deckProgress(db), mainLanguage: getMainLanguage(db) }); });
+  r.get('/cards/symbols', (_req, res) => { res.json({ symbols: listCardSymbols() }); });
+  r.post('/cards', (req, res) => { res.status(201).json(createCard(db, NewCardBody.parse(req.body), actor(res), now())); });
   r.get('/cards/:id', (req, res) => {
     const c = getAdminCard(db, cardId(req));
     if (!c) throw new AdminError('not-found', 'No such card. Check the id or create it first.');
@@ -68,18 +80,14 @@ export function adminRouter(ctx: AppServerContext, now: () => Date = () => new D
   });
   r.put('/cards/:id', (req, res) => {
     const b = CardBody.parse(req.body);
-    res.json(saveCard(db, { id: cardId(req), group: b.group, number: b.number, texts: b.texts }, now()));
+    res.json(saveCard(db, { id: cardId(req), group: b.group, number: b.number, texts: b.texts }, actor(res), now()));
   });
   r.put('/cards/:id/texts/:locale', (req, res) => {
-    saveCardText(db, cardId(req), LocaleParam.parse(req.params['locale']), Text.parse(req.body), now());
+    saveCardText(db, cardId(req), LocaleParam.parse(req.params['locale']), Text.parse(req.body), actor(res), now());
     res.status(204).end();
   });
-  r.post('/cards/:id/status', (req, res) => { setCardStatus(db, cardId(req), Status.parse(req.body).status); res.status(204).end(); });
+  r.post('/cards/:id/status', (req, res) => { setCardStatus(db, cardId(req), Status.parse(req.body).status, actor(res), now()); res.status(204).end(); });
 
-  const actor = (res: Response): Actor => {
-    const user = ctx.currentUser(res);
-    return { id: user.id, name: user.name };
-  };
   r.get('/spreads', (_req, res) => { res.json({ spreads: listAdminSpreads(db), mainLanguage: getMainLanguage(db) }); });
   r.post('/spreads', (req, res) => { res.status(201).json(createSpread(db, NewSpreadBody.parse(req.body), actor(res), now())); });
   r.put('/spreads/:id/texts/:locale', (req, res) => {

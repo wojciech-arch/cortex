@@ -16,34 +16,76 @@ beforeAll(async () => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const konstrukcja = { name: 'KONSTRUKCJA', subtitle: 'Porządek i nieprzewidywalność', archetype: 'Architekt', essence: 'e', potential: 'p', shadow: 's', question: 'q', move: 'm', authorNotes: 'Lazarus i Folkman' };
+const author = { imagePath: null, updatedAt: '2026-12-06T10:00:00.000Z', updatedBy: 'a1', updatedByName: 'Anna Admin' };
+const symbols = Array.from({ length: 25 }, (_, i) => ({ id: `symbol-${i + 1}`, path: `/apps/aporia/cards/symbol-${i + 1}.svg` }));
 const list = {
   mainLanguage: 'pl',
   progress: { arcana: { published: 21, target: 22 }, axioms: { published: 3, target: 3 } },
   cards: [
-    { id: 'arcana-01', group: 'arcana', number: 1, status: 'published', texts: { pl: konstrukcja }, translations: { pl: 'complete', en: 'missing' } },
-    { id: 'architekt', group: 'major', number: null, status: 'retired', texts: { pl: { ...konstrukcja, name: 'Architekt', archetype: null, essence: null, authorNotes: null } }, translations: { pl: 'complete', en: 'missing' } },
+    { id: 'arcana-01', group: 'arcana', number: 1, status: 'published', ...author, texts: { pl: konstrukcja }, translations: { pl: 'complete', en: 'missing' } },
+    { id: 'architekt', group: 'major', number: null, status: 'retired', ...author, updatedByName: null, texts: { pl: { ...konstrukcja, name: 'Architekt', archetype: null, essence: null, authorNotes: null } }, translations: { pl: 'complete', en: 'missing' } },
   ],
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
 describe('CardsAdmin', () => {
-  it('shows arcana and axiom progress and lists cards with their languages and status', async () => {
+  it('shows arcana and axiom progress and lists live cards with their languages and status', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(list)));
     wrap(<CardsAdmin />);
     expect(await screen.findByText('Arcana: 21 / 22, Aksjomaty: 3 / 3')).toBeTruthy();
     expect(screen.getByText('KONSTRUKCJA')).toBeTruthy();
-    expect(screen.getAllByText('pl')).toHaveLength(2);
-    expect(screen.getByText('archiwalna')).toBeTruthy();
+    expect(screen.getAllByText('pl')).toHaveLength(1);
+    expect(screen.getByText('opublikowana')).toBeTruthy();
+    expect(screen.queryByText('Architekt', { selector: 'td button' })).toBeNull();
   });
 
-  it('offers no publish toggle on a retired row', async () => {
+  it('keeps archived cards in a collapsed Zarchiwizowane list and restores one as published', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValue(json(list));
+    vi.stubGlobal('fetch', fetchMock);
+    wrap(<CardsAdmin />);
+    const summary = await screen.findByText('Zarchiwizowane (1)');
+    expect((summary.closest('details') as HTMLDetailsElement).open).toBe(false);
+    fireEvent.click(screen.getByText('Przywróć'));
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(2));
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toContain('/admin/cards/architekt/status');
+    expect(JSON.parse(String(init.body))).toEqual({ status: 'published' });
+  });
+
+  it('archives a card with Archiwizuj, which sends the retired status', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValue(json(list));
+    vi.stubGlobal('fetch', fetchMock);
+    wrap(<CardsAdmin />);
+    fireEvent.click(await screen.findByText('Archiwizuj'));
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(2));
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toContain('/admin/cards/arcana-01/status');
+    expect(JSON.parse(String(init.body))).toEqual({ status: 'retired' });
+  });
+
+  it.each([
+    ['last-card', aporiaPl.errors.lastCard],
+    ['main-incomplete', aporiaPl.admin.card.mainIncomplete],
+    ['number-taken', aporiaPl.errors.numberTaken],
+  ])('shows translated copy for %s when a status change is refused', async (code, copy) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json(list)).mockResolvedValueOnce(json({ code, message: 'raw' }, 409)).mockResolvedValue(json(list)));
+    wrap(<CardsAdmin />);
+    fireEvent.click(await screen.findByText('Archiwizuj'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(copy));
+    expect(document.body.textContent).not.toContain('raw');
+  });
+
+  it('shows who last changed the card in the editor, and the deleted-user label when the name is gone', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(list)));
     wrap(<CardsAdmin />);
-    const retiredRow = (await screen.findByText('archiwalna')).closest('tr')!;
-    expect(retiredRow.querySelectorAll('button')).toHaveLength(1);
-    expect(screen.queryByText('Opublikuj')).toBeNull();
-    expect(screen.getAllByText('Wycofaj')).toHaveLength(1);
+    fireEvent.click(await screen.findByText('KONSTRUKCJA'));
+    expect(screen.getByText(/Ostatnia zmiana: .* · Anna Admin/)).toBeTruthy();
+    cleanup();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ ...list, cards: [{ ...list.cards[0], updatedByName: null }] })));
+    wrap(<CardsAdmin />);
+    fireEvent.click(await screen.findByText('KONSTRUKCJA'));
+    expect(screen.getByText(/· \(usunięty użytkownik\)/)).toBeTruthy();
   });
 
   it('edits the archetype and author notes in the main language, and sends blank optional fields as null', async () => {
@@ -114,6 +156,75 @@ describe('CardsAdmin', () => {
     fireEvent.click((await screen.findAllByText('Wycofaj'))[0]!);
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(aporiaPl.errors.precondition));
     expect(document.body.textContent).not.toContain('raw server text');
+  });
+});
+
+describe('AddCardForm', () => {
+  const open = async (fetchMock: ReturnType<typeof vi.fn>) => {
+    vi.stubGlobal('fetch', fetchMock);
+    wrap(<CardsAdmin />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Dodaj kartę' }));
+    await screen.findByLabelText('Numer');
+  };
+  const route = (created: Response = json({ ...list.cards[0], id: 'arcana-23' }, 201)) => vi.fn((url: string, init?: RequestInit) => {
+    if (url.endsWith('/admin/cards/symbols')) return Promise.resolve(json({ symbols }));
+    if (url.endsWith('/admin/cards') && init?.method === 'POST') return Promise.resolve(created);
+    return Promise.resolve(json(list));
+  });
+  const fill = () => {
+    fireEvent.change(screen.getByLabelText('Numer'), { target: { value: '23' } });
+    for (const [label, value] of [['Nazwa (słowo kluczowe)', 'MASKA'], ['Podtytuł (napięcie)', 'Rola'], ['Pytanie', 'Kim jesteś?']] as const) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    }
+  };
+
+  it('offers a symbol picker of 26 pressed-state buttons, 44 px each, with Bez symbolu pressed first', async () => {
+    await open(route());
+    await waitFor(() => expect(document.querySelectorAll('[role="group"] button')).toHaveLength(26));
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('[role="group"] button')];
+    expect(buttons[0]!.textContent).toBe('Bez symbolu');
+    expect(buttons[0]!.getAttribute('aria-pressed')).toBe('true');
+    expect(buttons.slice(1).every((b) => b.className.includes('h-11') && b.className.includes('w-11'))).toBe(true);
+    expect(buttons[0]!.className).toMatch(/min-h-11/);
+    fireEvent.click(buttons[3]!);
+    expect(buttons[3]!.getAttribute('aria-pressed')).toBe('true');
+    expect(buttons[0]!.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('asks for a number only for an arcanum', async () => {
+    await open(route());
+    fireEvent.change(screen.getByLabelText('Grupa'), { target: { value: 'axiom' } });
+    expect(screen.queryByLabelText('Numer')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Grupa'), { target: { value: 'arcana' } });
+    expect(screen.getByLabelText('Numer')).toBeTruthy();
+  });
+
+  it('posts the main-language text, the number and the chosen symbol, then opens the new card', async () => {
+    const fetchMock = route();
+    await open(fetchMock);
+    await waitFor(() => expect(document.querySelectorAll('[role="group"] button')).toHaveLength(26));
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: 'symbol-4' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dodaj kartę', description: '' }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true));
+    const [url, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST') as [string, RequestInit];
+    expect(url).toMatch(/\/admin\/cards$/);
+    expect(JSON.parse(String(init.body))).toEqual({
+      group: 'arcana', number: 23, imageId: 'symbol-4',
+      texts: { name: 'MASKA', subtitle: 'Rola', archetype: null, essence: null, potential: null, shadow: null, question: 'Kim jesteś?', move: null, authorNotes: null },
+    });
+    expect(await screen.findByText('Zapisano.')).toBeTruthy();
+  });
+
+  it('shows translated copy for number-taken and bad-symbol, never the raw server text', async () => {
+    for (const [code, copy] of [['number-taken', aporiaPl.errors.numberTaken], ['bad-symbol', aporiaPl.errors.badSymbol]] as const) {
+      await open(route(json({ code, message: 'raw' }, 400)));
+      fill();
+      fireEvent.click(screen.getAllByRole('button', { name: 'Dodaj kartę' }).at(-1)!);
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(copy));
+      expect(document.body.textContent).not.toContain('raw');
+      cleanup();
+    }
   });
 });
 

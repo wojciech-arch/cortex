@@ -3,8 +3,12 @@ import { LOCALES } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
 import { getMainLanguage } from './settings';
 import { activeSlotIdx, type SpreadStatus } from './deck';
-import { TranslationError, cardTranslationState, spreadTranslationState, statesByLocale, type TranslationState } from './translations';
+import { TranslationError, cardTranslationState, requiredCardFields, spreadTranslationState, statesByLocale, type TranslationState } from './translations';
+import { AdminError, mainRequired } from './admin-error';
+import { ATLAS_CARDS } from './seed/atlas.pl';
 import type { CardGroup } from './seed/cards.pl';
+
+export { AdminError };
 
 export interface AdminCardTexts {
   name: string; subtitle: string; archetype: string | null; essence: string | null;
@@ -12,30 +16,14 @@ export interface AdminCardTexts {
 }
 type CardStatus = 'draft' | 'published' | 'retired';
 export interface AdminCard {
-  id: string; group: CardGroup; number: number | null; status: CardStatus;
+  id: string; group: CardGroup; number: number | null; status: CardStatus; imagePath: string | null;
+  updatedAt: string; updatedBy: string | null; updatedByName: string | null;
   texts: Partial<Record<Locale, AdminCardTexts>>; translations: Record<Locale, TranslationState>;
 }
 
 const GROUPS: readonly CardGroup[] = ['arcana', 'axiom', 'major', 'water', 'air', 'fire', 'earth'];
 
-function requiredFields(group: CardGroup): (keyof AdminCardTexts)[] {
-  if (group === 'arcana') return ['name', 'subtitle', 'essence', 'potential', 'shadow', 'question', 'move'];
-  if (group === 'axiom') return ['name', 'subtitle', 'essence', 'question'];
-  return ['name', 'subtitle', 'potential', 'shadow', 'question', 'move'];
-}
-
-const missingFields = (group: CardGroup, t: AdminCardTexts) => requiredFields(group).filter((f) => !t[f]?.trim());
-
-export function mainRequired(missing: readonly string[], locale: Locale): AdminError {
-  return new AdminError('main-required', `The main language (${locale}) needs every required field: fill in ${missing.join(', ')}. Only translations may be left blank.`);
-}
-
-export class AdminError extends Error {
-  constructor(readonly code: 'invalid' | 'not-found' | 'precondition' | 'main-required' | 'positions-required' | 'too-many-slots' | 'last-slot', message: string) {
-    super(message);
-    this.name = 'AdminError';
-  }
-}
+const missingFields = (group: CardGroup, t: AdminCardTexts) => requiredCardFields(group).filter((f) => !t[f]?.trim());
 
 function cardTexts(db: Db, id: string): Partial<Record<Locale, AdminCardTexts>> {
   const rows = db.prepare(`SELECT locale, name, subtitle, archetype, essence, potential, shadow, question, move, author_notes AS authorNotes
@@ -44,16 +32,18 @@ function cardTexts(db: Db, id: string): Partial<Record<Locale, AdminCardTexts>> 
 }
 
 type CardRow = Omit<AdminCard, 'texts' | 'translations'>;
+const SELECT_CARD = `SELECT id, "group" AS "group", number, status, image_path AS imagePath, updated_at AS updatedAt,
+  updated_by AS updatedBy, updated_by_name AS updatedByName FROM card`;
 const withTexts = (db: Db, r: CardRow): AdminCard => ({ ...r, texts: cardTexts(db, r.id), translations: statesByLocale((l) => cardTranslationState(db, r.id, l)) });
 
 export function listAdminCards(db: Db): AdminCard[] {
-  const rows = db.prepare(`SELECT id, "group" AS "group", number, status FROM card
+  const rows = db.prepare(`${SELECT_CARD}
     ORDER BY CASE "group" WHEN 'arcana' THEN 0 WHEN 'axiom' THEN 1 ELSE 2 END, "group", number, id`).all() as CardRow[];
   return rows.map((r) => withTexts(db, r));
 }
 
 export function getAdminCard(db: Db, id: string): AdminCard | null {
-  const r = db.prepare('SELECT id, "group" AS "group", number, status FROM card WHERE id = ?').get(id) as CardRow | undefined;
+  const r = db.prepare(`${SELECT_CARD} WHERE id = ?`).get(id) as CardRow | undefined;
   return r ? withTexts(db, r) : null;
 }
 
@@ -75,11 +65,24 @@ function checkCardText(db: Db, group: CardGroup, locale: Locale, t: AdminCardTex
   if (missing.length) throw mainRequired(missing, locale);
 }
 
+const MAX_ARCANA_NUMBER = 99;
+
+function assertNumberFree(db: Db, group: CardGroup, number: number | null, exceptId: string): void {
+  if (group !== 'arcana' || number === null) return;
+  const owner = db.prepare(`SELECT id FROM card WHERE "group" = 'arcana' AND number = ? AND id != ?`).pluck().get(number, exceptId) as string | undefined;
+  if (owner) throw new AdminError('number-taken', `Arcanum number ${number} already belongs to ${owner}. Pick a free number from 1 to ${MAX_ARCANA_NUMBER}.`);
+}
+
+const stampCard = (db: Db, id: string, actor: Actor, now: Date): void => {
+  db.prepare('UPDATE card SET updated_at = ?, updated_by = ?, updated_by_name = ? WHERE id = ?').run(now.toISOString(), actor.id, actorName(actor), id);
+};
+
 /** Saves the card and the languages given in `texts`; a language left out keeps its stored text. */
-export function saveCard(db: Db, input: { id: string; group: CardGroup; number: number | null; texts: Partial<Record<Locale, AdminCardTexts>> }, now: Date): AdminCard {
+export function saveCard(db: Db, input: { id: string; group: CardGroup; number: number | null; texts: Partial<Record<Locale, AdminCardTexts>> }, actor: Actor, now: Date): AdminCard {
   if (!/^[a-z][a-z0-9-]{1,40}$/.test(input.id)) throw new AdminError('invalid', 'Card id must start with a lowercase letter and use only lowercase letters, digits and hyphens (e.g. "maska").');
   if (!GROUPS.includes(input.group)) throw new AdminError('invalid', `Group must be one of: ${GROUPS.join(', ')}.`);
-  if (input.number !== null && (!Number.isInteger(input.number) || input.number < 0 || input.number > 22)) throw new AdminError('invalid', 'Number must be 0–22 or empty.');
+  if (input.number !== null && (!Number.isInteger(input.number) || input.number < 0 || input.number > MAX_ARCANA_NUMBER)) throw new AdminError('invalid', `Number must be 0–${MAX_ARCANA_NUMBER} or empty.`);
+  assertNumberFree(db, input.group, input.number, input.id);
   for (const locale of LOCALES) {
     const t = input.texts[locale];
     if (t) checkCardText(db, input.group, locale, t);
@@ -87,12 +90,13 @@ export function saveCard(db: Db, input: { id: string; group: CardGroup; number: 
   db.transaction(() => {
     const iso = now.toISOString();
     db.prepare(`INSERT INTO card (id, "group", number, status, created_at, updated_at) VALUES (?, ?, ?, 'draft', ?, ?)
-      ON CONFLICT (id) DO UPDATE SET "group" = excluded."group", number = excluded.number, updated_at = excluded.updated_at`)
+      ON CONFLICT (id) DO UPDATE SET "group" = excluded."group", number = excluded.number`)
       .run(input.id, input.group, input.number, iso, iso);
     for (const locale of LOCALES) {
       const t = input.texts[locale];
       if (t) upsertCardText(db, input.id, locale, t);
     }
+    stampCard(db, input.id, actor, now);
   })();
   const saved = getAdminCard(db, input.id);
   if (!saved) throw new AdminError('not-found', `Card "${input.id}" could not be saved. Try again.`);
@@ -100,27 +104,83 @@ export function saveCard(db: Db, input: { id: string; group: CardGroup; number: 
 }
 
 /** Writes one language of an existing card. The main language must be complete; a translation may have blanks. */
-export function saveCardText(db: Db, id: string, locale: Locale, texts: AdminCardTexts, now: Date): AdminCard {
+export function saveCardText(db: Db, id: string, locale: Locale, texts: AdminCardTexts, actor: Actor, now: Date): AdminCard {
   const card = getAdminCard(db, id);
   if (!card) throw new AdminError('not-found', `No card "${id}". Reload the card list.`);
   checkCardText(db, card.group, locale, texts);
   db.transaction(() => {
     upsertCardText(db, id, locale, texts);
-    db.prepare('UPDATE card SET updated_at = ? WHERE id = ?').run(now.toISOString(), id);
+    stampCard(db, id, actor, now);
   })();
   return getAdminCard(db, id) ?? card;
 }
 
-export function setCardStatus(db: Db, id: string, status: 'draft' | 'published'): void {
+export interface CardSymbol { id: string; path: string }
+
+/** Symbols are the 25 files shipped in public/cards, named after the atlas card ids; nothing is uploaded. */
+export function listCardSymbols(): CardSymbol[] {
+  return ATLAS_CARDS.map((c) => ({ id: c.id, path: `/apps/aporia/cards/${c.id}.svg` }));
+}
+
+function cardId(db: Db, group: CardGroup, number: number | null, texts: AdminCardTexts): string {
+  if (group === 'arcana') return `arcana-${String(number).padStart(2, '0')}`;
+  const base = `axiom-${spreadSlug(texts.name).slice(0, 34).replace(/-+$/, '')}`;
+  const taken = new Set(db.prepare('SELECT id FROM card WHERE id = ? OR id LIKE ?').pluck().all(base, `${base}-%`) as string[]);
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
+/** Adds a draft arcanum or axiom with its main-language text. A blank or missing actor name is stored as null, which the admin UI shows as a deleted user. */
+export function createCard(db: Db, input: { group: 'arcana' | 'axiom'; number: number | null; texts: AdminCardTexts; imageId: string | null }, actor: Actor, now: Date): AdminCard {
+  const { group, texts } = input;
+  const number = group === 'arcana' ? input.number : null;
+  if (group === 'arcana' && (number === null || !Number.isInteger(number) || number < 1 || number > MAX_ARCANA_NUMBER)) {
+    throw new AdminError('invalid', `An arcanum needs a whole number from 1 to ${MAX_ARCANA_NUMBER}. Enter one that no other arcanum has.`);
+  }
+  const symbol = input.imageId === null ? null : listCardSymbols().find((s) => s.id === input.imageId);
+  if (symbol === undefined) throw new AdminError('bad-symbol', 'That symbol is not one of the 25 allowed. Choose one in the symbol picker, or pick "no symbol".');
+  const main = getMainLanguage(db);
+  const missing = missingFields(group, texts);
+  if (missing.length) throw mainRequired(missing, main);
+  assertNumberFree(db, group, number, '');
+  const id = cardId(db, group, number, texts);
+  const iso = now.toISOString();
+  db.transaction(() => {
+    db.prepare(`INSERT INTO card (id, "group", number, status, image_path, created_at, updated_at, updated_by, updated_by_name) VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?)`)
+      .run(id, group, number, symbol?.path ?? null, iso, iso, actor.id, actorName(actor));
+    upsertCardText(db, id, main, texts);
+  })();
+  const created = getAdminCard(db, id);
+  if (!created) throw new AdminError('not-found', `Card "${id}" could not be created. Try again.`);
+  return created;
+}
+
+export type CardStatusChange = 'draft' | 'published' | 'retired';
+
+/** Publishing (and restoring, which is publishing again) needs the main language complete; archiving the last published card is refused. */
+export function setCardStatus(db: Db, id: string, status: CardStatusChange, actor: Actor, now: Date): void {
   const card = getAdminCard(db, id);
   if (!card) throw new AdminError('not-found', `No card "${id}". Check the id or create the card first.`);
-  if (card.status === 'retired') {
-    throw new AdminError('precondition', 'This card is retired from the atlas deck and cannot be published or unpublished. Edit it only for the archive.');
+  if (card.status === status) return;
+  if (card.status === 'retired' && status === 'draft') {
+    throw new AdminError('precondition', 'An archived card comes back as published. Restore it, then unpublish it if it should wait.');
   }
-  if (status === 'published' && !Object.values(card.texts).some((t) => missingFields(card.group, t).length === 0)) {
-    throw new AdminError('precondition', `Add the complete card text (${requiredFields(card.group).join(', ')}) in at least one language before publishing.`);
+  if (status === 'published') {
+    const main = getMainLanguage(db);
+    if (cardTranslationState(db, id, main) !== 'complete') {
+      const missing = card.texts[main] ? missingFields(card.group, card.texts[main]) : requiredCardFields(card.group);
+      throw new TranslationError('main-incomplete', `Complete the main-language (${main}) text of "${id}" (${missing.join(', ')}) before publishing or restoring it.`, [id], 1);
+    }
   }
-  db.prepare('UPDATE card SET status = ? WHERE id = ?').run(status, id);
+  if (status === 'retired' && card.status === 'published') {
+    const published = db.prepare(`SELECT count(*) FROM card WHERE status = 'published'`).pluck().get() as number;
+    if (published <= 1) throw new AdminError('last-card', 'This is the last published card, and archiving it would leave nothing to draw. Publish another card first.');
+  }
+  db.transaction(() => {
+    db.prepare('UPDATE card SET status = ? WHERE id = ?').run(status, id);
+    stampCard(db, id, actor, now);
+  })();
 }
 
 export function deckProgress(db: Db): { arcana: { published: number; target: 22 }; axioms: { published: number; target: 3 } } {
