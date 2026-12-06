@@ -42,7 +42,7 @@ export function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/no-access" element={<NoAccess appSlugs={Object.keys(webApps)} />} />
             <Route path="/:slug/welcome" element={<Welcome apps={webApps} />} />
-            <Route path="/:slug/restore" element={<Restore />} />
+            <Route path="/:slug/restore" element={<Restore apps={webApps} />} />
             <Route path="/:slug/admin/*" element={signedIn ? <AdminShell apps={webApps} /> : <Navigate to="/login" replace />} />
             <Route path="/:slug/*" element={<AppHost apps={webApps} />} />
           </Routes>

@@ -110,6 +110,14 @@ describe('Header menu', () => {
     expect(screen.queryByRole('link', { name: 'Administracja' })).toBeNull();
   });
 
+  it('renders Administracja as a full-width 44 px menu row like Wyloguj, not a bare text link', () => {
+    renderHeader({ me: { name: 'Ewa', isAnonymous: false }, headerApp: aporia(true), path: '/aporia' });
+    open();
+    const admin = screen.getByRole('link', { name: 'Administracja' }).className.split(' ');
+    for (const c of ['flex', 'min-h-11', 'w-full', 'rounded-md', 'px-4', 'font-medium', 'ring-1']) expect(admin).toContain(c);
+    expect(admin).not.toContain('underline');
+  });
+
   it('closes the panel when Administracja is followed', () => {
     renderHeader({ headerApp: aporia(true), path: '/aporia' });
     open();

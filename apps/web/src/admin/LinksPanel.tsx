@@ -61,9 +61,9 @@ export function LinksPanel({ slug }: { slug: string }) {
   return (
     <section className="space-y-6">
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-        <label className="block text-sm">{t('admin.label')}<input name="label" required maxLength={80} className="mt-1 block rounded border p-2" /></label>
-        <label className="block text-sm">{t('admin.maxUses')}<input name="maxUses" type="number" min={1} step={1} placeholder={t('admin.unlimited')} className="mt-1 block w-28 rounded border p-2" /></label>
-        <label className="block text-sm">{t('admin.expiresAt')}<input name="expiresAt" type="date" min={localDate(new Date())} className="mt-1 block rounded border p-2" /></label>
+        <label className="block text-sm">{t('admin.label')}<input name="label" required maxLength={80} className="mt-1 block min-h-11 rounded border p-2" /></label>
+        <label className="block text-sm">{t('admin.maxUses')}<input name="maxUses" type="number" min={1} step={1} placeholder={t('admin.unlimited')} className="mt-1 block min-h-11 w-28 rounded border p-2" /></label>
+        <label className="block text-sm">{t('admin.expiresAt')}<input name="expiresAt" type="date" min={localDate(new Date())} className="mt-1 block min-h-11 rounded border p-2" /></label>
         <Button type="submit" disabled={create.isPending}>{t('admin.createLink')}</Button>
       </form>
       <ErrorLine error={errors.error ?? list.error} />

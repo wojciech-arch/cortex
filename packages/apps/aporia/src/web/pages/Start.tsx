@@ -63,7 +63,7 @@ export function Start() {
                 <label key={s.slug} className={`rounded-lg border border-ap-line p-3 has-[:checked]:border-ap-accent has-[:checked]:bg-ap-card has-[:focus-visible]:outline has-[:focus-visible]:outline-2 ${short ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
                   <input type="radio" name="spread" value={s.slug} checked={spreadSlug === s.slug} disabled={short} onChange={() => setSpreadSlug(s.slug)} className="sr-only" />
                   <span className="block text-base">{s.name}</span>
-                  <span className="block text-sm text-ap-muted">{s.purpose}</span>
+                  <span className="block text-base text-ap-muted">{s.purpose}</span>
                   {short ? <span className="mt-1 block text-sm text-ap-alert">{t('start.notEnough')}</span> : null}
                 </label>
               );

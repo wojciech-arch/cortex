@@ -88,6 +88,26 @@ describe('SpreadBoard', () => {
     expect(g.getByRole('button', { name: 'Karta 1' }).getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('gives revealed compact faces the card palette: ivory arcana, accent axiom; face-down cards keep the back', async () => {
+    const d = detail(3, [0, 1]);
+    const [first, second] = d.cards;
+    if (!first || !second) throw new Error('fixture needs three cards');
+    first.card = { ...first.card, imagePath: '/apps/aporia/cards/arcana-01.svg' };
+    second.card = { ...second.card, group: 'axiom', imagePath: '/apps/aporia/cards/axiom-czas.svg' };
+    fakeServer(d);
+    mount();
+    const g = await grid();
+    const arcana = g.getByRole('button', { name: 'Karta 1' });
+    const axiom = g.getByRole('button', { name: 'Karta 2' });
+    const down = g.getByRole('button', { name: aporiaPl.card.reveal });
+    expect([arcana.dataset.variant, axiom.dataset.variant, down.dataset.variant]).toEqual(['arcana', 'axiom', undefined]);
+    for (const face of [arcana, axiom]) {
+      expect(face.className.split(' ')).toContain('aporia-face');
+      expect(face.className.split(' ')).not.toContain('bg-ap-card');
+    }
+    expect(down.className.split(' ')).toContain('bg-ap-card');
+  });
+
   it('selects the revealed card on load', async () => {
     fakeServer(detail(3, [2]));
     mount();

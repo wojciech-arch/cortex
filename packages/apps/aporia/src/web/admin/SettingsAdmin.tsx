@@ -41,8 +41,8 @@ export function SettingsAdmin() {
   }
   const field = (name: 'sessionsPerDay' | 'dialogTurns' | 'checkinDays', min: number, max: number) => (
     <label className="block text-sm">{t(`admin.${name}`)}
-      <input name={name} type="number" min={min} max={max} defaultValue={data[name]} className="mt-1 block w-28 rounded border p-2" />
-      <span className="text-xs text-stone-600">{t('admin.range', { min, max })}</span>
+      <input name={name} type="number" min={min} max={max} defaultValue={data[name]} className="mt-1 block min-h-11 w-28 rounded border p-2 text-base" />
+      <span className="text-sm text-stone-600">{t('admin.range', { min, max })}</span>
     </label>
   );
   return (

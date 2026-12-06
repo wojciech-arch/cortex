@@ -66,5 +66,7 @@ export const commonEn: CommonResources = {
     passwordConfirm: 'Repeat password', passwordMismatch: 'The passwords do not match. Type the same password in both fields.',
     setPassword: 'Set new password', savePassword: 'Save password', passwordChanged: 'Password changed. This person is signed out on all devices.',
     attached: 'This person already has an account, so they were added to the app. They keep their current password; it is not changed.',
+    aiTask: { _safety: { label: 'Safety check', description: 'Checks every user message before it reaches the model.' } },
+    aiSource: { default: 'default', env: 'from an environment variable', override: 'overridden' },
   },
 };

@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { initI18n } from '@cortex/platform-i18n';
+import { addAppNamespace, initI18n } from '@cortex/platform-i18n';
 import { AiPanel } from '../src/admin/AiPanel';
 import { MembersPanel } from '../src/admin/MembersPanel';
 import { PromptsPanel } from '../src/admin/PromptsPanel';
@@ -149,6 +149,34 @@ describe('AiPanel', () => {
       const put = fetchMock.mock.calls.find((c) => (c[1] as RequestInit | undefined)?.method === 'PUT');
       expect(JSON.parse((put![1] as RequestInit).body as string)).toMatchObject({ modelId: 'gpt-x' });
     });
+  });
+
+  it('names tasks and model sources in Polish, never by raw id or the English server description', async () => {
+    await addAppNamespace('labelled', { pl: async () => ({ aiTasks: { reading: { label: 'Odczyt karty', description: 'Odczyt karty i dialog o jednej karcie' } } }), en: async () => ({}) }, 'pl');
+    const row = (task: string, description: string) => ({ task, tier: 'trivial', description, provider: 'anthropic', modelId: 'm', source: 'default' });
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json({
+      tasks: [row('reading', 'Card reading and dialog for one card'), row('_safety', 'Platform safety check on every user message')],
+      budgetUsd: 5, spentUsd: 0, usage: [{ task: 'reading', calls: 6, costUsd: 0.001 }, { task: '_safety', calls: 6, costUsd: 0.001 }],
+    })));
+    wrap(<AiPanel slug="labelled" />);
+    expect(await screen.findByText('Odczyt karty')).toBeTruthy();
+    expect(screen.getByText('Odczyt karty i dialog o jednej karcie')).toBeTruthy();
+    expect(screen.getByText('Kontrola bezpieczeństwa')).toBeTruthy();
+    expect(screen.getAllByText('domyślny')).toHaveLength(2);
+    expect(screen.getByText('Odczyt karty: 6 · $0.001')).toBeTruthy();
+    expect(screen.getByText('Kontrola bezpieczeństwa: 6 · $0.001')).toBeTruthy();
+    const text = document.body.textContent ?? '';
+    for (const raw of ['Card reading', 'Platform safety', 'default', 'reading', '_safety']) expect(text).not.toContain(raw);
+  });
+
+  it('keeps inputs and buttons at 44 px and hints at 14 px or more', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json(ai)));
+    wrap(<AiPanel slug="demo" />);
+    await screen.findByLabelText('Dostawca');
+    const fields = [screen.getByLabelText(/Budżet/), screen.getByLabelText('Dostawca'), screen.getByLabelText('Model')];
+    for (const f of fields) expect(f.className.split(' ')).toContain('min-h-11');
+    for (const b of screen.getAllByRole('button')) expect(b.className.split(' ')).toContain('min-h-11');
+    expect(document.querySelector('.text-xs')).toBeNull();
   });
 
   it('confirms a saved budget and clears a stale error on the next success', async () => {

@@ -24,6 +24,15 @@ describe('--ui-* variables keep the neutral look outside themed apps', () => {
     expect(cls).toContain('hover:bg-[var(--ui-secondary-hover-bg,#f5f5f4)]');
   });
 
+  it('danger button falls back to red-700 with white text and red-800 hover', () => {
+    render(<Button variant="danger">Usuń</Button>);
+    const cls = screen.getByRole('button').className;
+    expect(cls).toContain('bg-[var(--ui-danger-bg,#b91c1c)]');
+    expect(cls).toContain('text-[color:var(--ui-danger-ink,#ffffff)]');
+    expect(cls).toContain('hover:bg-[var(--ui-danger-hover-bg,#991b1b)]');
+    expect(cls.split(' ')).toContain('min-h-11');
+  });
+
   it('crisis card falls back to white on stone-300 with inherited ink and stone-600 note', async () => {
     await initI18n('pl');
     render(<CrisisScreen />);

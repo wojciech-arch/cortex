@@ -10,6 +10,11 @@ function filled(sections: readonly Section[]): [string, string][] {
   return sections.flatMap(([label, value]) => (value ? [[label, value] as [string, string]] : []));
 }
 
+/** Which face palette a card wears; the compact board face and the full card must agree. */
+export function faceVariant(card: Card): 'arcana' | 'axiom' {
+  return card.imagePath && card.group === 'axiom' ? 'axiom' : 'arcana';
+}
+
 export function CardView({ card }: { card: Card }) {
   const t = useAporiaT();
   return card.imagePath ? <AtlasCard card={card} imagePath={card.imagePath} t={t} /> : <LegacyCard card={card} t={t} />;
@@ -22,7 +27,7 @@ function AtlasCard({ card, imagePath, t }: { card: Card; imagePath: string; t: T
     : [[t('card.essence'), card.essence], [t('card.potential'), card.potential], [t('card.shadow'), card.shadow],
       [t('card.question'), card.question], [t('card.move'), card.move]]);
   return (
-    <article data-variant={axiom ? 'axiom' : 'arcana'} className="aporia-card w-full rounded-xl px-5 py-6 shadow-sm sm:px-8">
+    <article data-variant={faceVariant(card)} className="aporia-card aporia-face w-full rounded-xl px-5 py-6 shadow-sm sm:px-8">
       <header className="flex flex-col items-center text-center">
         <p aria-hidden="true" className="text-xs font-medium tracking-[0.3em]">{t('card.signature')}</p>
         <img src={imagePath} alt="" className="my-6 aspect-square w-40 max-w-full sm:w-48" />
@@ -48,7 +53,7 @@ function LegacyCard({ card, t }: { card: Card; t: T }) {
     [t('card.question'), card.question], [t('card.move'), card.move],
   ]);
   return (
-    <article data-variant="arcana" className="aporia-card w-full rounded-xl p-6 shadow-sm">
+    <article data-variant="arcana" className="aporia-card aporia-face w-full rounded-xl p-6 shadow-sm">
       <p className="text-xs uppercase tracking-[0.25em] opacity-70">{t(`admin.groups.${card.group}`)} · {card.subtitle}</p>
       <h2 className="mb-4 mt-1 text-3xl uppercase tracking-widest">{roman}{card.name}</h2>
       <dl className="space-y-3">

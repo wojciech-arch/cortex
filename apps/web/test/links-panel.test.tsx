@@ -26,6 +26,14 @@ describe('LinksPanel', () => {
     expect(JSON.parse(fetchMock.mock.calls[1]![1].body as string)).toEqual({ label: 'beta', maxUses: 30, expiresAt: null });
   });
 
+  it('keeps the create form at 44 px: every field and the button', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ links: [] })));
+    render(<QueryClientProvider client={client()}><LinksPanel slug="aporia" /></QueryClientProvider>);
+    const fields = [await screen.findByLabelText('Etykieta'), screen.getByLabelText('Maks. użyć'), screen.getByLabelText('Wygasa')];
+    for (const f of fields) expect(f.className.split(' ')).toContain('min-h-11');
+    expect(screen.getByRole('button', { name: 'Utwórz link' }).className.split(' ')).toContain('min-h-11');
+  });
+
   it('shows localized copy, not the server message, when creation fails', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(json({ links: [] }))

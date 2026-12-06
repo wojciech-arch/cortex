@@ -46,6 +46,14 @@ describe('screen registry', () => {
     ];
     expect(pinned.map(([id]) => { const s = byId.get(id); return [id, s?.role, s?.setup]; })).toEqual(pinned);
   });
+  it('opens the archived sections before the archived admin shots', () => {
+    const archived = screens.filter((s) => s.id.endsWith('-archived') && s.route.startsWith('/aporia/admin'));
+    expect(archived.map((s) => [s.id, s.setup])).toEqual([
+      ['admin-cards-archived', 'expand-archived'],
+      ['admin-rules-archived', 'expand-archived'],
+      ['admin-spreads-archived', 'expand-archived'],
+    ]);
+  });
   it('uses unique ids', () => {
     const ids = screens.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);

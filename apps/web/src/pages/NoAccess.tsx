@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Page } from '@cortex/platform-ui';
 import { useCommonT } from '@cortex/platform-i18n';
 
-const linkClass = 'underline focus-visible:outline focus-visible:outline-2';
+const linkClass = 'inline-flex min-h-11 items-center underline focus-visible:outline focus-visible:outline-2';
 
 export function NoAccess({ appSlugs }: { appSlugs: readonly string[] }) {
   const t = useCommonT();

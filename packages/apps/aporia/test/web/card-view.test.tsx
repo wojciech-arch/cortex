@@ -90,6 +90,14 @@ describe('CardView', () => {
     expect(screen.getByRole('article').dataset.variant).toBe('arcana');
   });
 
+  it('paints every face through the shared face class, so dark mode keeps arcana ivory and axioms on the accent', () => {
+    for (const c of [atlasView('arcana-01'), atlasView('axiom-czas'), card]) {
+      render(<CardView card={c} />);
+      expect(screen.getByRole('article').className.split(' ')).toContain('aporia-face');
+      cleanup();
+    }
+  });
+
   it('keeps the text-only layout for a legacy card without a symbol', () => {
     render(<CardView card={card} />);
     expect(document.querySelector('img')).toBeNull();

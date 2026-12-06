@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initI18n, addAppNamespace } from '@cortex/platform-i18n';
 import { aporiaPl } from '../../src/web/locales/pl';
 import { aporiaEn } from '../../src/web/locales/en';
+import { SymbolPicker } from '../../src/web/admin/SymbolPicker';
 import { CardsAdmin } from '../../src/web/admin/CardsAdmin';
 import { SettingsAdmin } from '../../src/web/admin/SettingsAdmin';
 import appWeb from '../../src/web/index';
@@ -185,6 +186,17 @@ describe('CardsAdmin', () => {
       expect(putBody(fetchMock)).not.toHaveProperty('imageId');
     });
 
+    it('spaces the tiles 12 px apart and shows the ivory axiom symbols on their accent face', () => {
+      const mixed = [{ id: 'arcana-01', path: '/apps/aporia/cards/arcana-01.svg' }, { id: 'axiom-czas', path: '/apps/aporia/cards/axiom-czas.svg' }];
+      wrap(<SymbolPicker symbols={mixed} value="axiom-czas" onChange={() => {}} />);
+      const arcana = screen.getByRole('button', { name: 'Symbol arcana-01' });
+      const axiom = screen.getByRole('button', { name: 'Symbol axiom-czas' });
+      expect(axiom.className.split(' ')).toContain('bg-[#9e4c3b]');
+      expect(axiom.className.split(' ')).not.toContain('bg-stone-200');
+      expect(arcana.className.split(' ')).toContain('bg-white');
+      expect(arcana.parentElement?.className.split(' ')).toContain('gap-3');
+    });
+
     it('shows the preview but no picker in a translation', async () => {
       await openEditor(withSymbol);
       await screen.findByRole('button', { name: 'Symbol symbol-7' });
@@ -330,6 +342,18 @@ describe('SettingsAdmin', () => {
     expect((screen.getByLabelText(new RegExp(aporiaPl.admin.dialogTurns)) as HTMLInputElement).value).toBe('8');
     fireEvent.click(screen.getByText('Zapisz'));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(aporiaPl.errors.invalid));
+  });
+});
+
+describe('SettingsAdmin touch targets', () => {
+  it('gives every number field 44 px and every range hint at least 14 px', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ sessionsPerDay: 5, dialogTurns: 8, checkinDays: 3, mainLanguage: 'pl' })));
+    wrap(<SettingsAdmin />);
+    await screen.findByText('Zakres: 1–20');
+    const fields = screen.getAllByRole('spinbutton');
+    expect(fields).toHaveLength(3);
+    for (const f of fields) expect(f.className.split(' ')).toContain('min-h-11');
+    for (const hint of screen.getAllByText(/^Zakres:/)) expect(hint.className.split(' ')).toContain('text-sm');
   });
 });
 

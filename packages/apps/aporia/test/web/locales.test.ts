@@ -6,6 +6,7 @@ import { addAppNamespace, initI18n } from '@cortex/platform-i18n';
 import { CardsAdmin } from '../../src/web/admin/CardsAdmin';
 import { aporiaPl } from '../../src/web/locales/pl';
 import { aporiaEn } from '../../src/web/locales/en';
+import { meta } from '../../src/meta';
 
 const keys = (o: object, p = ''): string[] =>
   Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' && v !== null ? keys(v, `${p}${k}.`) : [`${p}${k}`]));
@@ -18,6 +19,16 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it('pl and en have identical keys', () => {
   expect(keys(aporiaEn).sort()).toEqual(keys(aporiaPl).sort());
+});
+
+it('names every AI task of the app meta in both languages, for the platform AI panel', () => {
+  for (const task of Object.keys(meta.aiTasks)) {
+    for (const locale of [aporiaPl, aporiaEn]) {
+      const texts: Record<string, { label: string; description: string } | undefined> = locale.aiTasks;
+      expect(texts[task]?.label).toBeTruthy();
+      expect(texts[task]?.description).toBeTruthy();
+    }
+  }
 });
 
 it('has every admin label in both languages and none of them is empty', () => {

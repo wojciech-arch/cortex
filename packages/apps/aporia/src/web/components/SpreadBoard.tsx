@@ -3,7 +3,7 @@ import type { SessionCard, SpreadView } from '../api';
 import { useAporiaT } from '../t';
 import { errorText } from '../useLocale';
 import { useReveals } from './CardDetail';
-import { CardView } from './CardView';
+import { CardView, faceVariant } from './CardView';
 import { RevealCard } from './RevealCard';
 
 type Position = SpreadView['positions'][number];
@@ -115,8 +115,8 @@ function GridCell({ card, number, position, shown, selected, onSelect }: CellPro
       <p id={labelId} className="mb-2 text-sm font-medium uppercase tracking-[0.2em] text-ap-muted">
         {t('card.position', { n: number })} · {position?.label ?? ''}
       </p>
-      <button type="button" aria-pressed={selected} aria-describedby={labelId} onClick={onSelect}
-        className={`${face} ${selected ? 'border-ap-accent' : 'border-ap-line hover:border-ap-accent'} bg-ap-card`}>
+      <button type="button" aria-pressed={selected} aria-describedby={labelId} onClick={onSelect} data-variant={shown ? faceVariant(card.card) : undefined}
+        className={`${face} ${selected ? 'border-ap-accent ring-2 ring-ap-accent ring-offset-2 ring-offset-ap-bg' : 'border-ap-line hover:border-ap-accent'} ${shown ? 'aporia-face' : 'bg-ap-card'}`}>
         {shown ? (
           <>
             <span aria-hidden="true" className="text-xs font-medium tracking-[0.3em]">{t('card.signature')}</span>

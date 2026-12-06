@@ -64,6 +64,8 @@ export const commonPl = {
     passwordConfirm: 'Powtórz hasło', passwordMismatch: 'Hasła nie są takie same. Wpisz to samo hasło w obu polach.',
     setPassword: 'Ustaw nowe hasło', savePassword: 'Zapisz hasło', passwordChanged: 'Hasło zmienione. Ta osoba zostanie wylogowana na wszystkich urządzeniach.',
     attached: 'Ta osoba ma już konto, więc dodano ją do aplikacji. Zachowuje obecne hasło; nie zmieniamy go.',
+    aiTask: { _safety: { label: 'Kontrola bezpieczeństwa', description: 'Sprawdza każdą wiadomość użytkownika, zanim trafi do modelu.' } },
+    aiSource: { default: 'domyślny', env: 'ze zmiennej środowiskowej', override: 'nadpisany' },
   },
 };
 export type CommonResources = typeof commonPl;

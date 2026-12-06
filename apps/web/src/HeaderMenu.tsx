@@ -88,7 +88,7 @@ export function HeaderMenu({ onError }: { onError(message: string | null): void 
           className="absolute right-0 z-10 mt-1 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded border border-[var(--chrome-line,#e7e5e4)] bg-[var(--chrome-bg,#fafaf9)] p-3 text-[var(--chrome-ink,#1c1917)] shadow-lg"
         >
           {headerApp?.isAdmin ? (
-            <Link to={`/${headerApp.slug}/admin`} onClick={() => setOpen(false)} className={`inline-flex min-h-11 items-center text-base underline ${focus}`}>
+            <Link to={`/${headerApp.slug}/admin`} onClick={() => setOpen(false)} className={`flex min-h-11 w-full items-center justify-center rounded-md px-4 py-2 text-base font-medium ${ring} hover:bg-[var(--ui-secondary-hover-bg,#f5f5f4)] ${focus}`}>
               {t('nav.admin')}
             </Link>
           ) : null}

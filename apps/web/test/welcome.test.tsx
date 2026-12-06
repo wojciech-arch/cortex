@@ -1,10 +1,11 @@
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initI18n } from '@cortex/platform-i18n';
-import type { AppWeb } from '@cortex/platform-ui';
+import { ChromeThemeContext, useChromeTheme, type AppWeb, type HeaderApp } from '@cortex/platform-ui';
+import { Restore } from '../src/pages/Restore';
 import { Welcome } from '../src/pages/Welcome';
 
 beforeAll(async () => { await initI18n('pl'); });
@@ -192,5 +193,54 @@ describe('Welcome broken links', () => {
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(JSON.parse(String((fetchMock.mock.calls[1] as [unknown, RequestInit])[1].body))).toMatchObject({ token: 'second1234' });
+  });
+});
+
+describe('app chrome on the join and restore pages', () => {
+  const themedApp: AppWeb = {
+    routes: [], adminRoutes: [], locales: { pl: async () => ({}), en: async () => ({}) },
+    themeClass: 'demo-theme', brand: 'DEMO', HeaderActions: () => <p>demo actions</p>,
+  };
+  const themed = { demo: async () => ({ default: themedApp }) };
+  function Probe() {
+    const { themeClass, headerApp: h } = useChromeTheme();
+    return <p data-testid="chrome">{themeClass ?? 'none'} {h ? `${h.slug} ${h.brand ?? ''} ${String(h.isAdmin)} ${h.Actions ? 'actions' : 'no-actions'}` : 'no-header'}</p>;
+  }
+  function Shell({ page, entry }: { page: JSX.Element; entry: string }) {
+    const [themeClass, setThemeClass] = useState<string | null>(null);
+    const [headerApp, setHeaderApp] = useState<HeaderApp | null>(null);
+    return (
+      <ChromeThemeContext.Provider value={{ themeClass, setThemeClass, headerApp, setHeaderApp }}>
+        <MemoryRouter initialEntries={[entry]} future={future}>
+          <Routes>
+            <Route path="/:slug/welcome" element={page} />
+            <Route path="/:slug/restore" element={page} />
+            <Route path="/away" element={<p>away</p>} />
+          </Routes>
+          <Link to="/away">leave</Link>
+          <Probe />
+        </MemoryRouter>
+      </ChromeThemeContext.Provider>
+    );
+  }
+
+  it.each([
+    ['welcome', <Welcome key="w" apps={themed} />],
+    ['restore', <Restore key="r" apps={themed} />],
+  ] as const)('/demo/%s takes the app theme and brand without header actions, and clears both on leaving', async (name, page) => {
+    vi.stubGlobal('fetch', vi.fn());
+    render(<QueryClientProvider client={new QueryClient()}><Shell page={page} entry={`/demo/${name}`} /></QueryClientProvider>);
+    await waitFor(() => expect(screen.getByTestId('chrome').textContent).toBe('demo-theme demo DEMO false no-actions'));
+    fireEvent.click(screen.getByText('leave'));
+    await screen.findByText('away');
+    expect(screen.getByTestId('chrome').textContent).toBe('none no-header');
+  });
+
+  it('stays neutral for an unknown app', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    render(<QueryClientProvider client={new QueryClient()}><Shell page={<Restore apps={themed} />} entry="/other/restore" /></QueryClientProvider>);
+    await screen.findByRole('button', { name: 'Otwórz dziennik' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByTestId('chrome').textContent).toBe('none no-header');
   });
 });

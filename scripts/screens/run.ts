@@ -205,6 +205,8 @@ async function seed(base: string, passwords: { superadmin: string; appAdmin: str
 }
 
 const TRANSLATION_LABEL = 'Tłumaczenie';
+const ARCHIVED_LABEL = 'Zarchiwizowane';
+const RESTORE_LABEL = 'Przywróć';
 const ATLAS_LABEL = 'Wgląd Atlasu';
 const ATLAS_READING_START = 'Ta karta w tej pozycji może wskazywać';
 
@@ -228,8 +230,12 @@ async function prepare(page: Page, s: Screen, cardName: string): Promise<void> {
   if (s.setup === 'start-filled') {
     await page.locator('#situation').fill('Od kilku tygodni wracam myślami do rozmowy, której nie dokończyłem.');
     await page.getByRole('radio').first().check({ force: true });
-  } else if (s.setup === 'expand-details') {
-    await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+  } else if (s.setup === 'expand-archived') {
+    // The sections render only after the admin data loads, so wait for them before opening every one.
+    const sections = page.locator('details', { has: page.locator('summary', { hasText: ARCHIVED_LABEL }) });
+    await sections.first().waitFor();
+    for (const d of await sections.all()) await d.evaluate((el) => { (el as HTMLDetailsElement).open = true; });
+    await page.getByRole('button', { name: RESTORE_LABEL }).first().waitFor();
   } else if (s.setup === 'open-menu') {
     await page.locator('header button[aria-expanded="false"]').last().click();
     await page.getByRole('group', { name: 'Język' }).waitFor();

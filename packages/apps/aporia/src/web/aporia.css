@@ -24,6 +24,10 @@
   --ui-card-ink: var(--aporia-ink);
   --ui-card-line: var(--aporia-line);
   --ui-card-muted: var(--aporia-muted);
+  --ui-danger-bg: var(--aporia-accent-strong);
+  --ui-danger-ink: var(--aporia-ivory);
+  --ui-danger-hover-bg: var(--aporia-accent);
+  --ui-alert-ink: var(--aporia-alert);
   --ui-font-heading: Lato, system-ui, sans-serif;
   min-height: 100vh;
   background-color: var(--aporia-bg);
@@ -56,6 +60,10 @@
   --ui-card-ink: var(--aporia-ink);
   --ui-card-line: var(--aporia-line);
   --ui-card-muted: var(--aporia-muted);
+  --ui-danger-bg: var(--aporia-accent-strong);
+  --ui-danger-ink: var(--aporia-ivory);
+  --ui-danger-hover-bg: var(--aporia-accent);
+  --ui-alert-ink: var(--aporia-alert);
   --ui-font-heading: Lato, system-ui, sans-serif;
 }
 
@@ -84,6 +92,10 @@
   --ui-card-ink: var(--aporia-ink);
   --ui-card-line: var(--aporia-line);
   --ui-card-muted: var(--aporia-muted);
+  --ui-danger-bg: var(--aporia-accent-strong);
+  --ui-danger-ink: var(--aporia-ivory);
+  --ui-danger-hover-bg: var(--aporia-accent);
+  --ui-alert-ink: var(--aporia-alert);
   --ui-font-heading: Lato, system-ui, sans-serif;
 }
 
@@ -95,17 +107,26 @@
   color: var(--aporia-muted);
 }
 
-.aporia-card[data-variant='arcana'] {
+.aporia-face[data-variant='arcana'] {
   background-color: var(--aporia-card);
   color: var(--aporia-ink);
+}
+.aporia-face[data-variant='axiom'] {
+  background-color: var(--aporia-accent);
+  color: var(--aporia-ivory);
+}
+.aporia-theme:not([data-theme='light']) .aporia-face[data-variant='arcana'] {
+  --aporia-card: #eae6dc;
+  --aporia-ink: #292b28;
+  --aporia-muted: #53554d;
+  --aporia-line: #c9c4b6;
+  --aporia-label: #9e4c3b;
+}
+.aporia-card[data-variant='arcana'] {
   border: 1px solid var(--aporia-line);
 }
 .aporia-card[data-variant='arcana'] .aporia-card-label {
   color: var(--aporia-label);
-}
-.aporia-card[data-variant='axiom'] {
-  background-color: var(--aporia-accent);
-  color: var(--aporia-ivory);
 }
 .aporia-card-rule {
   border-top: 1px solid color-mix(in srgb, currentColor 25%, transparent);

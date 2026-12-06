@@ -9,7 +9,7 @@ import { errorText, useLocale } from '../useLocale';
 import { AddCardForm } from './AddCardForm';
 import { GROUPS, FIELDS, INPUT_CLASS, REQUIRED_STRINGS, SHORT_FIELDS, readTexts } from './cardForm';
 import { FIELD_CLASS, FieldWithSource } from './FieldWithSource';
-import { SymbolPicker } from './SymbolPicker';
+import { SymbolPicker, symbolBackground } from './SymbolPicker';
 import { TranslationPicker } from './TranslationPicker';
 import { useFlash } from './useFlash';
 
@@ -62,7 +62,7 @@ function Editor({ card, main, onSaved, onCancel }: { card: AdminCard; main: Loca
       </p>
       <div className="space-y-2">
         {symbolPath
-          ? <img src={symbolPath} alt={symbolIdOf(symbolPath)} className="h-24 w-24" />
+          ? <img src={symbolPath} alt={symbolIdOf(symbolPath)} className={`h-24 w-24 rounded ${symbolBackground(symbolIdOf(symbolPath))}`} />
           : <p className="text-base text-stone-600">{t('admin.card.noSymbol')}</p>}
         {isMain ? <SymbolPicker symbols={symbols.data?.symbols ?? []} value={pickedSymbol === undefined ? (card.imagePath ? symbolIdOf(card.imagePath) : null) : pickedSymbol} onChange={setPickedSymbol} /> : null}
       </div>

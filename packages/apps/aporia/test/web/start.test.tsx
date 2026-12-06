@@ -111,4 +111,11 @@ describe('Start', () => {
     expect(drawButton(aporiaPl.start.draw).className).toMatch(/(^|\s)min-h-11(\s|$)/);
     for (const link of screen.queryAllByRole('link')) expect(link.className).toMatch(/(^|\s)min-h-11(\s|$)/);
   });
+
+  it('shows each spread description as 16 px body text', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json(homeData)));
+    mount();
+    await screen.findByLabelText(/Pojedynczy wgląd/);
+    expect(screen.getByText('p1').className.split(' ')).toContain('text-base');
+  });
 });

@@ -6,6 +6,7 @@ import { isLocale } from '@cortex/platform-core';
 import { apiFetch, ApiError, Button, ErrorBoundary, Page, type AppWeb } from '@cortex/platform-ui';
 import { addAppNamespace, useCommonT } from '@cortex/platform-i18n';
 import { errorText, isAbort } from '../errorText';
+import { useAppTheme } from '../useAppTheme';
 import type { Me } from '../useMe';
 
 // Same folding as normalizePhrase in @cortex/platform-auth, which the web cannot import (it pulls in node:crypto).
@@ -28,6 +29,7 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
   const started = useRef(false);
   const noticeSlug = joinedApp ?? slug;
   const appName = slug.charAt(0).toUpperCase() + slug.slice(1);
+  useAppTheme(apps, slug);
 
   useEffect(() => {
     const load = apps[noticeSlug];
@@ -104,13 +106,13 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
 
   return (
     <Page title={error && !phrase ? appName : t('phrase.welcomeTitle')}>
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? <p role="alert" className="text-[color:var(--ui-alert-ink,inherit)]">{error}</p> : null}
       {phrase ? (
         <form onSubmit={confirm} className="space-y-4">
           <p>{t('phrase.yourPhrase')}</p>
-          <p className="rounded bg-stone-100 p-4 font-mono text-xl tracking-wide" aria-live="polite">{phrase.split('-').join(' · ')}</p>
-          <p className="text-sm text-stone-700">{t('phrase.lostWarning')}</p>
-          <label className="block">{t('phrase.confirmLabel')}<input name="last" required autoComplete="off" className="mt-1 w-full rounded border p-2" /></label>
+          <p className="rounded bg-[var(--ui-card-bg,#f5f5f4)] p-4 font-mono text-xl tracking-wide text-[color:var(--ui-card-ink,inherit)]" aria-live="polite">{phrase.split('-').join(' · ')}</p>
+          <p className="text-sm text-[color:var(--ui-card-muted,#44403c)]">{t('phrase.lostWarning')}</p>
+          <label className="block">{t('phrase.confirmLabel')}<input name="last" required autoComplete="off" className="mt-1 min-h-11 w-full rounded border border-[var(--ui-secondary-line,#e5e7eb)] p-2" /></label>
           <p className="text-base">{t('phrase.aiNotice')}</p>
           <Button type="submit">{t('phrase.confirm')}</Button>
         </form>
