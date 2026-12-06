@@ -48,7 +48,7 @@ export function Journal() {
 
   return (
     <Page title={t('journal.title')}>
-      <AppNav links={['home', 'newSession']} />
+      <AppNav />
       {checkins.length ? <ul className="mb-8 space-y-3">{checkins.map((c) => <CheckinCard key={`${c.sessionId}:${c.positionIdx}`} c={c} />)}</ul> : null}
       {!q.data ? <p aria-busy="true">{t('home.loading')}</p> : null}
       {q.data && items.length === 0 ? <p>{t('journal.empty')}</p> : null}

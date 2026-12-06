@@ -89,7 +89,7 @@ describe('Journal', () => {
   it('links home and to a new session', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async (input: RequestInfo | URL) => json(String(input).includes('/home') ? home : journal)));
     renderJournal();
-    expect((await screen.findByRole('link', { name: 'Strona główna' })).getAttribute('href')).toBe('/aporia');
+    expect((await screen.findByRole('link', { name: 'APORIA' })).getAttribute('href')).toBe('/aporia');
     expect(screen.getByRole('link', { name: 'Nowa sesja' }).getAttribute('href')).toBe('/aporia/start');
   });
 
@@ -171,7 +171,7 @@ describe('JournalEntry — the full record', () => {
     mountEntry(full);
     const h1 = await screen.findByRole('heading', { level: 1, name: 'Dwie karty' });
     await waitFor(() => expect(document.activeElement).toBe(h1));
-    expect(screen.getByRole('link', { name: 'Strona główna' }).getAttribute('href')).toBe('/aporia');
+    expect(screen.getByRole('link', { name: 'APORIA' }).getAttribute('href')).toBe('/aporia');
     expect(screen.getByRole('link', { name: 'Dziennik' }).getAttribute('href')).toBe('/aporia/journal');
     expect(screen.getByRole('link', { name: 'Nowa sesja' }).getAttribute('href')).toBe('/aporia/start');
   });

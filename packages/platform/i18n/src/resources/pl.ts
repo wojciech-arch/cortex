@@ -50,6 +50,7 @@ export const commonPl = {
   },
   count: { cards_one: '{{count}} karta', cards_few: '{{count}} karty', cards_many: '{{count}} kart', cards_other: '{{count}} karty' },
   admin: {
+    backToApp: '← Wróć do aplikacji', section: 'Sekcja',
     members: 'Członkowie', links: 'Linki', ai: 'AI', prompts: 'Prompty', save: 'Zapisz', cancel: 'Anuluj', delete: 'Usuń',
     anonymousCount: 'Anonimowi użytkownicy: {{count}}', createLink: 'Utwórz link', label: 'Etykieta', maxUses: 'Maks. użyć',
     expiresAt: 'Wygasa', unlimited: 'bez limitu', linkStatus: { active: 'Aktywny', 'used-up': 'Wykorzystany', expired: 'Wygasły', revoked: 'Unieważniony' },

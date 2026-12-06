@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, CrisisScreen, Page } from '@cortex/platform-ui';
 import { api, type SessionCard } from '../api';
 import { AiText } from '../components/AiText';
+import { AppNav } from '../components/AppNav';
 import { DialogPanel } from '../components/DialogPanel';
 import { RevealCard } from '../components/RevealCard';
 import { SignedOut } from '../components/SignedOut';
@@ -12,7 +13,6 @@ import { useAporiaT } from '../t';
 import { errorText } from '../useLocale';
 
 const sessionKey = (id: string) => ['aporia', 'session', id];
-const linkClass = 'inline-flex min-h-11 items-center text-base underline';
 
 export function SessionPage() {
   const { id = '' } = useParams();
@@ -87,10 +87,7 @@ function SessionView({ id }: { id: string }) {
 
   return (
     <Page>
-      <nav aria-label={t('session.links')} className="mb-4 flex flex-wrap gap-x-6">
-        <Link to="/aporia" className={linkClass}>{t('session.home')}</Link>
-        <Link to="/aporia/journal" className={linkClass}>{t('session.journal')}</Link>
-      </nav>
+      <AppNav />
       <h1 ref={heading} tabIndex={-1} className="text-3xl tracking-wide outline-none">{s.spread.name}</h1>
       <figure className="mt-4">
         <figcaption className="sr-only">{t('session.situation')}</figcaption>

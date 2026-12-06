@@ -71,7 +71,7 @@ describe('Start', () => {
   it('links home and to the journal', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json(homeData)));
     mount();
-    expect((await screen.findByRole('link', { name: 'Strona główna' })).getAttribute('href')).toBe('/aporia');
+    expect((await screen.findByRole('link', { name: 'APORIA' })).getAttribute('href')).toBe('/aporia');
     expect(screen.getByRole('link', { name: 'Dziennik' }).getAttribute('href')).toBe('/aporia/journal');
   });
 

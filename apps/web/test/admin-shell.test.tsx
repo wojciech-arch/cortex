@@ -13,6 +13,7 @@ function Boom(): JSX.Element { throw new Error('kaput'); }
 const appWeb: AppWeb = {
   routes: [],
   adminRoutes: [
+    { path: 'cards', label: { pl: 'Karty', en: 'Cards' }, element: <p>cards page</p> },
     { path: 'stats', label: { pl: 'Statystyki', en: 'Stats' }, element: <p>stats page</p> },
     { path: 'boom', label: { pl: 'Awaria', en: 'Boom' }, element: <Boom /> },
   ],
@@ -78,6 +79,31 @@ describe('AdminShell access', () => {
     expect(screen.getByRole('link', { name: 'Członkowie' }).getAttribute('aria-current')).toBeNull();
     fireEvent.click(screen.getByRole('link', { name: 'Statystyki' }));
     expect(await screen.findByText('stats page')).toBeTruthy();
+  });
+
+  it('links back to the app, lists every section in a labelled select and navigates with it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string) => (url === '/api/me' ? json({ user: { id: 'u1', name: 'U', isSuperadmin: false, isAnonymous: false } }) : json({ members: [], anonymousCount: 0 }))));
+    renderAt('/demo/admin');
+    const back = await screen.findByRole('link', { name: '← Wróć do aplikacji' });
+    expect(back.getAttribute('href')).toBe('/demo');
+    expect(back.className).toMatch(/\bmin-h-11\b/);
+    const select = screen.getByLabelText('Sekcja') as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.text)).toEqual(['Członkowie', 'Linki', 'AI', 'Prompty', 'Karty', 'Statystyki', 'Awaria']);
+    expect(select.value).toBe('/demo/admin');
+    fireEvent.change(select, { target: { value: '/demo/admin/cards' } });
+    expect(await screen.findByText('cards page')).toBeTruthy();
+    expect((screen.getByLabelText('Sekcja') as HTMLSelectElement).value).toBe('/demo/admin/cards');
+    expect(screen.getByRole('link', { name: 'Karty' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('shows the tab row from 768 px, with 44 px text-base tabs', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string) => (url === '/api/me' ? json({ user: { id: 'u1', name: 'U', isSuperadmin: false, isAnonymous: false } }) : json({ members: [], anonymousCount: 0 }))));
+    renderAt('/demo/admin');
+    const tab = await screen.findByRole('link', { name: 'Linki' });
+    expect(tab.className).toMatch(/\bmin-h-11\b/);
+    expect(tab.className).toMatch(/\btext-base\b/);
+    expect(tab.closest('nav')?.className).toMatch(/\bhidden\b.*\bmd:flex\b/);
+    expect((screen.getByLabelText('Sekcja').closest('label'))?.className).toMatch(/\bmd:hidden\b/);
   });
 
   it('keeps panels mounted when a later refetch fails transiently', async () => {

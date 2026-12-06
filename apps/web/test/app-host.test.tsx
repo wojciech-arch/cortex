@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { Link, MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initI18n } from '@cortex/platform-i18n';
-import { ChromeThemeContext, useChromeTheme, type AppWeb } from '@cortex/platform-ui';
+import { ChromeThemeContext, useAppChrome, useChromeTheme, type AppWeb } from '@cortex/platform-ui';
 import { AppHost } from '../src/pages/AppHost';
 
 beforeAll(async () => { await initI18n('pl'); });
@@ -64,6 +64,21 @@ describe('AppHost', () => {
     expect(link.getAttribute('href')).toBe('/demo/admin');
     expect(link.className).toMatch(/\bmin-h-11\b/);
     expect(link.className).toMatch(/\bmin-w-11\b/);
+  });
+  it('leaves the admin entry to apps that own their navigation, and tells them who is an admin', async () => {
+    stubApi('admin');
+    function Probe() { const c = useAppChrome(); return <p>chrome {c.slug} {String(c.isAdmin)}</p>; }
+    const own: AppWeb = { ...appWeb, ownNav: true, routes: [{ path: '/', element: <Probe /> }] };
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/demo']} future={future}>
+          <Routes><Route path="/:slug/*" element={<AppHost apps={{ demo: async () => ({ default: own }) }} />} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('chrome demo false')).toBeTruthy();
+    expect(await screen.findByText('chrome demo true')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Administracja' })).toBeNull();
   });
   it('hides the admin link from members', async () => {
     stubApi('member');

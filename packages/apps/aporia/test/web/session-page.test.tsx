@@ -107,7 +107,7 @@ describe('SessionPage — page and cards', () => {
     mount();
     expect(await screen.findByRole('heading', { level: 1, name: 'Pojedynczy wgląd' })).toBeTruthy();
     expect(screen.getByText(SITUATION).closest('blockquote')).not.toBeNull();
-    expect(screen.getByRole('link', { name: 'Strona główna' }).getAttribute('href')).toBe('/aporia');
+    expect(screen.getByRole('link', { name: 'APORIA' }).getAttribute('href')).toBe('/aporia');
     expect(screen.getByRole('link', { name: 'Dziennik' }).getAttribute('href')).toBe('/aporia/journal');
   });
 

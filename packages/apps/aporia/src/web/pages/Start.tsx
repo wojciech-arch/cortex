@@ -43,7 +43,7 @@ export function Start() {
 
   return (
     <Page title={t('home.start')}>
-      <AppNav links={['home', 'journal']} />
+      <AppNav />
       <ContentLanguageNotice />
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (valid && !create.isPending) create.mutate(); }} className="space-y-6">
         <div>

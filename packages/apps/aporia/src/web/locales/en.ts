@@ -3,7 +3,7 @@ import type { AporiaResources } from './pl';
 export const aporiaEn: AporiaResources = {
   home: {
     tagline: "The cards don't know. Neither do you. That's where we begin.",
-    start: 'What are you bringing today?', continue: 'Back to your open session', journal: 'Journal',
+    start: 'What are you bringing today?', continue: 'Back to your open session',
     haveJournal: 'I already have a journal', sessionsLeft_one: 'You can start {{count}} more session today',
     sessionsLeft_few: 'You can start {{count}} more sessions today', sessionsLeft_many: 'You can start {{count}} more sessions today',
     sessionsLeft_other: 'You can start {{count}} more sessions today', noSessionsLeft: "That's enough for today. Come back tomorrow, or reread your journal.",
@@ -12,7 +12,7 @@ export const aporiaEn: AporiaResources = {
     needInvitation: 'You need an invitation link to use APORIA. Open it and you will land back here.',
     loading: 'Loading…', retry: 'Try again',
   },
-  nav: { label: 'APORIA navigation', home: 'Home', journal: 'Journal', newSession: 'New session' },
+  nav: { label: 'APORIA navigation', journal: 'Journal', newSession: 'New session', admin: 'Admin' },
   signedOut: { title: 'You are not signed in.', restore: 'I already have a journal', login: 'Sign in' },
   manifest: { title: 'Manifesto' },
   checkin: { title: 'What happened?', move: 'The move you accepted', note: 'Short note', save: 'Save', dismiss: 'Skip' },
@@ -24,7 +24,7 @@ export const aporiaEn: AporiaResources = {
     spread: 'Choose a spread', draw: 'Draw the cards', notEnough: 'The deck has too few cards for this spread.',
   },
   card: { reveal: 'Reveal the card', rejected: "Doesn't fit", signature: 'A P O R I A', intervention: 'Intervention', essence: 'Essence', potential: 'Potential', shadow: 'Shadow', question: 'Confronting question', move: 'Move', position: 'Position {{n}}' },
-  session: { home: 'Home', journal: 'Journal', situation: 'Your situation', links: 'Session navigation' },
+  session: { situation: 'Your situation' },
   dialog: {
     you: 'You', guide: 'Aporia', placeholder: 'Your answer…', send: 'Send', thinking: 'Aporia is thinking…',
     title: 'DIALOG', subtitle: 'APORIA / REFLECTION PARTNER',

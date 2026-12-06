@@ -52,16 +52,25 @@ describe('Home', () => {
   it('shows the start link and the manifest from GET /home, with no language notice in Polish', async () => {
     serve(() => json(homeData()));
     mount(<Home />);
-    expect(await screen.findByRole('link', { name: aporiaPl.home.start })).toBeTruthy();
+    expect((await screen.findAllByRole('link', { name: 'Nowa sesja' })).length).toBe(2);
     await expectManifest();
     expect(screen.queryByText(LANGUAGE_NOTICE)).toBeNull();
+  });
+
+  it('asks the question as a heading above a Nowa sesja link to the start page', async () => {
+    serve(() => json(homeData()));
+    mount(<Home />);
+    const heading = await screen.findByRole('heading', { level: 2, name: aporiaPl.home.start });
+    const cta = screen.getAllByRole('link', { name: 'Nowa sesja' }).find((l) => l.closest('nav') === null);
+    expect(cta?.getAttribute('href')).toBe('/aporia/start');
+    expect(heading.compareDocumentPosition(cta!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('keeps the start link for an English UI and says the cards will appear in Polish', async () => {
     await i18n.changeLanguage('en');
     const fetchMock = serve(() => json(homeData()));
     mount(<Home />);
-    expect(await screen.findByRole('link', { name: aporiaEn.home.start })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: aporiaEn.home.start })).toBeTruthy();
     expect(screen.getByText(LANGUAGE_NOTICE)).toBeTruthy();
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('locale=en');
   });

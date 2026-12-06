@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { isLocale } from '@cortex/platform-core';
 import { addAppNamespace, useCommonT } from '@cortex/platform-i18n';
-import { Button, ErrorBoundary, Page, useChromeTheme, type AppWeb } from '@cortex/platform-ui';
+import { AppChromeContext, Button, ErrorBoundary, Page, useAppChrome, useChromeTheme, type AppWeb } from '@cortex/platform-ui';
 import { useMe } from '../useMe';
 import { fetchCatalogue, isAppAdmin } from './Catalogue';
 
@@ -12,11 +12,27 @@ type Loader = () => Promise<{ default: AppWeb }>;
 
 function AppRoutes({ appWeb }: { appWeb: AppWeb }) {
   const { setThemeClass } = useChromeTheme();
+  const { slug, isAdmin } = useAppChrome();
+  const routes = useRoutes(appWeb.routes);
   useEffect(() => {
     setThemeClass(appWeb.themeClass ?? null);
     return () => setThemeClass(null);
   }, [appWeb, setThemeClass]);
-  return useRoutes(appWeb.routes);
+  return (
+    <>
+      {isAdmin && !appWeb.ownNav ? <AdminBar slug={slug} /> : null}
+      {routes}
+    </>
+  );
+}
+
+function AdminBar({ slug }: { slug: string }) {
+  const t = useCommonT();
+  return (
+    <div className="flex justify-end px-1 pt-1">
+      <Link to={`/${slug}/admin`} className="inline-flex min-h-11 min-w-11 items-center justify-center px-3 text-sm text-stone-600 underline hover:text-stone-900 focus-visible:outline focus-visible:outline-2">{t('nav.admin')}</Link>
+    </div>
+  );
 }
 
 export function AppHost({ apps }: { apps: Readonly<Record<string, Loader>> }) {
@@ -37,13 +53,9 @@ export function AppHost({ apps }: { apps: Readonly<Record<string, Loader>> }) {
   }) : null), [loader, slug, attempt]);
 
   if (!Lazy) return <Page><p>{t('errors.notFound', { slug })}</p></Page>;
+  const chrome = { slug, isAdmin: showAdmin };
   return (
-    <>
-      {showAdmin && (
-        <div className="flex justify-end px-1 pt-1">
-          <Link to={`/${slug}/admin`} className="inline-flex min-h-11 min-w-11 items-center justify-center px-3 text-sm text-stone-600 underline hover:text-stone-900 focus-visible:outline focus-visible:outline-2">{t('nav.admin')}</Link>
-        </div>
-      )}
+    <AppChromeContext.Provider value={chrome}>
     <ErrorBoundary
       resetKey={`${pathname}#${attempt}`}
       fallback={() => (
@@ -57,6 +69,6 @@ export function AppHost({ apps }: { apps: Readonly<Record<string, Loader>> }) {
         <Lazy />
       </Suspense>
     </ErrorBoundary>
-    </>
+    </AppChromeContext.Provider>
   );
 }

@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, Button, Page } from '@cortex/platform-ui';
 import { api } from '../api';
-import { linkClass } from '../components/AppNav';
+import { AppNav, linkClass, primaryLinkClass } from '../components/AppNav';
 import { CheckinCard } from '../components/CheckinCard';
 import { ContentLanguageNotice } from '../components/ContentLanguageNotice';
 import { Manifest, PublicManifest } from '../components/Manifest';
@@ -52,6 +52,7 @@ export function Home() {
   if (!d) return <Page title="APORIA">{intro}<p aria-busy="true">{t('home.loading')}</p></Page>;
   return (
     <Page title="APORIA">
+      <AppNav />
       {intro}
       {d.checkins.length ? <ul className="mb-8 space-y-3">{d.checkins.map((c) => <CheckinCard key={`${c.sessionId}:${c.positionIdx}`} c={c} />)}</ul> : null}
       <div className="flex flex-col gap-3">
@@ -59,12 +60,12 @@ export function Home() {
         {d.drawableCount === 0 ? <p className="text-base">{t('home.deckNotReady')}</p> : null}
         {d.drawableCount > 0 && d.sessionsLeftToday > 0 ? (
           <>
-            <Link to="/aporia/start" className="inline-flex min-h-11 items-center justify-center rounded-md bg-ap-accent px-5 py-3 text-center text-lg text-[color:var(--aporia-ivory)] hover:opacity-90">{t('home.start')}</Link>
+            <h2 className="text-xl">{t('home.start')}</h2>
+            <Link to="/aporia/start" className={`${primaryLinkClass} self-start`}>{t('nav.newSession')}</Link>
             <p className="text-base text-ap-muted">{t('home.sessionsLeft', { count: d.sessionsLeftToday })}</p>
           </>
         ) : null}
         {d.sessionsLeftToday === 0 ? <p className="text-base">{t('home.noSessionsLeft')}</p> : null}
-        <Link to="/aporia/journal" className={linkClass}>{t('home.journal')}</Link>
       </div>
       <Manifest rows={d.manifest} />
     </Page>

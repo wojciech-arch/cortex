@@ -1,5 +1,5 @@
 import { Suspense, lazy, useMemo } from 'react';
-import { Navigate, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { isLocale, type Locale } from '@cortex/platform-core';
@@ -13,23 +13,36 @@ import { PromptsPanel } from './PromptsPanel';
 
 type Loader = () => Promise<{ default: AppWeb }>;
 
-const navLink = 'rounded px-3 py-1 text-sm aria-[current=page]:bg-stone-900 aria-[current=page]:text-white';
+const navLink = 'inline-flex min-h-11 items-center rounded px-3 text-base aria-[current=page]:bg-stone-900 aria-[current=page]:text-white';
 
 function AdminLayout({ slug, extra }: { slug: string; extra: AppWeb['adminRoutes'] }) {
   const base = `/${slug}/admin`;
   const t = useCommonT();
   const { i18n } = useTranslation();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const locale: Locale = isLocale(i18n.language) ? i18n.language : 'pl';
+  const sections = [
+    { to: base, label: t('admin.members'), end: true },
+    { to: `${base}/links`, label: t('admin.links'), end: false },
+    { to: `${base}/ai`, label: t('admin.ai'), end: false },
+    { to: `${base}/prompts`, label: t('admin.prompts'), end: false },
+    ...extra.map((r) => ({ to: `${base}/${r.path}`, label: r.label[locale], end: false })),
+  ];
+  const current = sections.find((s) => (s.end ? pathname === s.to || pathname === `${s.to}/` : pathname === s.to || pathname.startsWith(`${s.to}/`)));
   return (
     <Page title={`${slug} · ${t('nav.admin')}`}>
-      <nav className="mb-6 flex flex-wrap gap-2" aria-label={t('nav.admin')}>
-        <NavLink end to={base} className={navLink}>{t('admin.members')}</NavLink>
-        <NavLink to={`${base}/links`} className={navLink}>{t('admin.links')}</NavLink>
-        <NavLink to={`${base}/ai`} className={navLink}>{t('admin.ai')}</NavLink>
-        <NavLink to={`${base}/prompts`} className={navLink}>{t('admin.prompts')}</NavLink>
-        {extra.map((r) => <NavLink key={r.path} to={`${base}/${r.path}`} className={navLink}>{r.label[locale]}</NavLink>)}
-      </nav>
+      <Link to={`/${slug}`} className="mb-4 inline-flex min-h-11 items-center text-base text-stone-700 underline hover:text-stone-900 focus-visible:outline focus-visible:outline-2">{t('admin.backToApp')}</Link>
+      <div className="mb-6">
+        <label className="block text-base md:hidden">{t('admin.section')}
+          <select value={current?.to ?? base} onChange={(e) => navigate(e.target.value)} className="mt-1 block min-h-11 w-full rounded border border-stone-300 bg-white px-3 text-base">
+            {sections.map((s) => <option key={s.to} value={s.to}>{s.label}</option>)}
+          </select>
+        </label>
+        <nav className="hidden flex-wrap gap-2 md:flex" aria-label={t('nav.admin')}>
+          {sections.map((s) => <NavLink key={s.to} end={s.end} to={s.to} className={navLink}>{s.label}</NavLink>)}
+        </nav>
+      </div>
       <ErrorBoundary resetKey={pathname} fallback={() => <p role="alert">{t('errors.appFailed')}</p>}>
         <Routes>
           <Route index element={<MembersPanel slug={slug} />} />

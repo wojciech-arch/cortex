@@ -52,6 +52,7 @@ export const commonEn: CommonResources = {
   },
   count: { cards_one: '{{count}} card', cards_few: '{{count}} cards', cards_many: '{{count}} cards', cards_other: '{{count}} cards' },
   admin: {
+    backToApp: '← Back to the app', section: 'Section',
     members: 'Members', links: 'Links', ai: 'AI', prompts: 'Prompts', save: 'Save', cancel: 'Cancel', delete: 'Delete',
     anonymousCount: 'Anonymous users: {{count}}', createLink: 'Create link', label: 'Label', maxUses: 'Max uses',
     expiresAt: 'Expires', unlimited: 'unlimited', linkStatus: { active: 'Active', 'used-up': 'Used up', expired: 'Expired', revoked: 'Revoked' },

@@ -49,7 +49,7 @@ export function JournalEntry() {
   }
   return (
     <Page>
-      <AppNav links={['home', 'journal', 'newSession']} />
+      <AppNav />
       <h1 ref={heading} tabIndex={-1} className="text-3xl tracking-wide outline-none">{s.spread.name}</h1>
       <figure className="mb-10 mt-4">
         <figcaption className="sr-only">{t('session.situation')}</figcaption>

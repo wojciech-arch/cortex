@@ -38,6 +38,7 @@ const appWeb: AppWeb = {
   },
   welcomeNotice: WelcomeNotice,
   themeClass: 'aporia-theme',
+  ownNav: true,
 };
 
 export default appWeb;
