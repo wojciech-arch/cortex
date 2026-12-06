@@ -8,7 +8,7 @@ export function Manifest({ rows }: { rows: readonly ManifestRow[] }) {
   const titleId = useId();
   if (rows.length === 0) return null;
   return (
-    <section aria-labelledby={titleId} className="mt-10 border-t border-stone-300 pt-6">
+    <section aria-labelledby={titleId} className="mt-10 border-t border-ap-line pt-6">
       <h2 id={titleId} className="text-sm font-medium uppercase tracking-[0.2em]">{t('manifest.title')}</h2>
       <ol className="mt-4 space-y-5">
         {rows.map((m, i) => (

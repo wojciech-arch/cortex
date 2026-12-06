@@ -22,7 +22,7 @@ export function RevealCard({ card, revealed, onReveal, describedBy }: RevealCard
   if (!revealed) {
     return (
       <button type="button" onClick={onReveal} aria-describedby={describedBy}
-        className="mx-auto flex aspect-[2/3] w-full max-w-xs items-center justify-center rounded-xl border-2 border-stone-800 bg-stone-900 text-stone-100 font-serif tracking-widest hover:bg-stone-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">
+        className="mx-auto flex aspect-[2/3] w-full max-w-xs items-center justify-center rounded-xl border-2 border-ap-line bg-ap-card text-ap-ink tracking-widest hover:border-ap-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">
         {t('card.reveal')}
       </button>
     );

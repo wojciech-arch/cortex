@@ -54,7 +54,7 @@ function ModeIcon({ mode }: { mode: DialogMode }) {
 const chipClass = (active: boolean) =>
   `min-h-11 rounded-full border px-4 text-base disabled:cursor-default ${active
     ? 'border-[color:var(--aporia-accent)] bg-[color:var(--aporia-accent)] text-[color:var(--aporia-ivory)]'
-    : 'border-stone-400 disabled:opacity-50'}`;
+    : 'border-ap-line disabled:opacity-50'}`;
 
 interface DialogPanelProps {
   session: SessionDetail;
@@ -116,13 +116,13 @@ export function DialogPanel({ session, onCrisis }: DialogPanelProps) {
 
   return (
     <section aria-labelledby={titleId} className="mt-12 space-y-6">
-      <header className="flex flex-col items-center rounded-2xl bg-white/5 px-4 py-8 text-center">
+      <header className="flex flex-col items-center rounded-2xl bg-ap-card px-4 py-8 text-center">
         <Vesica />
         <h2 id={titleId} className="mt-6 text-4xl font-medium tracking-wide">{t('dialog.title')}</h2>
-        <p className="mt-2 text-base tracking-wide text-stone-600">{t('dialog.subtitle')}</p>
+        <p className="mt-2 text-base tracking-wide text-ap-muted">{t('dialog.subtitle')}</p>
       </header>
       <button type="button" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded(!expanded)}
-        className="min-h-11 w-full rounded-md border border-stone-400 px-4 text-base font-medium">
+        className="min-h-11 w-full rounded-md border border-ap-line px-4 text-base font-medium">
         {expanded ? t('dialog.collapse') : t('dialog.open')}
       </button>
       {expanded ? (
@@ -134,19 +134,19 @@ export function DialogPanel({ session, onCrisis }: DialogPanelProps) {
                 {thread.map((m, i) => (
                   <Fragment key={i}>
                     {thread[i - 1]?.mode !== m.mode ? (
-                      <li className="flex items-center gap-3 pt-2 text-sm uppercase tracking-[0.2em] text-stone-600">
+                      <li className="flex items-center gap-3 pt-2 text-sm uppercase tracking-[0.2em] text-ap-muted">
                         <span aria-hidden="true" className="h-px flex-1 bg-current opacity-40" />
                         {t('dialog.modeDivider', { mode: label(m.mode) })}
                         <span aria-hidden="true" className="h-px flex-1 bg-current opacity-40" />
                       </li>
                     ) : null}
-                    <li className={m.role === 'ai' ? 'text-base leading-relaxed' : 'whitespace-pre-wrap border-l-2 border-stone-400 pl-3 text-base text-stone-700'}>
+                    <li className={m.role === 'ai' ? 'text-base leading-relaxed' : 'whitespace-pre-wrap border-l-2 border-ap-line pl-3 text-base text-ap-muted'}>
                       <span className="sr-only">{m.role === 'ai' ? t('dialog.guide') : t('dialog.you')}: </span>
                       {m.role === 'ai' ? <AiText text={m.body} /> : m.body}
                     </li>
                   </Fragment>
                 ))}
-                {pending ? <li className="text-base italic text-stone-600">{t('dialog.thinking')}</li> : null}
+                {pending ? <li className="text-base italic text-ap-muted">{t('dialog.thinking')}</li> : null}
               </ol>
               <div role="group" aria-label={t('dialog.switchMode')} className="flex flex-wrap gap-2">
                 {modes.map((m) => {
@@ -161,13 +161,13 @@ export function DialogPanel({ session, onCrisis }: DialogPanelProps) {
               <form onSubmit={submit} className="space-y-2">
                 <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} disabled={locked} rows={3} maxLength={2000}
                   placeholder={t('dialog.placeholder')} aria-label={t('dialog.placeholder')}
-                  className="w-full rounded-lg border border-stone-400 p-3 text-base disabled:opacity-60"
+                  className="w-full rounded-lg border border-ap-line p-3 text-base disabled:opacity-60"
                   onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(); }} />
                 <Button type="submit" disabled={locked || pending || !text.trim()} className="w-full sm:w-auto">{t('dialog.send')}</Button>
               </form>
             </>
           ) : (
-            <ul aria-label={t('dialog.modes')} className="divide-y divide-stone-600">
+            <ul aria-label={t('dialog.modes')} className="divide-y divide-ap-line">
               {modes.map((m) => (
                 <li key={m}>
                   <button type="button" onClick={() => choose(m)} disabled={locked || pending}
@@ -175,7 +175,7 @@ export function DialogPanel({ session, onCrisis }: DialogPanelProps) {
                     <ModeIcon mode={m} />
                     <span className="flex-1">
                       <span className="block text-lg font-medium">{label(m)}</span>
-                      <span className="mt-1 block text-base text-stone-600">{t(`dialog.mode.${m}.description`)}</span>
+                      <span className="mt-1 block text-base text-ap-muted">{t(`dialog.mode.${m}.description`)}</span>
                     </span>
                     <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0">
                       <path d="m9 6 6 6-6 6" />
@@ -186,7 +186,7 @@ export function DialogPanel({ session, onCrisis }: DialogPanelProps) {
             </ul>
           )}
           {turn.error ? (
-            <p role="alert" className="text-base text-red-700">{errorText(turn.error, t)}</p>
+            <p role="alert" className="text-base text-ap-alert">{errorText(turn.error, t)}</p>
           ) : null}
           <TurnMeter used={session.dialogTurnsUsed} total={session.dialogTurns} />
         </div>

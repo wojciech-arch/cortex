@@ -6,5 +6,5 @@ export function ContentLanguageNotice() {
   const t = useAporiaT();
   const locale = useLocale();
   if (locale === 'pl') return null;
-  return <p className="mb-6 rounded-md border border-stone-300 p-3 text-base">{t('home.languageNotice')}</p>;
+  return <p className="mb-6 rounded-md border border-ap-line p-3 text-base">{t('home.languageNotice')}</p>;
 }

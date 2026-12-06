@@ -1,52 +1,56 @@
 .aporia-theme {
-  --aporia-surface: #292b28;
   --aporia-ivory: #eae6dc;
+  --aporia-bg: #292b28;
+  --aporia-ink: #eae6dc;
+  --aporia-muted: #b8b4a8;
+  --aporia-line: #4a4d46;
   --aporia-accent: #9e4c3b;
-  --aporia-muted: rgb(234 230 220 / 0.75);
+  --aporia-card: #33362f;
   --aporia-alert: #e3a595;
+  --aporia-label: #e3a595;
+  --chrome-bg: var(--aporia-bg);
+  --chrome-ink: var(--aporia-ink);
+  --chrome-line: var(--aporia-line);
+  --chrome-pressed-bg: var(--aporia-ink);
+  --chrome-pressed-ink: var(--aporia-bg);
   min-height: 100vh;
-  background-color: var(--aporia-surface);
-  color: var(--aporia-ivory);
+  background-color: var(--aporia-bg);
+  color: var(--aporia-ink);
   font-family: Lato, system-ui, sans-serif;
 }
 
-.aporia-card[data-variant='arcana'] {
-  background-color: var(--aporia-ivory, #eae6dc);
-  color: var(--aporia-surface, #292b28);
-}
-.aporia-card[data-variant='arcana'] .aporia-card-label {
-  color: var(--aporia-accent, #9e4c3b);
-}
-.aporia-card[data-variant='axiom'] {
-  background-color: var(--aporia-accent, #9e4c3b);
-  color: var(--aporia-ivory, #eae6dc);
-}
-.aporia-card-rule {
-  border-top: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+.aporia-theme[data-theme='dark'] {
+  --aporia-bg: #292b28;
+  --aporia-ink: #eae6dc;
+  --aporia-muted: #b8b4a8;
+  --aporia-line: #4a4d46;
+  --aporia-accent: #9e4c3b;
+  --aporia-card: #33362f;
+  --aporia-alert: #e3a595;
+  --aporia-label: #e3a595;
+  --chrome-bg: var(--aporia-bg);
+  --chrome-ink: var(--aporia-ink);
+  --chrome-line: var(--aporia-line);
+  --chrome-pressed-bg: var(--aporia-ink);
+  --chrome-pressed-ink: var(--aporia-bg);
 }
 
-/*
- * The pages predate the dark profile and use light-theme Tailwind utilities. These scoped re-mappings keep them
- * legible on the dark surface (WCAG AA) until the pages are restyled; they apply only inside .aporia-theme.
- */
-.aporia-theme .font-serif {
-  font-family: inherit;
+.aporia-theme[data-theme='light'] {
+  --aporia-bg: #eae6dc;
+  --aporia-ink: #292b28;
+  --aporia-muted: #53554d;
+  --aporia-line: #c9c4b6;
+  --aporia-accent: #9e4c3b;
+  --aporia-card: #f5f2eb;
+  --aporia-alert: #8f3a2a;
+  --aporia-label: #9e4c3b;
+  --chrome-bg: var(--aporia-bg);
+  --chrome-ink: var(--aporia-ink);
+  --chrome-line: var(--aporia-line);
+  --chrome-pressed-bg: var(--aporia-ink);
+  --chrome-pressed-ink: var(--aporia-bg);
 }
-.aporia-theme :is(.text-stone-500, .text-stone-600, .text-stone-700) {
-  color: var(--aporia-muted);
-}
-.aporia-theme .text-red-700 {
-  color: var(--aporia-alert);
-}
-.aporia-theme :is(.bg-white, .bg-amber-50, .bg-stone-100, .has-\[\:checked\]\:bg-stone-100:has(:checked)) {
-  background-color: rgb(234 230 220 / 0.08);
-}
-.aporia-theme .hover\:bg-stone-100:hover {
-  background-color: rgb(234 230 220 / 0.08);
-}
-.aporia-theme .border-amber-300 {
-  border-color: var(--aporia-accent);
-}
+
 .aporia-theme :is(input, textarea, select) {
   background-color: transparent;
   color: inherit;
@@ -54,10 +58,19 @@
 .aporia-theme :is(input, textarea)::placeholder {
   color: var(--aporia-muted);
 }
-.aporia-theme button.bg-stone-900 {
-  background-color: var(--aporia-ivory);
-  color: var(--aporia-surface);
+
+.aporia-card[data-variant='arcana'] {
+  background-color: var(--aporia-card);
+  color: var(--aporia-ink);
+  border: 1px solid var(--aporia-line);
 }
-.aporia-theme button.bg-stone-900:hover {
-  background-color: #fff;
+.aporia-card[data-variant='arcana'] .aporia-card-label {
+  color: var(--aporia-label);
+}
+.aporia-card[data-variant='axiom'] {
+  background-color: var(--aporia-accent);
+  color: var(--aporia-ivory);
+}
+.aporia-card-rule {
+  border-top: 1px solid color-mix(in srgb, currentColor 25%, transparent);
 }

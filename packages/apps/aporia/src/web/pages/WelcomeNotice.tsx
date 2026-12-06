@@ -4,7 +4,7 @@ import { useAporiaT } from '../t';
 export function WelcomeNotice() {
   const t = useAporiaT();
   return (
-    <div className="space-y-2 rounded-lg border border-stone-300 bg-white p-4 text-base">
+    <div className="space-y-2 rounded-lg border border-ap-line bg-ap-card p-4 text-base">
       <p>{t('welcome.what')}</p>
       <p>{t('welcome.ai')}</p>
       <p>{t('welcome.data')}</p>

@@ -48,13 +48,13 @@ function LegacyCard({ card, t }: { card: Card; t: T }) {
     [t('card.question'), card.question], [t('card.move'), card.move],
   ]);
   return (
-    <article data-variant="legacy" className="w-full rounded-xl border-2 border-stone-800 bg-stone-50 p-6 text-stone-900 shadow-sm">
+    <article data-variant="arcana" className="aporia-card w-full rounded-xl p-6 shadow-sm">
       <p className="text-xs uppercase tracking-[0.25em] opacity-70">{t(`admin.groups.${card.group}`)} · {card.subtitle}</p>
       <h2 className="mb-4 mt-1 text-3xl uppercase tracking-widest">{roman}{card.name}</h2>
       <dl className="space-y-3">
         {sections.map(([label, value]) => (
           <div key={label}>
-            <dt className="text-xs font-semibold uppercase tracking-wider opacity-70">{label}</dt>
+            <dt className="aporia-card-label text-xs font-semibold uppercase tracking-wider">{label}</dt>
             <dd className="mt-0.5 text-base">{value}</dd>
           </div>
         ))}

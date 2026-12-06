@@ -40,7 +40,7 @@ export function JournalEntry() {
       <Page>
         {q.isError ? (
           <>
-            <p role="alert" className="mb-4 text-red-700">{errorText(q.error, t)}</p>
+            <p role="alert" className="mb-4 text-ap-alert">{errorText(q.error, t)}</p>
             <Button variant="secondary" onClick={() => void q.refetch()} disabled={q.isFetching}>{t('home.retry')}</Button>
           </>
         ) : <p aria-busy="true">{t('home.loading')}</p>}
@@ -50,14 +50,14 @@ export function JournalEntry() {
   return (
     <Page>
       <AppNav links={['home', 'journal', 'newSession']} />
-      <h1 ref={heading} tabIndex={-1} className="font-serif text-3xl tracking-wide outline-none">{s.spread.name}</h1>
+      <h1 ref={heading} tabIndex={-1} className="text-3xl tracking-wide outline-none">{s.spread.name}</h1>
       <figure className="mb-10 mt-4">
         <figcaption className="sr-only">{t('session.situation')}</figcaption>
         <blockquote className="whitespace-pre-wrap border-l-2 border-[color:var(--aporia-accent)] pl-4 text-base italic leading-relaxed">{s.situation}</blockquote>
       </figure>
       {s.cards.map((c) => <CardRecord key={c.positionIdx} card={c} label={s.spread.positions.find((p) => p.idx === c.positionIdx)?.label ?? ''} />)}
       <DialogRecord session={s} />
-      {del.isError ? <p role="alert" className="mb-3 text-red-700">{errorText(del.error, t)}</p> : null}
+      {del.isError ? <p role="alert" className="mb-3 text-ap-alert">{errorText(del.error, t)}</p> : null}
       {!confirming ? (
         <Button variant="danger" onClick={() => setConfirming(true)}>{t('journal.deleteSession')}</Button>
       ) : (
@@ -78,7 +78,7 @@ function CardRecord({ card: c, label }: { card: SessionCard; label: string }) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="mb-10 space-y-3">
-      <h2 id={headingId} className="text-sm font-medium uppercase tracking-[0.2em] text-stone-600">{t('card.position', { n: c.positionIdx + 1 })} · {label}</h2>
+      <h2 id={headingId} className="text-sm font-medium uppercase tracking-[0.2em] text-ap-muted">{t('card.position', { n: c.positionIdx + 1 })} · {label}</h2>
       {c.rejected ? (
         <p className="inline-block rounded-full border border-[color:var(--aporia-accent)] px-3 py-1 text-base">{t('journal.rejected')}</p>
       ) : null}
@@ -112,7 +112,7 @@ function DialogRecord({ session }: { session: SessionDetail }) {
       <h2 id={titleId} className="text-2xl font-medium tracking-wide">{t('dialog.title')}</h2>
       {byMode(session.dialog).map((g, i) => (
         <div key={i} className="space-y-3">
-          <h3 className="text-sm font-medium uppercase tracking-[0.2em] text-stone-600">{t(`dialog.mode.${g.mode}.label`)}</h3>
+          <h3 className="text-sm font-medium uppercase tracking-[0.2em] text-ap-muted">{t(`dialog.mode.${g.mode}.label`)}</h3>
           <Thread messages={g.messages} />
         </div>
       ))}
@@ -125,7 +125,7 @@ function Thread({ messages }: { messages: readonly Pick<Message, 'role' | 'body'
   return (
     <ol className="space-y-3">
       {messages.map((m, i) => (
-        <li key={i} className={m.role === 'ai' ? 'text-base' : 'whitespace-pre-wrap border-l-2 border-stone-400 pl-3 text-base text-stone-700'}>
+        <li key={i} className={m.role === 'ai' ? 'text-base' : 'whitespace-pre-wrap border-l-2 border-ap-line pl-3 text-base text-ap-muted'}>
           <span className="sr-only">{m.role === 'ai' ? t('dialog.guide') : t('dialog.you')}: </span>
           {m.role === 'ai' ? <AiText text={m.body} /> : m.body}
         </li>

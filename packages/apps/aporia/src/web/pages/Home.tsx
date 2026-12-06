@@ -16,7 +16,7 @@ export function Home() {
   const q = useQuery({ queryKey: ['aporia', 'home', locale], queryFn: () => api.home(locale), retry: false });
   const intro = (
     <>
-      <p className="mb-6 font-serif text-lg italic">{t('home.tagline')}</p>
+      <p className="mb-6 text-lg italic">{t('home.tagline')}</p>
       <ContentLanguageNotice />
     </>
   );
@@ -43,7 +43,7 @@ export function Home() {
     return (
       <Page title="APORIA">
         {intro}
-        <p role="alert" className="mb-4 text-red-700">{errorText(q.error, t)}</p>
+        <p role="alert" className="mb-4 text-ap-alert">{errorText(q.error, t)}</p>
         <Button variant="secondary" onClick={() => void q.refetch()} disabled={q.isFetching}>{t('home.retry')}</Button>
       </Page>
     );
@@ -59,8 +59,8 @@ export function Home() {
         {d.drawableCount === 0 ? <p className="text-base">{t('home.deckNotReady')}</p> : null}
         {d.drawableCount > 0 && d.sessionsLeftToday > 0 ? (
           <>
-            <Link to="/aporia/start" className="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-5 py-3 text-center font-serif text-lg text-stone-50 hover:bg-stone-700">{t('home.start')}</Link>
-            <p className="text-base text-stone-600">{t('home.sessionsLeft', { count: d.sessionsLeftToday })}</p>
+            <Link to="/aporia/start" className="inline-flex min-h-11 items-center justify-center rounded-md bg-ap-accent px-5 py-3 text-center text-lg text-[color:var(--aporia-ivory)] hover:opacity-90">{t('home.start')}</Link>
+            <p className="text-base text-ap-muted">{t('home.sessionsLeft', { count: d.sessionsLeftToday })}</p>
           </>
         ) : null}
         {d.sessionsLeftToday === 0 ? <p className="text-base">{t('home.noSessionsLeft')}</p> : null}

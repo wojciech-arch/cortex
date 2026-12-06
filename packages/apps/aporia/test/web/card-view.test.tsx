@@ -94,7 +94,10 @@ describe('CardView', () => {
     render(<CardView card={card} />);
     expect(document.querySelector('img')).toBeNull();
     expect(screen.getByRole('heading', { name: /Architekt/ })).toBeTruthy();
-    expect(screen.getByRole('article').dataset.variant).toBe('legacy');
+    const article = screen.getByRole('article');
+    expect(article.dataset.variant).toBe('arcana');
+    expect(article.className).toContain('aporia-card');
+    expect(article.className).not.toContain('bg-stone-50');
   });
 
   it('fits a 375 px phone: full width, no fixed width, body text at least 16 px', () => {

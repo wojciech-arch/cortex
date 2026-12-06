@@ -55,7 +55,7 @@ function SessionView({ id }: { id: string }) {
       <Page>
         {q.isError ? (
           <>
-            <p role="alert" className="mb-4 text-red-700">{errorText(q.error, t)}</p>
+            <p role="alert" className="mb-4 text-ap-alert">{errorText(q.error, t)}</p>
             <Button variant="secondary" onClick={() => void q.refetch()} disabled={q.isFetching}>{t('home.retry')}</Button>
           </>
         ) : <p aria-busy="true">{t('home.loading')}</p>}
@@ -91,7 +91,7 @@ function SessionView({ id }: { id: string }) {
         <Link to="/aporia" className={linkClass}>{t('session.home')}</Link>
         <Link to="/aporia/journal" className={linkClass}>{t('session.journal')}</Link>
       </nav>
-      <h1 ref={heading} tabIndex={-1} className="font-serif text-3xl tracking-wide outline-none">{s.spread.name}</h1>
+      <h1 ref={heading} tabIndex={-1} className="text-3xl tracking-wide outline-none">{s.spread.name}</h1>
       <figure className="mt-4">
         <figcaption className="sr-only">{t('session.situation')}</figcaption>
         <blockquote className="whitespace-pre-wrap border-l-2 border-[color:var(--aporia-accent)] pl-4 text-base italic leading-relaxed">{s.situation}</blockquote>
@@ -110,7 +110,7 @@ function SessionView({ id }: { id: string }) {
         })}
       </ol>
       {!legacy && allRevealed && (isOpen || s.dialog.length > 0) ? <DialogPanel session={s} onCrisis={() => setCrisis(true)} /> : null}
-      {close.error ? <p role="alert" className="mt-6 text-base text-red-700">{errorText(close.error, t)}</p> : null}
+      {close.error ? <p role="alert" className="mt-6 text-base text-ap-alert">{errorText(close.error, t)}</p> : null}
       {isOpen ? (
         <div className="mt-12">
           <Button onClick={() => void finish(s.cards)} disabled={close.isPending || insight.isPending} className="w-full sm:w-auto">
@@ -155,18 +155,18 @@ function CardItem({ sessionId, card, open, label, meaning, insightText, insightE
 
   return (
     <li aria-labelledby={headingId}>
-      <h2 id={headingId} className="text-sm font-medium uppercase tracking-[0.2em] text-stone-600">
+      <h2 id={headingId} className="text-sm font-medium uppercase tracking-[0.2em] text-ap-muted">
         {t('card.position', { n: pos + 1 })} · {label}
       </h2>
       <p className="mb-4 mt-1 text-base">{meaning}</p>
       <RevealCard card={card.card} revealed={shown} onReveal={onReveal} describedBy={headingId} />
-      {error ? <p role="alert" className="mt-3 text-base text-red-700">{errorText(error, t)}</p> : null}
+      {error ? <p role="alert" className="mt-3 text-base text-ap-alert">{errorText(error, t)}</p> : null}
       {shown ? (
         <div className="mt-4 space-y-4">
           {card.messages.length > 0 ? (
             <ol className="space-y-3">
               {card.messages.map((m, i) => (
-                <li key={i} className={m.role === 'ai' ? 'text-base' : 'whitespace-pre-wrap border-l-2 border-stone-400 pl-3 text-base text-stone-700'}>
+                <li key={i} className={m.role === 'ai' ? 'text-base' : 'whitespace-pre-wrap border-l-2 border-ap-line pl-3 text-base text-ap-muted'}>
                   <span className="sr-only">{m.role === 'ai' ? t('dialog.guide') : t('dialog.you')}: </span>
                   {m.role === 'ai' ? <AiText text={m.body} /> : m.body}
                 </li>
@@ -174,15 +174,15 @@ function CardItem({ sessionId, card, open, label, meaning, insightText, insightE
             </ol>
           ) : null}
           <button type="button" aria-pressed={rejected} disabled={!open || reject.isPending} onClick={() => reject.mutate(!rejected)}
-            className={`min-h-11 rounded-full border px-4 text-base disabled:opacity-60 ${rejected ? 'border-[color:var(--aporia-accent)] bg-[color:var(--aporia-accent)] text-[color:var(--aporia-ivory)]' : 'border-stone-400'}`}>
+            className={`min-h-11 rounded-full border px-4 text-base disabled:opacity-60 ${rejected ? 'border-[color:var(--aporia-accent)] bg-[color:var(--aporia-accent)] text-[color:var(--aporia-ivory)]' : 'border-ap-line'}`}>
             {t('card.rejected')}
           </button>
           <div>
             <label htmlFor={insightId} className="block text-base">{t('dialog.insightLabel')}</label>
             <input id={insightId} value={insightText} maxLength={300} disabled={!open} aria-describedby={`${insightId}-count`}
               onChange={(e) => onInsightChange(e.target.value)} onBlur={onInsightBlur}
-              className="mt-1 min-h-11 w-full rounded border p-2 text-base" />
-            <p id={`${insightId}-count`} role="status" className="text-sm text-stone-600">{insightText.trim().length} / 300</p>
+              className="mt-1 min-h-11 w-full rounded border border-ap-line p-2 text-base" />
+            <p id={`${insightId}-count`} role="status" className="text-sm text-ap-muted">{insightText.trim().length} / 300</p>
           </div>
           {card.card.move ? (
             <label className="flex min-h-11 items-center gap-3 text-base">
