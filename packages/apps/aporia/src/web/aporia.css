@@ -5,6 +5,7 @@
   --aporia-muted: #b8b4a8;
   --aporia-line: #4a4d46;
   --aporia-accent: #9e4c3b;
+  --aporia-accent-strong: #8a3f30;
   --aporia-card: #33362f;
   --aporia-alert: #e3a595;
   --aporia-label: #e3a595;
@@ -13,6 +14,17 @@
   --chrome-line: var(--aporia-line);
   --chrome-pressed-bg: var(--aporia-ink);
   --chrome-pressed-ink: var(--aporia-bg);
+  --ui-primary-bg: var(--aporia-accent);
+  --ui-primary-ink: var(--aporia-ivory);
+  --ui-primary-hover-bg: var(--aporia-accent-strong);
+  --ui-secondary-ink: var(--aporia-ink);
+  --ui-secondary-line: var(--aporia-line);
+  --ui-secondary-hover-bg: var(--aporia-card);
+  --ui-card-bg: var(--aporia-card);
+  --ui-card-ink: var(--aporia-ink);
+  --ui-card-line: var(--aporia-line);
+  --ui-card-muted: var(--aporia-muted);
+  --ui-font-heading: Lato, system-ui, sans-serif;
   min-height: 100vh;
   background-color: var(--aporia-bg);
   color: var(--aporia-ink);
@@ -25,6 +37,7 @@
   --aporia-muted: #b8b4a8;
   --aporia-line: #4a4d46;
   --aporia-accent: #9e4c3b;
+  --aporia-accent-strong: #8a3f30;
   --aporia-card: #33362f;
   --aporia-alert: #e3a595;
   --aporia-label: #e3a595;
@@ -33,6 +46,17 @@
   --chrome-line: var(--aporia-line);
   --chrome-pressed-bg: var(--aporia-ink);
   --chrome-pressed-ink: var(--aporia-bg);
+  --ui-primary-bg: var(--aporia-accent);
+  --ui-primary-ink: var(--aporia-ivory);
+  --ui-primary-hover-bg: var(--aporia-accent-strong);
+  --ui-secondary-ink: var(--aporia-ink);
+  --ui-secondary-line: var(--aporia-line);
+  --ui-secondary-hover-bg: var(--aporia-card);
+  --ui-card-bg: var(--aporia-card);
+  --ui-card-ink: var(--aporia-ink);
+  --ui-card-line: var(--aporia-line);
+  --ui-card-muted: var(--aporia-muted);
+  --ui-font-heading: Lato, system-ui, sans-serif;
 }
 
 .aporia-theme[data-theme='light'] {
@@ -41,6 +65,7 @@
   --aporia-muted: #53554d;
   --aporia-line: #c9c4b6;
   --aporia-accent: #9e4c3b;
+  --aporia-accent-strong: #8a3f30;
   --aporia-card: #f5f2eb;
   --aporia-alert: #8f3a2a;
   --aporia-label: #9e4c3b;
@@ -49,6 +74,17 @@
   --chrome-line: var(--aporia-line);
   --chrome-pressed-bg: var(--aporia-ink);
   --chrome-pressed-ink: var(--aporia-bg);
+  --ui-primary-bg: var(--aporia-accent);
+  --ui-primary-ink: var(--aporia-ivory);
+  --ui-primary-hover-bg: var(--aporia-accent-strong);
+  --ui-secondary-ink: var(--aporia-ink);
+  --ui-secondary-line: var(--aporia-line);
+  --ui-secondary-hover-bg: var(--aporia-card);
+  --ui-card-bg: var(--aporia-card);
+  --ui-card-ink: var(--aporia-ink);
+  --ui-card-line: var(--aporia-line);
+  --ui-card-muted: var(--aporia-muted);
+  --ui-font-heading: Lato, system-ui, sans-serif;
 }
 
 .aporia-theme :is(input, textarea, select) {

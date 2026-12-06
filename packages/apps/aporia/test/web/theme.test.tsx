@@ -21,11 +21,11 @@ describe('APORIA visual profile', () => {
     expect(screen.getByText('page').closest('.aporia-theme')).toBeNull();
   });
 
-  it.each(['pages', 'components'])('uses no light-theme utilities in src/web/%s', (dir) => {
+  it.each(['pages', 'components'])('uses no light-theme utilities in src/web/%s, subfolders included', (dir) => {
     const root = resolve(import.meta.dirname, '../../src/web', dir);
-    const offenders = readdirSync(root)
+    const offenders = (readdirSync(root, { recursive: true }) as string[])
       .filter((f) => f.endsWith('.tsx'))
-      .filter((f) => /\b(text|bg|border|ring)-(stone|white|amber|red)-?\d*/.test(readFileSync(resolve(root, f), 'utf8')));
+      .filter((f) => /\b(text|bg|border|ring|divide|outline|fill|stroke)-(stone|white|amber|red)-?\d*/.test(readFileSync(resolve(root, f), 'utf8')));
     expect(offenders).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TOKENS, IVORY, type TokenName } from '../../src/web/tokens';
+import { TOKENS, IVORY, UI_VARS, type TokenName } from '../../src/web/tokens';
 
 const channel = (hex: string, i: number) => {
   const v = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
@@ -32,6 +32,14 @@ describe.each(['dark', 'light'] as const)('%s tokens', (mode) => {
     expect(contrast(IVORY, t.accent)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each([
+    ['--ui-primary-ink', '--ui-primary-bg'], ['--ui-primary-ink', '--ui-primary-hover-bg'],
+    ['--ui-secondary-ink', '--ui-secondary-hover-bg'], ['--ui-card-ink', '--ui-card-bg'], ['--ui-card-muted', '--ui-card-bg'],
+  ] as const)('%s on %s meets WCAG AA', (fg, bg) => {
+    const resolve = (v: keyof typeof UI_VARS) => (UI_VARS[v] === 'ivory' ? IVORY : t[UI_VARS[v]]);
+    expect(contrast(resolve(fg), resolve(bg))).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('is declared verbatim in aporia.css', () => {
     const selector = `.aporia-theme[data-theme='${mode}']`;
     const body = block(selector);
@@ -42,6 +50,15 @@ describe.each(['dark', 'light'] as const)('%s tokens', (mode) => {
 });
 
 describe('aporia.css', () => {
+  it('declares the ivory constant and maps every --ui-* variable in both modes', () => {
+    expect(block('.aporia-theme')).toContain(`--aporia-ivory: ${IVORY};`);
+    for (const mode of ['dark', 'light']) {
+      const body = block(`.aporia-theme[data-theme='${mode}']`);
+      for (const [name, token] of Object.entries(UI_VARS)) expect(body).toContain(`${name}: var(--aporia-${token});`);
+      expect(body).toContain('--ui-font-heading:');
+    }
+  });
+
   it('uses dark as the default theme', () => {
     const body = block('.aporia-theme');
     for (const [name, value] of Object.entries(TOKENS.dark)) expect(body).toContain(`--aporia-${name}: ${value};`);

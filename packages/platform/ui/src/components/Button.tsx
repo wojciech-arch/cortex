@@ -2,8 +2,8 @@ import type { ButtonHTMLAttributes } from 'react';
 
 type Variant = 'primary' | 'secondary' | 'danger';
 const styles: Record<Variant, string> = {
-  primary: 'bg-stone-900 text-stone-50 hover:bg-stone-700',
-  secondary: 'bg-transparent text-stone-700 ring-1 ring-stone-300 hover:bg-stone-100',
+  primary: 'bg-[var(--ui-primary-bg,#1c1917)] text-[color:var(--ui-primary-ink,#fafaf9)] hover:bg-[var(--ui-primary-hover-bg,#44403c)]',
+  secondary: 'bg-transparent text-[color:var(--ui-secondary-ink,#44403c)] ring-1 ring-[var(--ui-secondary-line,#d6d3d1)] hover:bg-[var(--ui-secondary-hover-bg,#f5f5f4)]',
   danger: 'bg-red-700 text-white hover:bg-red-800',
 };
 
