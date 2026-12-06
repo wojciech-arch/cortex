@@ -487,3 +487,40 @@
 - [ ] **Step 3:** Implement. Use only `ap-*` colours; the no-light-utility guard applies.
 - [ ] **Step 4:** Run `pnpm -r test && pnpm -r typecheck && pnpm build`. Expected: PASS.
 - [ ] **Step 5:** `git commit -m "feat(aporia): spread board with a horizontal deck on desktop and a stacked list on phones"`
+
+### Task 12: Header menu (spec §1, user ruling 2026-12-06)
+
+**Files:**
+- Create: `apps/web/src/HeaderMenu.tsx`.
+  - **Trigger:** a disclosure button, not an ARIA `menu`, because the panel holds groups of toggle buttons. It carries `aria-expanded` and `aria-controls`, at ≥44 px. Its label:
+    - `me.name` for an account, truncated with an ellipsis and `max-w-[12rem]`
+    - `t('nav.guest')` for a guest (`me.isAnonymous`)
+    - `t('nav.menu')` when signed out
+  - **Panel:** right-aligned (`absolute right-0`) and `w-72 max-w-[calc(100vw-2rem)]`, so there is no horizontal scroll at 375 px. It contains:
+    1. the language group (the existing PL/EN `aria-pressed` buttons, labelled `nav.language`)
+    2. `ThemeSwitch`, only when `useChromeTheme().themeClass` is set
+    3. sign-out, only when signed in, with the existing guest confirmation (`nav.signOutConfirm` / `nav.signOutAnyway` / `nav.stay`)
+  - **Behaviour:**
+    - Picking a language or theme keeps the panel open.
+    - Escape closes the panel and returns focus to the trigger.
+    - A pointer-down outside the panel closes it.
+    - After sign-out the panel closes.
+  - **Colours:** `--chrome-*` variables with the current neutral fallbacks (R-P1). The panel background is `var(--chrome-bg,#fafaf9)` with a `--chrome-line` border.
+- Modify:
+  - `apps/web/src/Header.tsx`: a single row, `justify-end`, rendering only `HeaderMenu` plus the sign-out error alert.
+  - `packages/platform/i18n/src/resources/pl.ts`: add `nav.menu` "Menu" and `nav.guest` "Gość".
+  - `packages/platform/i18n/src/resources/en.ts`: add `nav.menu` "Menu" and `nav.guest` "Guest".
+- Test: `apps/web/test/header.test.tsx` (update; it moves the existing header tests behind opening the menu).
+
+**Steps:**
+- [ ] **Step 1: Write failing tests.**
+  - **Collapsed:** the header shows no PL/EN or theme buttons until the trigger is clicked, and the trigger has `aria-expanded="false"`.
+  - **Labels:** an account shows its name; a guest shows "Gość"; signed out shows "Menu".
+  - **Open:** after a click, `aria-expanded="true"`, and the panel has the language group with `aria-pressed`, plus the theme group on an app route (absent on `/` and `/admin`).
+  - **Language:** picking EN switches the language and the panel stays open.
+  - **Escape:** it closes the panel and focuses the trigger.
+  - **Sign-out:** an account signs out straight from the panel. A guest gets the confirmation, and "Zostań" keeps them signed in.
+- [ ] **Step 2:** Run `pnpm -F @cortex/web test`. Expected: FAIL.
+- [ ] **Step 3:** Implement.
+- [ ] **Step 4:** Run `pnpm -r test && pnpm -r typecheck && pnpm build`. Expected: PASS.
+- [ ] **Step 5:** `git commit -m "feat(web): collapse language, theme and sign-out into a header menu"`

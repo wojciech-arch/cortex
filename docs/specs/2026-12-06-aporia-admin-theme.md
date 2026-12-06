@@ -35,6 +35,13 @@ Date: 2026-12-06. This spec builds on `2026-12-05-aporia-alpha.md`, which is liv
   - A pure `resolveTheme(stored, systemPrefersDark)` returns `'light'` or `'dark'`.
   - The stored choice (`auto` | `light` | `dark`) lives in `localStorage` under `cortex.theme`. The default is `auto`, which follows `prefers-color-scheme` and reacts when the system setting changes.
   - A segmented switch **Auto · Jasny · Ciemny** sits next to PL/EN. Each part is ≥44 px, with `aria-pressed`. It shows only on app pages.
+  - **Header menu** (user ruling 2026-12-06). The language, theme and sign-out controls move out of the header row into one menu button on the right of the header.
+    - **Button label:**
+      - the user's name for an account
+      - **Gość** for a guest (an anonymous phrase holder)
+      - **Menu** when signed out
+    - **Panel:** **Język** (PL/EN), then **Motyw** (Auto · Jasny · Ciemny, on app pages only), then **Wyloguj**, only when signed in. A guest still gets the keep-your-phrase confirmation.
+    - The header row is then one ≥44 px button high.
 - **Chrome.** On app routes, the platform wraps the header and the app in the app's theme class, taken from the web app manifest (`themeClass`). The header uses the tokens there. The catalogue, login and admin pages keep the neutral platform look (alpha spec §2).
 - **Cards.**
   - Arcana: `--aporia-card` with ink text and accent labels.
