@@ -23,7 +23,7 @@ export const aporiaEn: AporiaResources = {
     missing_many: 'Write {{count}} more characters (minimum 20).', missing_other: 'Write {{count}} more characters (minimum 20).',
     spread: 'Choose a spread', draw: 'Draw the cards', notEnough: 'The deck has too few cards for this spread.',
   },
-  card: { reveal: 'Reveal the card', board: 'Spread cards', rejected: "Doesn't fit", signature: 'A P O R I A', intervention: 'Intervention', essence: 'Essence', potential: 'Potential', shadow: 'Shadow', question: 'Confronting question', move: 'Move', position: 'Position {{n}}' },
+  card: { reveal: 'Reveal the card', board: 'Spread cards', rejected: "Doesn't fit", signature: 'A P O R I A', intervention: 'Intervention', essence: 'Essence', potential: 'Potential', shadow: 'Shadow', question: 'Confronting question', move: 'Move', position: 'Position {{n}}', atlasInsight: 'Atlas insight', atlasInsightLoading: 'Atlas is reading the card…' },
   session: { situation: 'Your situation' },
   dialog: {
     you: 'You', guide: 'Aporia', placeholder: 'Your answer…', send: 'Send', thinking: 'Aporia is thinking…',
@@ -111,6 +111,7 @@ export const aporiaEn: AporiaResources = {
     badRequest: 'Check what you entered and try again.',
     closed: 'This session has already ended.',
     turnLimit: 'The dialog has used all its guide replies. Write your insight on the cards, or end the session.',
+    insightExists: 'This card already has an Atlas insight.',
     busy: 'The guide is still replying. Wait a moment, then send again.',
     notRevealed: 'Reveal all the cards before you start the dialog.',
     sameMode: 'This mode is already active. Write a message or choose another mode.',

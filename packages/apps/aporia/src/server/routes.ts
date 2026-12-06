@@ -4,6 +4,7 @@ import { LOCALES, type Locale } from '@cortex/platform-core';
 import { AiError } from '@cortex/platform-ai';
 import type { AppServerContext } from '@cortex/platform-server';
 import { DeckError, drawableCardIds, listPublishedSpreads } from './deck';
+import { InsightExistsError, atlasInsight } from './atlas-insight';
 import { DIALOG_MODES, dialogTurn } from './dialog';
 import { listManifest } from './rules';
 import {
@@ -15,7 +16,7 @@ import { deckFallback } from './translations';
 
 const SESSION_STATUS: Record<SessionError['code'], number> = {
   'not-found': 404, 'daily-limit': 429, 'situation-length': 400, 'bad-position': 400, 'bad-request': 400, invalid: 400, 'spread-needs-two': 400,
-  closed: 409, 'turn-limit': 409, busy: 409, 'not-revealed': 409, 'same-mode': 409,
+  closed: 409, 'turn-limit': 409, busy: 409, 'not-revealed': 409, 'same-mode': 409, 'insight-exists': 409,
 };
 
 const Locale$ = z.enum(LOCALES);
@@ -92,6 +93,10 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
     const b = parse(DialogBody, req.body, 'Send { mode: "self" | "spread" | "confront" | "situation", text?: string (1 to 2000 characters) }');
     res.json(await dialogTurn(db, ctx.ai, uid(res), idOf(req), b.mode, b.text ?? null, now()));
   });
+  r.post('/sessions/:id/cards/:pos/atlas-insight', async (req, res) => {
+    const result = await atlasInsight(db, ctx.ai, uid(res), idOf(req), posOf(req), now());
+    res.json(result.kind === 'crisis' ? { crisis: true } : { text: result.text });
+  });
   r.patch('/sessions/:id/cards/:pos', (req, res) => {
     const b = parse(PatchBody, req.body, 'Send { insight?: string (max 300) | null, moveAccepted?: boolean, rejected?: boolean }');
     const patch: CardPatch = {};
@@ -117,7 +122,7 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
 
   r.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) { next(err); return; }
-    if (err instanceof SessionError) { res.status(SESSION_STATUS[err.code]).json({ code: err.code, message: err.message }); return; }
+    if (err instanceof SessionError) { res.status(SESSION_STATUS[err.code]).json({ code: err.code, message: err.message, ...(err instanceof InsightExistsError ? { text: err.text } : {}) }); return; }
     if (err instanceof DeckError) { res.status(409).json({ code: err.code, message: err.message }); return; }
     if (err instanceof AiError && err.code === 'budget') {
       res.status(503).json({ code: 'ai-budget', message: err.message });

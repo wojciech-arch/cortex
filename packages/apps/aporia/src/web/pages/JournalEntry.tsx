@@ -83,6 +83,12 @@ function CardRecord({ card: c, number, label }: { card: SessionCard; number: num
       ) : null}
       <CardView card={c.card} />
       {c.messages.length > 0 ? <Thread messages={c.messages} /> : null}
+      {c.atlasInsight ? (
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium uppercase tracking-[0.2em] text-ap-muted">{t('card.atlasInsight')}</h3>
+          <AiText text={c.atlasInsight} />
+        </div>
+      ) : null}
       {c.insight ? <p className="text-base italic">„{c.insight}”</p> : null}
       {c.moveAccepted && c.card.move ? (
         <p className="text-base">{t('checkin.move')}: {c.card.move}{c.checkinNote ? <> — {c.checkinNote}</> : null}</p>

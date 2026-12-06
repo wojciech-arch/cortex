@@ -276,11 +276,11 @@ describe('spread slots migration', () => {
     const texts = all(db, 'SELECT * FROM spread_text ORDER BY spread_id, locale');
     const positions = all(db, 'SELECT * FROM spread_position ORDER BY spread_id, idx, locale');
     const before = getSessionDetail(db, 'u1', 's1');
-    expect(runMigrations(db, migrations)).toEqual(['0010', '0011']);
+    expect(runMigrations(db, migrations)).toEqual(['0010', '0011', '0012']);
     expect(all(db, 'SELECT id, slug, card_count, status, sort FROM spread ORDER BY id')).toEqual(spreads);
     expect(all(db, 'SELECT * FROM spread_text ORDER BY spread_id, locale')).toEqual(texts);
     expect(all(db, 'SELECT * FROM spread_position ORDER BY spread_id, idx, locale')).toEqual(positions);
-    expect(getSessionDetail(db, 'u1', 's1')).toEqual(before);
+    expect(getSessionDetail(db, 'u1', 's1')).toEqual({ ...before, cards: before.cards.map((c) => ({ ...c, atlasInsight: null })) });
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
     expect(db.prepare('PRAGMA integrity_check').pluck().get()).toBe('ok');
     expect(all(db, `SELECT name FROM sqlite_master WHERE name LIKE '%_copy'`)).toEqual([]);

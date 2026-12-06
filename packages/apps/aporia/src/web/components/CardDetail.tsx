@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, type SessionCard } from '../api';
 import { useAporiaT } from '../t';
 import { errorText } from '../useLocale';
@@ -43,10 +43,11 @@ export interface CardDetailProps {
   insightError: unknown;
   onInsightChange: (text: string) => void;
   onInsightBlur: () => void;
+  onCrisis: () => void;
 }
 
 /** The controls of a revealed card, shared by the phone list, the single-card page and the desktop panel. */
-export function CardDetail({ sessionId, card, open, insightText, insightError, onInsightChange, onInsightBlur }: CardDetailProps) {
+export function CardDetail({ sessionId, card, open, insightText, insightError, onInsightChange, onInsightBlur, onCrisis }: CardDetailProps) {
   const t = useAporiaT();
   const qc = useQueryClient();
   const insightId = useId();
@@ -54,8 +55,17 @@ export function CardDetail({ sessionId, card, open, insightText, insightError, o
   const refresh = () => qc.invalidateQueries({ queryKey: sessionKey(sessionId) });
   const reject = useMutation({ mutationFn: (rejected: boolean) => api.patchCard(sessionId, pos, { rejected }), onSettled: refresh });
   const move = useMutation({ mutationFn: (moveAccepted: boolean) => api.patchCard(sessionId, pos, { moveAccepted }), onSettled: refresh });
+  // The phone list and the desktop panel both render this card: the shared mutation key keeps either button from firing while the other's request runs.
+  const atlasKey = ['aporia', 'atlas-insight', sessionId, pos];
+  const atlasRunning = useIsMutating({ mutationKey: atlasKey }) > 0;
+  const atlas = useMutation({
+    mutationKey: atlasKey,
+    mutationFn: () => api.atlasInsight(sessionId, pos),
+    onSuccess: (result) => { if ('crisis' in result) onCrisis(); },
+    onSettled: refresh,
+  });
   const rejected = reject.isPending && reject.variables !== undefined ? reject.variables : card.rejected;
-  const error = reject.error ?? move.error ?? insightError;
+  const error = reject.error ?? move.error ?? atlas.error ?? insightError;
 
   return (
     <div className="space-y-4">
@@ -69,6 +79,20 @@ export function CardDetail({ sessionId, card, open, insightText, insightError, o
             </li>
           ))}
         </ol>
+      ) : null}
+      {card.atlasInsight ? (
+        <section aria-labelledby={`${insightId}-atlas`} className="space-y-2">
+          <h3 id={`${insightId}-atlas`} className="text-sm font-medium uppercase tracking-[0.2em] text-ap-muted">{t('card.atlasInsight')}</h3>
+          <AiText text={card.atlasInsight} />
+        </section>
+      ) : open ? (
+        <div>
+          <button type="button" aria-busy={atlasRunning} disabled={atlasRunning} onClick={() => atlas.mutate()}
+            className="min-h-11 rounded-full border border-ap-line px-4 text-base disabled:opacity-60">
+            {t('card.atlasInsight')}
+          </button>
+          {atlasRunning ? <p role="status" className="mt-2 text-base text-ap-muted">{t('card.atlasInsightLoading')}</p> : null}
+        </div>
       ) : null}
       <button type="button" aria-pressed={rejected} disabled={!open || reject.isPending} onClick={() => reject.mutate(!rejected)}
         className={`min-h-11 rounded-full border px-4 text-base disabled:opacity-60 ${rejected ? 'border-[color:var(--aporia-accent)] bg-[color:var(--aporia-accent)] text-[color:var(--aporia-ivory)]' : 'border-ap-line'}`}>

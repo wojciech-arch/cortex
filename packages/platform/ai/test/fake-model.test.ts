@@ -21,4 +21,15 @@ describe('createScriptedCallModel', () => {
     const model = createScriptedCallModel();
     expect(await model(base)).toEqual(await model(base));
   });
+  it('answers the Wgląd Atlasu instruction with a Polish reading: hypotheses, 2 to 3 clues and 1 to 2 questions', async () => {
+    const res = await createScriptedCallModel()({ ...base, system: 'Zasady.\nTryb: Wgląd Atlasu. Wyjaśnij.' });
+    expect(res.text).not.toBe((await createScriptedCallModel()(base)).text);
+    expect(res.text).toMatch(/może/);
+    expect(res.text.match(/^- /gm)?.length).toBeGreaterThanOrEqual(2);
+    expect(res.text.match(/^- /gm)?.length).toBeLessThanOrEqual(3);
+    expect(res.text.match(/\?/g)?.length).toBeGreaterThanOrEqual(1);
+    expect(res.text.match(/\?/g)?.length).toBeLessThanOrEqual(2);
+    expect(res.text.split(/\s+/).length).toBeLessThanOrEqual(150);
+    expect(res.finishReason).toBe('stop');
+  });
 });

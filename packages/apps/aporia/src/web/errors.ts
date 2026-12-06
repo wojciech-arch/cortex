@@ -13,6 +13,7 @@ export const KEY_BY_CODE: Record<string, ErrorKey> = {
   closed: 'errors.closed',
   'turn-limit': 'errors.turnLimit',
   busy: 'errors.busy',
+  'insight-exists': 'errors.insightExists',
   'not-revealed': 'errors.notRevealed',
   'same-mode': 'errors.sameMode',
   'spread-needs-two': 'errors.spreadNeedsTwo',

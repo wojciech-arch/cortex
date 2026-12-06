@@ -32,7 +32,7 @@ interface Msg { role: 'user' | 'ai'; body: string; createdAt: string }
 interface DialogRow extends Msg { mode: 'self' | 'spread' | 'confront' | 'situation' }
 const sessionCard = (pos: number, over: Record<string, unknown> = {}) => ({
   positionIdx: pos, card: { ...card, id: `c${pos}`, name: `Karta ${pos + 1}` }, insight: null as string | null, moveAccepted: false, rejected: false,
-  revealedAt: REVEALED as string | null, checkinDueAt: null, checkinNote: null, checkinAt: null, aiTurns: 0, messages: [] as Msg[], ...over,
+  revealedAt: REVEALED as string | null, checkinDueAt: null, checkinNote: null, checkinAt: null, aiTurns: 0, messages: [] as Msg[], atlasInsight: null as string | null, ...over,
 });
 const spreadOf = (n: number) => ({
   id: n, slug: `s${n}`, cardCount: n, name: n === 1 ? 'Pojedynczy wgląd' : 'Trzy karty', purpose: '',
@@ -61,6 +61,8 @@ const bodies = (m: FetchMock, suffix: string) => m.mock.calls
   .filter((c) => String(c[0]).endsWith(suffix) && (c[1] as RequestInit | undefined)?.method !== undefined)
   .map((c) => JSON.parse(String((c[1] as RequestInit).body)) as unknown);
 
+type AtlasHandler = (pos: number, state: Detail) => Response | Promise<Response>;
+
 type DialogHandler = (body: { mode: DialogRow['mode']; text?: string }, state: Detail) => Response;
 const aiReply = (text: string): DialogHandler => (body, state) => {
   if (body.text !== undefined) state.dialog.push({ mode: body.mode, role: 'user', body: body.text, createdAt: REVEALED });
@@ -70,7 +72,7 @@ const aiReply = (text: string): DialogHandler => (body, state) => {
 };
 
 /** A stateful stand-in for the session API: reveal and PATCH change what the next GET returns. */
-function fakeServer(initial: Detail, opts: { dialog?: DialogHandler; patchStatus?: number; revealStatus?: number } = {}) {
+function fakeServer(initial: Detail, opts: { atlas?: AtlasHandler; dialog?: DialogHandler; patchStatus?: number; revealStatus?: number } = {}) {
   const state: Detail = structuredClone(initial);
   const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
     const path = String(url).replace('/api/a/aporia', '');
@@ -90,6 +92,8 @@ function fakeServer(initial: Detail, opts: { dialog?: DialogHandler; patchStatus
       Object.assign(state.cards[Number(patch[1])] ?? {}, body);
       return noContent();
     }
+    const atlas = /\/cards\/(\d+)\/atlas-insight$/.exec(path);
+    if (atlas) return await (opts.atlas ?? (() => json({ code: 'not-found', message: 'RAW' }, 404)))(Number(atlas[1]), state);
     if (path.endsWith('/dialog')) return (opts.dialog ?? aiReply('Co widzisz?'))(body as Parameters<DialogHandler>[0], state);
     if (path.endsWith('/close')) { state.status = 'closed'; return noContent(); }
     return json({ code: 'not-found', message: 'RAW' }, 404);
@@ -442,5 +446,75 @@ describe('Start', () => {
     expect(await screen.findByText(aporiaPl.home.noSessionsLeft)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(aporiaPl.start.situationLabel), { target: { value: 'a'.repeat(30) } });
     expect((screen.getByRole('button', { name: aporiaPl.start.draw }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('SessionPage — Wgląd Atlasu', () => {
+  const READING = 'Karta może wskazywać na napięcie.\n\n- Pierwsza wskazówka.\n\nCo w tym chronisz?';
+  const saveReading: AtlasHandler = (pos, state) => {
+    const c = state.cards[pos];
+    if (c) c.atlasInsight = READING;
+    return json({ text: READING });
+  };
+  const atlasButtons = () => screen.queryAllByRole('button', { name: aporiaPl.card.atlasInsight });
+
+  it('offers the button only on a revealed card of an open session with no reading', async () => {
+    fakeServer(detail(3));
+    mount();
+    await screen.findByRole('heading', { level: 1 });
+    expect(atlasButtons().length).toBeGreaterThan(0);
+    for (const b of atlasButtons()) expect(b.className).toMatch(/min-h-11/);
+  });
+  it('is absent before the card is revealed', async () => {
+    fakeServer(detail(1, {}, { revealedAt: null }));
+    mount();
+    await screen.findByRole('heading', { level: 1 });
+    expect(atlasButtons()).toHaveLength(0);
+  });
+  it('fires one request per click, shows the loading state, then the reading under its heading in both layouts, and drops the button', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    const { fetchMock } = fakeServer(detail(3), { atlas: async (pos, state) => { await gate; return saveReading(pos, state); } });
+    mount();
+    await screen.findByRole('heading', { level: 1 });
+    const all = atlasButtons();
+    expect(all.length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(all[0]!);
+    await waitFor(() => expect([all[0]!, all.at(-1)!].every((b) => b.getAttribute('aria-busy') === 'true' && (b as HTMLButtonElement).disabled)).toBe(true));
+    expect(screen.getAllByText(aporiaPl.card.atlasInsightLoading).length).toBeGreaterThan(0);
+    release();
+    await waitFor(() => expect(screen.getAllByText(/Pierwsza wskazówka\./).length).toBeGreaterThanOrEqual(2));
+    expect(screen.getAllByRole('heading', { name: aporiaPl.card.atlasInsight }).length).toBeGreaterThanOrEqual(2);
+    expect(calls(fetchMock).filter((c) => c.includes('atlas-insight'))).toEqual(['POST /sessions/s1/cards/0/atlas-insight']);
+    await waitFor(() => expect(atlasButtons().length).toBe(2));
+    expect(all.at(-1)!.isConnected).toBe(false);
+  });
+  it('calls the crisis screen when the answer is a crisis', async () => {
+    fakeServer(detail(1), { atlas: (_pos, state) => { state.status = 'crisis'; return json({ crisis: true }); } });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: aporiaPl.card.atlasInsight }));
+    expect(await screen.findByText(aporiaPl.dialog.endedCrisis)).toBeTruthy();
+  });
+  it('shows a Polish error, not the raw message, for a budget refusal and keeps the button', async () => {
+    fakeServer(detail(1), { atlas: () => json({ code: 'ai-budget', message: 'RAW' }, 503) });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: aporiaPl.card.atlasInsight }));
+    expect(await screen.findByText(aporiaPl.errors.aiBudget)).toBeTruthy();
+    expect(screen.queryByText('RAW')).toBeNull();
+    expect(atlasButtons()).toHaveLength(1);
+  });
+  it('shows a saved reading and no button once the session is closed', async () => {
+    fakeServer(detail(1, { status: 'closed' }, { atlasInsight: READING }));
+    mount();
+    expect(await screen.findByRole('heading', { name: aporiaPl.card.atlasInsight })).toBeTruthy();
+    expect(screen.getByText(/Pierwsza wskazówka\./)).toBeTruthy();
+    expect(atlasButtons()).toHaveLength(0);
+  });
+  it('shows neither heading nor button for a closed session without a reading', async () => {
+    fakeServer(detail(1, { status: 'closed' }));
+    mount();
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('heading', { name: aporiaPl.card.atlasInsight })).toBeNull();
+    expect(atlasButtons()).toHaveLength(0);
   });
 });

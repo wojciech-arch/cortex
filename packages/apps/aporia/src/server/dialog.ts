@@ -11,12 +11,15 @@ export type DialogMode = (typeof DIALOG_MODES)[number];
 export interface DialogMessage { mode: DialogMode; role: 'user' | 'ai'; body: string; createdAt: string }
 export type DialogResult = { kind: 'reply'; text: string; turnsUsed: number } | { kind: 'crisis' };
 
+/** `atlasInsight` is Atlas's own saved reading of the card, not the user's insight. */
+export interface CardLineEntry { positionLabel: string; positionMeaning: string; card: CardView; rejected: boolean; atlasInsight: string | null }
+
 export interface DialogContextInput {
   locale: Locale;
   situation: string;
   spread: { name: string; cardCount: number };
   // No insight field on purpose: the journal (insights included) never reaches the AI, as the in-app notice promises.
-  cards: { positionLabel: string; positionMeaning: string; card: CardView; rejected: boolean }[];
+  cards: CardLineEntry[];
   mode: DialogMode;
   history: DialogMessage[];
   turnsLeft: number;
@@ -37,9 +40,9 @@ const MODE_INSTRUCTION: Record<DialogMode, string> = {
   situation: 'Tryb: odniesienie do sytuacji. Wspólnie z użytkownikiem odnieś karty do jego doświadczenia, oddzielając fakty od przypuszczeń.',
 };
 
-const REJECTED_NOTE = 'Użytkownik uznał, że ta karta nie pasuje; przyjmij to bez dociekania przyczyn.';
+export const REJECTED_NOTE = 'Użytkownik uznał, że ta karta nie pasuje; przyjmij to bez dociekania przyczyn.';
 
-function cardLines(entry: DialogContextInput['cards'][number], idx: number): string[] {
+export function cardLines(entry: CardLineEntry, idx: number): string[] {
   const c = entry.card;
   return [
     `Card ${idx + 1}. Position: ${entry.positionLabel} — ${entry.positionMeaning}`,
@@ -50,6 +53,7 @@ function cardLines(entry: DialogContextInput['cards'][number], idx: number): str
     `PYTANIE KONFRONTACYJNE / question: ${c.question}`,
     c.move ? `RUCH / move: ${c.move}` : '',
     entry.rejected ? REJECTED_NOTE : '',
+    entry.atlasInsight ? `WGLĄD ATLASU (twoja wcześniejsza odpowiedź) / atlas reading: ${entry.atlasInsight}` : '',
   ];
 }
 
@@ -101,7 +105,7 @@ function toDialogInput(s: SessionDetail, mode: DialogMode, rulesBlock: string): 
     cards: s.cards.map((c) => {
       const position = s.spread.positions.find((p) => p.idx === c.positionIdx);
       if (!position) throw new SessionError('bad-position', `This session has no position ${c.positionIdx + 1} in its spread. Ask the admin to restore the spread's positions.`);
-      return { positionLabel: position.label, positionMeaning: position.meaning, card: c.card, rejected: c.rejected };
+      return { positionLabel: position.label, positionMeaning: position.meaning, card: c.card, rejected: c.rejected, atlasInsight: c.atlasInsight };
     }),
     mode,
     history: s.dialog,

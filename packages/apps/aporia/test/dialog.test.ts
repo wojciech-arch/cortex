@@ -71,8 +71,8 @@ function contextInput(db: Db, over: Partial<DialogContextInput> = {}): DialogCon
   return {
     locale: 'pl', situation, spread: { name: 'Ślepy punkt', cardCount: 2 },
     cards: [
-      { positionLabel: 'Co zakładam', positionMeaning: 'Założenie bez sprawdzania.', card: arcana, rejected: false },
-      { positionLabel: 'Czego nie widzę', positionMeaning: 'To, co pomijam.', card: axiom, rejected: true },
+      { positionLabel: 'Co zakładam', positionMeaning: 'Założenie bez sprawdzania.', card: arcana, rejected: false, atlasInsight: null },
+      { positionLabel: 'Czego nie widzę', positionMeaning: 'To, co pomijam.', card: axiom, rejected: true, atlasInsight: null },
     ],
     mode: 'self', history: [], turnsLeft: 8, rulesBlock: RULES_BLOCK, ...over,
   };
@@ -113,7 +113,7 @@ describe('buildDialogContext', () => {
   it('leaves out the parts an axiom does not have', () => {
     const db = freshDb();
     const axiom = getCardView(db, 'axiom-czas', 'pl')!;
-    const { system } = buildDialogContext(contextInput(db, { cards: [{ positionLabel: 'P', positionMeaning: 'm', card: axiom, rejected: false }] }));
+    const { system } = buildDialogContext(contextInput(db, { cards: [{ positionLabel: 'P', positionMeaning: 'm', card: axiom, rejected: false, atlasInsight: null }] }));
     expect(system).toMatch(/ESENCJA/);
     expect(system).not.toMatch(/POTENCJAŁ|CIEŃ|RUCH|null/);
   });
@@ -471,5 +471,22 @@ describe('dialogTurn', () => {
       : new Promise(() => {})), 20);
     await expect(dialogTurn(db, hung, 'u1', id, 'self', null, T0)).rejects.toMatchObject({ code: 'unavailable' });
     await expect(dialogTurn(db, fakeAi().ai, 'u1', id, 'self', null, T0)).resolves.toMatchObject({ kind: 'reply', turnsUsed: 1 });
+  });
+});
+
+describe('cardLines with an Atlas reading', () => {
+  it('includes the saved reading as the guide’s earlier answer, and no such line when null', () => {
+    const db = freshDb();
+    const arcana = getCardView(db, 'arcana-01', 'pl')!;
+    const entry = { positionLabel: 'P', positionMeaning: 'm', card: arcana, rejected: false };
+    const withReading = buildDialogContext(contextInput(db, { cards: [{ ...entry, atlasInsight: 'Odczyt Atlasu.' }] })).system;
+    expect(withReading).toContain('WGLĄD ATLASU (twoja wcześniejsza odpowiedź) / atlas reading: Odczyt Atlasu.');
+    const without = buildDialogContext(contextInput(db, { cards: [{ ...entry, atlasInsight: null }] })).system;
+    expect(without).not.toMatch(/WGLĄD ATLASU/);
+  });
+  it('loads the saved reading from the session into the dialog input', async () => {
+    const { db, id } = single();
+    db.prepare(`UPDATE session_card SET atlas_insight = 'Zapisany odczyt.' WHERE session_id = ?`).run(id);
+    expect(buildDialogContext(loadDialogInput(db, 'u1', id, 'self')).system).toContain('atlas reading: Zapisany odczyt.');
   });
 });

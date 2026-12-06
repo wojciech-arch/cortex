@@ -144,7 +144,7 @@ describe('JournalEntry', () => {
 describe('JournalEntry — the full record', () => {
   const card = (pos: number, over: Record<string, unknown>) => ({
     positionIdx: pos, card: { id: `c${pos}`, group: 'major', number: null, name: `Karta ${pos + 1}`, subtitle: 's', essence: null, potential: 'p', shadow: 's', question: 'q', move: `Ruch ${pos + 1}`, imagePath: null },
-    insight: null, moveAccepted: false, rejected: false, revealedAt: '2026-12-05T10:00:00Z', checkinDueAt: null, checkinNote: null, checkinAt: null, aiTurns: 0, messages: [], ...over,
+    insight: null, moveAccepted: false, rejected: false, revealedAt: '2026-12-05T10:00:00Z', checkinDueAt: null, checkinNote: null, checkinAt: null, aiTurns: 0, messages: [], atlasInsight: null, ...over,
   });
   const at = '2026-12-05T10:00:00Z';
   const full = {
@@ -192,6 +192,14 @@ describe('JournalEntry — the full record', () => {
     expect(within(kept).queryByText('nie pasuje')).toBeNull();
     expect(within(kept).getByText(/Boję się zmiany\./)).toBeTruthy();
     expect(within(kept).getByText(/Ruch 2/, { selector: 'p' })).toBeTruthy();
+  });
+
+  it('shows the saved Atlas reading under its heading, only on the card that has one', async () => {
+    mountEntry({ ...full, cards: [card(0, {}), card(1, { atlasInsight: 'Odczyt Atlasu.\n\n- Wskazówka.' })] });
+    const kept = await screen.findByRole('region', { name: /Cień/ });
+    expect(within(kept).getByRole('heading', { name: 'Wgląd Atlasu' })).toBeTruthy();
+    expect(within(kept).getByText('Odczyt Atlasu.')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: /Sedno/ })).queryByRole('heading', { name: 'Wgląd Atlasu' })).toBeNull();
   });
 
   it('shows the dialog grouped under each mode label, AI text as plain paragraphs', async () => {

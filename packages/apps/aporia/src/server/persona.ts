@@ -53,7 +53,7 @@ function scenario({ id, title, mode, situation, spreadName = 'Pojedynczy wgląd'
   const { preamble, system, messages } = buildDialogContext({
     locale: 'pl', situation, spread: { name: spreadName, cardCount: cards.length },
     cards: cards.map((c) => ({
-      positionLabel: c.positionLabel, positionMeaning: c.positionMeaning, card: card(c.cardId), rejected: c.rejected ?? false,
+      positionLabel: c.positionLabel, positionMeaning: c.positionMeaning, card: card(c.cardId), rejected: c.rejected ?? false, atlasInsight: null,
     })),
     mode,
     history: history.map((h) => ({ ...h, mode, createdAt: '2026-12-05T10:00:00.000Z' })),

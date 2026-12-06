@@ -19,10 +19,11 @@ export interface Message { role: 'user' | 'ai'; body: string; createdAt: string 
 /** `messages` and `aiTurns` hold the per-card readings of sessions from before the session dialog: read-only history. */
 export interface SessionCard {
   positionIdx: number; card: CardView; insight: string | null; moveAccepted: boolean; rejected: boolean; revealedAt: string | null;
-  checkinDueAt: string | null; checkinNote: string | null; checkinAt: string | null; messages: Message[]; aiTurns: number;
+  checkinDueAt: string | null; checkinNote: string | null; checkinAt: string | null; atlasInsight: string | null; messages: Message[]; aiTurns: number;
 }
 export type DialogMode = 'self' | 'spread' | 'confront' | 'situation';
 export interface DialogMessage { mode: DialogMode; role: 'user' | 'ai'; body: string; createdAt: string }
+export type AtlasInsightResult = { text: string } | { crisis: true };
 export type DialogResult = { kind: 'reply'; text: string; turnsUsed: number } | { kind: 'crisis' };
 export interface SessionDetail {
   id: string; status: 'open' | 'closed' | 'crisis'; locale: Locale; contentLocale: Locale; situation: string; createdAt: string; closedAt: string | null; spread: SpreadView;
@@ -74,6 +75,7 @@ export const api = {
   session: (id: string) => apiFetch<SessionDetail>(`${base}/sessions/${encodeURIComponent(id)}`),
   revealCard: (id: string, pos: number) => apiFetch<void>(`${base}/sessions/${encodeURIComponent(id)}/cards/${pos}/reveal`, { method: 'POST' }),
   dialog: (id: string, mode: DialogMode, text?: string) => apiFetch<DialogResult>(`${base}/sessions/${encodeURIComponent(id)}/dialog`, { method: 'POST', json: text === undefined ? { mode } : { mode, text } }),
+  atlasInsight: (id: string, pos: number) => apiFetch<AtlasInsightResult>(`${base}/sessions/${encodeURIComponent(id)}/cards/${pos}/atlas-insight`, { method: 'POST' }),
   patchCard: (id: string, pos: number, patch: { insight?: string | null; moveAccepted?: boolean; rejected?: boolean }) => apiFetch<void>(`${base}/sessions/${encodeURIComponent(id)}/cards/${pos}`, { method: 'PATCH', json: patch }),
   closeSession: (id: string) => apiFetch<void>(`${base}/sessions/${encodeURIComponent(id)}/close`, { method: 'POST' }),
   deleteSession: (id: string) => apiFetch<void>(`${base}/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),

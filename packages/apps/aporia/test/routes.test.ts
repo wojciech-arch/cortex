@@ -360,4 +360,42 @@ describe('user routes', () => {
     expect(res.headers['content-disposition']).toMatch(/aporia-journal\.json/);
     expect(res.body.sessions).toHaveLength(1);
   });
+
+  describe('POST /sessions/:id/cards/:pos/atlas-insight', () => {
+    const insightUrl = (id: string, pos: number | string = 0) => `/sessions/${id}/cards/${pos}/atlas-insight`;
+    const reading: AppAi = { run: async () => ({ kind: 'ok' as const, text: 'Odczyt. Pytanie?' }) };
+
+    it('answers { text }, saves it into the session and the journal export, then 409 insight-exists with the saved text', async () => {
+      const { app } = testApp(reading);
+      const id = await revealedSession(app);
+      await request(app).post(insightUrl(id)).set('x-test-user', 'u1').expect(200, { text: 'Odczyt. Pytanie?' });
+      const again = await request(app).post(insightUrl(id)).set('x-test-user', 'u1').expect(409);
+      expect(again.body).toMatchObject({ code: 'insight-exists', text: 'Odczyt. Pytanie?' });
+      const detail = await request(app).get(`/sessions/${id}`).set('x-test-user', 'u1').expect(200);
+      expect(detail.body.cards[0].atlasInsight).toBe('Odczyt. Pytanie?');
+      expect(detail.body.dialogTurnsUsed).toBe(0);
+    });
+    it('answers { crisis: true } and closes the session', async () => {
+      const { app } = testApp({ run: async () => ({ kind: 'crisis' as const }) });
+      const id = await revealedSession(app);
+      await request(app).post(insightUrl(id)).set('x-test-user', 'u1').expect(200, { crisis: true });
+      const detail = await request(app).get(`/sessions/${id}`).set('x-test-user', 'u1').expect(200);
+      expect(detail.body.status).toBe('crisis');
+    });
+    it('refuses an unrevealed card (409), an unknown position (400) and a signed-out caller (401)', async () => {
+      const { app } = testApp(reading);
+      const { body: created } = await request(app).post('/sessions').set('x-test-user', 'u1').send(body).expect(201);
+      await request(app).post(insightUrl(created.id)).set('x-test-user', 'u1').expect(409).expect((r) => expect(r.body.code).toBe('not-revealed'));
+      await request(app).post(insightUrl(created.id, 7)).set('x-test-user', 'u1').expect(400);
+      await request(app).post(insightUrl(created.id)).expect(401);
+    });
+    it('maps budget, user-quota and outage like the dialog', async () => {
+      for (const [code, status, mapped] of [['budget', 503, 'ai-budget'], ['user-quota', 429, 'ai-user-quota'], ['unavailable', 503, 'ai-unavailable']] as const) {
+        const { app } = testApp({ run: async () => { throw new AiError(code, 'RAW'); } });
+        const id = await revealedSession(app);
+        const res = await request(app).post(insightUrl(id)).set('x-test-user', 'u1').expect(status);
+        expect(res.body.code).toBe(mapped);
+      }
+    });
+  });
 });

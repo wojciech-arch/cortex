@@ -89,7 +89,7 @@ function SessionView({ id }: { id: string }) {
     <CardDetail sessionId={id} card={c} open={isOpen} insightText={drafts[c.positionIdx] ?? c.insight ?? ''}
       insightError={insight.variables?.pos === c.positionIdx ? insight.error : null}
       onInsightChange={(text) => setDrafts((d) => ({ ...d, [c.positionIdx]: text }))}
-      onInsightBlur={() => void saveInsight(c)} />
+      onInsightBlur={() => void saveInsight(c)} onCrisis={() => setCrisis(true)} />
   );
 
   return (

@@ -8,7 +8,7 @@ import { sessionContentLocale } from './translations';
 
 export type SessionErrorCode =
   | 'not-found' | 'daily-limit' | 'situation-length' | 'closed' | 'turn-limit' | 'bad-position' | 'bad-request' | 'busy'
-  | 'not-revealed' | 'invalid' | 'same-mode' | 'spread-needs-two';
+  | 'not-revealed' | 'invalid' | 'same-mode' | 'spread-needs-two' | 'insight-exists';
 export class SessionError extends Error {
   constructor(readonly code: SessionErrorCode, message: string) {
     super(message);
@@ -23,13 +23,13 @@ interface SessionRow {
 }
 interface CardRow {
   position_idx: number; card_id: string; insight: string | null; move_accepted: number; rejected: number; revealed_at: string | null;
-  checkin_due_at: string | null; checkin_note: string | null; checkin_at: string | null;
+  checkin_due_at: string | null; checkin_note: string | null; checkin_at: string | null; atlas_insight: string | null;
 }
 
 /** `messages` and `aiTurns` are the per-card readings of sessions from before migration 0005: read-only history. */
 export interface SessionCardDetail {
   positionIdx: number; card: CardView; insight: string | null; moveAccepted: boolean; rejected: boolean; revealedAt: string | null;
-  checkinDueAt: string | null; checkinNote: string | null; checkinAt: string | null;
+  checkinDueAt: string | null; checkinNote: string | null; checkinAt: string | null; atlasInsight: string | null;
   messages: { role: 'user' | 'ai'; body: string; createdAt: string }[]; aiTurns: number;
 }
 /** `locale` is the UI language the session started in; `contentLocale` is the language the AI replies in. */
@@ -98,7 +98,7 @@ export function getSessionDetail(db: Db, userId: string, sessionId: string, text
       return {
         positionIdx: r.position_idx, card, insight: r.insight, moveAccepted: r.move_accepted === 1,
         rejected: r.rejected === 1, revealedAt: r.revealed_at,
-        checkinDueAt: r.checkin_due_at, checkinNote: r.checkin_note, checkinAt: r.checkin_at,
+        checkinDueAt: r.checkin_due_at, checkinNote: r.checkin_note, checkinAt: r.checkin_at, atlasInsight: r.atlas_insight,
         messages, aiTurns: messages.filter((m) => m.role === 'ai').length,
       };
     }),
