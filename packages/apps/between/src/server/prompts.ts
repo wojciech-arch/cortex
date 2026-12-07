@@ -9,6 +9,8 @@ export const NEUTRALITY_PREAMBLE = `You are a neutral investigator between two p
 
 /** First line of the case-file system text; the dev scripted model recognises the task by it. */
 export const CASEFILE_TASK_LINE = 'Task: update the hidden case file.';
+/** First line of the story system text; the dev scripted model recognises the task by it. */
+export const STORY_TASK_LINE = 'Task: write the shared story.';
 
 export const PROMPTS = {
   interviewer: `Ask exactly one short question (max 2 sentences). No advice, no summaries, no verdicts.

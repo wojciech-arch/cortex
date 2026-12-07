@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { caseFileSettled, queueCaseFileUpdate } from './casefile-update';
 import { readCaseFile, roundContext, saveStory, storyAudience, storyFailed } from './discussions';
 import { parseJsonReply } from './json-reply';
-import { NEUTRALITY_PREAMBLE } from './prompts';
+import { NEUTRALITY_PREAMBLE, STORY_TASK_LINE } from './prompts';
 import { DiscussionError, SIDES, STORY_MAX_ATTEMPTS, type Side } from './types';
 
 const Line = z.string().trim().min(1).max(1000);
@@ -84,7 +84,7 @@ async function writeStory(ai: AppAi, userId: string, locale: Locale, caseFile: s
   const res = await ai.run('story', {
     userId,
     locale,
-    system: `Reader locale: ${locale}\n\nCase file:\n${caseFile}`,
+    system: `${STORY_TASK_LINE}\n\nReader locale: ${locale}\n\nCase file:\n${caseFile}`,
     messages: [{ role: 'user', content: 'Write the story now.' }],
     preamble: NEUTRALITY_PREAMBLE,
     promptKey: 'story',
