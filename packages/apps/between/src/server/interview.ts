@@ -55,7 +55,7 @@ export async function interviewTurn(
   const ask = async (extra: { system: string; safetyText?: null }): Promise<AiRunResult> => {
     try {
       return await ai.run('interview', {
-        userId, locale: me.locale, messages, preamble: NEUTRALITY_PREAMBLE, promptKey: 'interviewer', maxOutputTokens: 400, ...extra,
+        userId, locale: me.locale, messages, preamble: NEUTRALITY_PREAMBLE, promptKey: 'interviewer', maxOutputTokens: 4000, ...extra,
       });
     } catch (e) {
       failures.set(key(round.id, me.side), failureCount(round.id, me.side) + 1);

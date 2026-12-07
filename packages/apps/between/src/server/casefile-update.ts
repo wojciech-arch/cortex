@@ -37,7 +37,7 @@ async function runUpdate({ db, ai, log }: Deps, input: UpdateInput): Promise<voi
     preamble: NEUTRALITY_PREAMBLE,
     promptKey: 'casefile',
     safetyText: null,
-    maxOutputTokens: 3000,
+    maxOutputTokens: 8000,
   });
   if (res.kind !== 'ok') return;
   const next = parseCaseFile(res.text);

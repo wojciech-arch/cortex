@@ -13,7 +13,7 @@ export async function suggestTopic(
     messages: [{ role: 'user', content: input.topic }],
     preamble: NEUTRALITY_PREAMBLE,
     promptKey: 'topic',
-    maxOutputTokens: 120,
+    maxOutputTokens: 1000,
   });
   if (res.kind === 'crisis') return { kind: 'crisis' };
   return { kind: 'ok', suggestion: res.text.trim().replace(/^["'„“«]+|["'”»“]+$/g, '').trim() };

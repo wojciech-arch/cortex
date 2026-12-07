@@ -42,7 +42,7 @@ describe('interviewTurn', () => {
     expect(call.input.messages.map((m) => m.content)).toEqual(['I wanted to plan the holidays early']);
     expect(JSON.stringify(call.input)).not.toContain('behind my back');
     expect(call.input.promptKey).toBe('interviewer');
-    expect(call.input.maxOutputTokens).toBe(400);
+    expect(call.input.maxOutputTokens).toBe(4000);
   });
 
   it('regenerates once on a leak, without a second safety check', async () => {

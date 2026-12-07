@@ -87,7 +87,7 @@ async function writeStory(ai: AppAi, userId: string, locale: Locale, caseFile: s
     preamble: NEUTRALITY_PREAMBLE,
     promptKey: 'story',
     safetyText: null,
-    maxOutputTokens: 3000,
+    maxOutputTokens: 8000,
   });
   const story = res.kind === 'ok' ? parseJsonReply(res.text, StorySchema) : null;
   if (!story) throw new InvalidStory();

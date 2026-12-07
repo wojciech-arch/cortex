@@ -37,7 +37,7 @@ describe('queueCaseFileUpdate', () => {
     expect(c.input.messages).toEqual([{ role: 'user', content: 'my answer' }]);
     expect(c.input.safetyText).toBeNull();
     expect(c.input.promptKey).toBe('casefile');
-    expect(c.input.maxOutputTokens).toBe(3000);
+    expect(c.input.maxOutputTokens).toBe(8000);
   });
 
   it('keeps the previous version on invalid output and warns without text', async () => {

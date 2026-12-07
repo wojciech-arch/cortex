@@ -38,7 +38,7 @@ describe('ensureStory', () => {
     const { ai, calls } = fakeAi(() => ok());
     await ensureStory(deps(ai), input());
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.input).toMatchObject({ locale: 'pl', safetyText: null, promptKey: 'story', maxOutputTokens: 3000 });
+    expect(calls[0]!.input).toMatchObject({ locale: 'pl', safetyText: null, promptKey: 'story', maxOutputTokens: 8000 });
     expect(calls[0]!.input.messages).toEqual([{ role: 'user', content: 'Write the story now.' }]);
     expect(saved().state).toBe('revealed');
     expect(saved().story).toEqual({ pl: story });
