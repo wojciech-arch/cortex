@@ -47,13 +47,20 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
   r.use(ctx.requireRole('member'));
   const uid = (res: Response): string => ctx.currentUser(res).id;
 
-  const interview = async (discussionId: string, userId: string, answer: string): Promise<InterviewResult> => {
-    const result = await interviewTurn(deps, { discussionId, userId, now: now() });
-    if (result.kind === 'question') {
-      const me = participantOf(db, discussionId, userId);
-      void queueCaseFileUpdate(deps, { discussionId, roundId: currentRound(db, discussionId).id, side: me.side, userId, answer, now });
-    }
-    return result;
+  const pending = new Map<string, Promise<InterviewResult>>();
+  const interview = (discussionId: string, userId: string, answer: string): Promise<InterviewResult> => {
+    const me = participantOf(db, discussionId, userId);
+    const roundId = currentRound(db, discussionId).id;
+    const key = `${roundId}:${me.side}`;
+    const running = pending.get(key);
+    if (running) return running;
+    const job = (async () => {
+      const result = await interviewTurn(deps, { discussionId, userId, now: now() });
+      if (result.kind === 'question') void queueCaseFileUpdate(deps, { discussionId, roundId, side: me.side, userId, answer, now });
+      return result;
+    })().finally(() => { pending.delete(key); });
+    pending.set(key, job);
+    return job;
   };
 
   const storyIfDue = (discussionId: string): void => {

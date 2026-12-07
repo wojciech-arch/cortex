@@ -1,10 +1,10 @@
 import { AiError, type AiRunInput, type AiRunResult } from '@cortex/platform-ai';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { emptyCaseFile, type CaseFile } from '../src/server/casefile';
 import type { Story } from '../src/server/story';
 import { fakeAi } from './fake-ai';
-import { testApp } from './route-helpers';
+import { testApp, type LogEntry } from './route-helpers';
 
 const story: Story = { shared: ['Both agree the trip was booked'], differing: [], oneSided: [], feelings: { a: ['tired'], b: ['left out'] } };
 
@@ -29,11 +29,27 @@ const working = (opts: { signalForB?: boolean } = {}) => fakeAi((task, input) =>
 const as = (user: string) => ({ 'x-test-user': user });
 const tokenOf = (url: string) => url.split('#t=')[1]!;
 
+const watched: { logs: LogEntry[]; secrets: string[] }[] = [];
+const track = (secrets: string[], t: { logs: LogEntry[] }): string[] => {
+  const w = watched.find((x) => x.logs === t.logs) ?? (watched.push({ logs: t.logs, secrets }), watched[watched.length - 1]!);
+  return w.secrets;
+};
+
+afterEach(() => {
+  const all = watched.splice(0);
+  for (const { logs, secrets } of all) {
+    const logged = JSON.stringify(logs);
+    for (const secret of secrets) expect(logged, `log leaked ${secret}`).not.toContain(secret);
+  }
+});
+
 async function start(ai = working().ai, now?: () => Date) {
   const t = testApp(ai, now);
+  const secrets = track([], t);
   const created = await request(t.app).post('/discussions').set(as('A')).send({ topic: 'Holiday planning secrets', locale: 'pl' });
   const id = created.body.id as string;
   const token = tokenOf(created.body.inviteUrl as string);
+  secrets.push('Holiday planning secrets', token);
   return { ...t, id, token, created };
 }
 async function startAndJoin(ai = working().ai) {
@@ -41,7 +57,11 @@ async function startAndJoin(ai = working().ai) {
   await request(s.app).post('/invites/claim').set(as('B')).send({ token: s.token, locale: 'en' });
   return s;
 }
-const say = (s: { app: Parameters<typeof request>[0]; id: string }, user: string, text: string) =>
+const say = (s: { app: Parameters<typeof request>[0]; id: string; logs: LogEntry[] }, user: string, text: string) => {
+  if (text.length > 8) track([], s).push(text);
+  return say_(s, user, text);
+};
+const say_ = (s: { app: Parameters<typeof request>[0]; id: string }, user: string, text: string) =>
   request(s.app).post(`/discussions/${s.id}/messages`).set(as(user)).send({ text });
 
 describe('between routes', () => {
@@ -213,6 +233,27 @@ describe('between routes', () => {
     await request(s.app).post('/invites/claim').set(as('C')).send({ token: 'bogus-bogus-bogus-bogus', locale: 'en' });
     await request(s.app).get(`/discussions/${s.id}`).set(as('A'));
     const logged = JSON.stringify(s.logs);
-    for (const secret of ['PRIVATE-WORDS', 'Holiday planning secrets', s.token, 'bogus-bogus']) expect(logged).not.toContain(secret);
+    for (const secret of ['PRIVATE-WORDS', 'LOG-LEAK-CANARY', 'Holiday planning secrets', s.token, 'bogus-bogus']) expect(logged).not.toContain(secret);
+  });
+
+  it('joins a retry to the interview already in flight', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const { ai, calls } = fakeAi(() => ({ kind: 'ok', text: 'What happened next?' }));
+    const gated: typeof ai = { run: async (task, input) => { if (task === 'interview') await gate; return ai.run(task, input); } };
+    const s = await startAndJoin(gated);
+    const original = say(s, 'A', 'first answer here').then((r) => r);
+    await expect.poll(() => calls.length + (s.db.prepare("SELECT count(*) FROM message WHERE role = 'user'").pluck().get() as number)).toBeGreaterThan(0);
+    const retry = request(s.app).post(`/discussions/${s.id}/retry`).set(as('A')).then((r) => r);
+    await new Promise((r) => setTimeout(r, 50));
+    release();
+    const [first, second] = await Promise.all([original, retry]);
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(second.body.message.id).toBe(first.body.message.id);
+    await expect.poll(() => calls.filter((c) => c.task === 'casefile').length).toBe(1);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls.filter((c) => c.task === 'casefile')).toHaveLength(1);
+    expect(calls.filter((c) => c.task === 'interview')).toHaveLength(1);
+    expect(s.db.prepare("SELECT count(*) FROM message WHERE role = 'assistant'").pluck().get()).toBe(1);
   });
 });
