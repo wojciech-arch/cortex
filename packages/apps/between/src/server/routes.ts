@@ -12,12 +12,12 @@ import { interviewTurn, type InterviewResult } from './interview';
 import { CLOSING_QUESTION } from './prompts';
 import { ensureStory } from './story';
 import { suggestTopic } from './topic';
-import { DiscussionError, type DiscussionErrorCode, INVITE_DAYS, MESSAGE_MAX, STORY_MAX_ATTEMPTS, TOPIC_MAX } from './types';
+import { DiscussionError, type DiscussionErrorCode, INVITE_DAYS, MESSAGE_MAX, STORY_MAX_ATTEMPTS, TOPIC_MAX, type Side } from './types';
 
 const STATUS: Record<DiscussionErrorCode, number> = {
   'not-found': 404, 'invite-invalid': 404, invalid: 400,
   closed: 409, blocked: 409, 'not-active': 409, done: 409, 'not-done': 409, 'turn-cap': 409, 'closing-first': 409,
-  'invite-used': 409, 'already-in': 409, 'no-next-round': 409, 'nothing-to-retry': 409,
+  'invite-used': 409, 'already-in': 409, 'no-next-round': 409, 'nothing-to-retry': 409, 'in-progress': 409,
   'invite-expired': 410, 'invite-own': 403,
 };
 
@@ -48,15 +48,18 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
   const uid = (res: Response): string => ctx.currentUser(res).id;
 
   const pending = new Map<string, Promise<InterviewResult>>();
-  const interview = (discussionId: string, userId: string, answer: string): Promise<InterviewResult> => {
-    const me = participantOf(db, discussionId, userId);
+  const turnKey = (discussionId: string, userId: string): { key: string; roundId: string; side: Side } => {
+    const side = participantOf(db, discussionId, userId).side;
     const roundId = currentRound(db, discussionId).id;
-    const key = `${roundId}:${me.side}`;
+    return { key: `${roundId}:${side}`, roundId, side };
+  };
+  const interview = (discussionId: string, userId: string, answer: string): Promise<InterviewResult> => {
+    const { key, roundId, side } = turnKey(discussionId, userId);
     const running = pending.get(key);
     if (running) return running;
     const job = (async () => {
       const result = await interviewTurn(deps, { discussionId, userId, now: now() });
-      if (result.kind === 'question') void queueCaseFileUpdate(deps, { discussionId, roundId, side: me.side, userId, answer, now });
+      if (result.kind === 'question') void queueCaseFileUpdate(deps, { discussionId, roundId, side, userId, answer, now });
       return result;
     })().finally(() => { pending.delete(key); });
     pending.set(key, job);
@@ -124,6 +127,9 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
   r.post('/discussions/:id/messages', async (req, res) => {
     const b = parse(MessageBody, req.body, 'Send { text: 1 to 4000 characters }.');
     const id = idOf(req);
+    if (pending.has(turnKey(id, uid(res)).key)) {
+      throw new DiscussionError('in-progress', 'Your previous answer is still being processed. Wait for the question, then send your next answer.');
+    }
     addUserMessage(db, id, uid(res), b.text, now());
     res.json(await interview(id, uid(res), b.text));
   });

@@ -256,4 +256,20 @@ describe('between routes', () => {
     expect(calls.filter((c) => c.task === 'interview')).toHaveLength(1);
     expect(s.db.prepare("SELECT count(*) FROM message WHERE role = 'assistant'").pluck().get()).toBe(1);
   });
+
+  it('refuses a second answer while the interviewer is still replying', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const { ai, calls } = fakeAi(() => ({ kind: 'ok', text: 'What happened next?' }));
+    const gated: typeof ai = { run: async (task, input) => { if (task === 'interview') await gate; return ai.run(task, input); } };
+    const s = await startAndJoin(gated);
+    const first = say(s, 'A', 'first answer here').then((r) => r);
+    await expect.poll(() => s.db.prepare("SELECT count(*) FROM message WHERE role = 'user'").pluck().get()).toBe(1);
+    const second = await say(s, 'A', 'second answer here');
+    expect([second.status, second.body.code]).toEqual([409, 'in-progress']);
+    release();
+    expect((await first).status).toBe(200);
+    expect(s.db.prepare("SELECT count(*) FROM message WHERE role = 'user'").pluck().get()).toBe(1);
+    expect(calls.filter((c) => c.task === 'interview')).toHaveLength(1);
+  });
 });
