@@ -23,6 +23,12 @@ describe('invites', () => {
     expect(d.getView(db, id, 'B').state).toBe('active');
     expect(code(() => d.claimInvite(db, { inviteId: 'inv1', userId: 'C', locale: 'pl' }, later(2)))).toBe('invite-used');
   });
+  it('lets B open their own used link again and land in the discussion', () => {
+    join();
+    expect(d.claimInvite(db, { inviteId: 'inv1', userId: 'B', locale: 'en' }, later(2))).toEqual({ discussionId: id });
+    expect(d.claimInvite(db, { inviteId: 'inv1', userId: 'B', locale: 'en' }, later(8 * 1440))).toEqual({ discussionId: id });
+    expect(code(() => d.claimInvite(db, { inviteId: 'inv1', userId: 'A', locale: 'pl' }, later(2)))).toBe('invite-used');
+  });
   it('refuses the creator, expired and unknown invites', () => {
     expect(code(() => d.claimInvite(db, { inviteId: 'inv1', userId: 'A', locale: 'pl' }, later(1)))).toBe('invite-own');
     expect(code(() => d.claimInvite(db, { inviteId: 'inv1', userId: 'B', locale: 'pl' }, later(8 * 1440)))).toBe('invite-expired');

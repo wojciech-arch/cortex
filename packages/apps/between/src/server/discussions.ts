@@ -20,7 +20,7 @@ export interface DiscussionView {
 
 interface DiscussionRow { id: string; topic: string; created_by: string; state: DiscussionState; blocked_at: string | null }
 interface RoundRow { id: string; n: number; state: RoundState; story_json: string | null; story_attempts: number }
-interface InviteRow { id: string; discussion_id: string; expires_at: string; used_at: string | null; revoked_at: string | null }
+interface InviteRow { id: string; discussion_id: string; expires_at: string; used_at: string | null; used_by: string | null; revoked_at: string | null }
 
 const iso = (d: Date): string => d.toISOString();
 
@@ -129,11 +129,16 @@ export function currentInviteId(db: Db, discussionId: string, userId: string, no
   return row ?? null;
 }
 
+const isSideB = (db: Db, discussionId: string, userId: string): boolean =>
+  db.prepare("SELECT 1 FROM participant WHERE discussion_id = ? AND user_id = ? AND side = 'b'").get(discussionId, userId) !== undefined;
+
 export function claimInvite(db: Db, input: { inviteId: string | null; userId: string; locale: Locale }, now: Date): { discussionId: string } {
   return db.transaction(() => {
     const row = input.inviteId === null ? undefined : db.prepare(
-      'SELECT id, discussion_id, expires_at, used_at, revoked_at FROM invite WHERE id = ?',
+      'SELECT id, discussion_id, expires_at, used_at, used_by, revoked_at FROM invite WHERE id = ?',
     ).get(input.inviteId) as InviteRow | undefined;
+    // Opening the link again (a bookmark, a second device) is a visit, not a second join.
+    if (row && (row.used_by === input.userId || isSideB(db, row.discussion_id, input.userId))) return { discussionId: row.discussion_id };
     if (!row || row.revoked_at) fail('invite-invalid', 'This invitation link is not valid. Ask the other person to send you a fresh link.');
     if (row.used_at) fail('invite-used', 'This invitation has already been used. Ask the other person to create a new link.');
     if (new Date(row.expires_at) <= now) fail('invite-expired', 'This invitation has expired. Ask the other person to create a new link.');

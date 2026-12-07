@@ -108,6 +108,12 @@ describe('between routes', () => {
     expect([unknown.status, unknown.body.code]).toEqual([404, 'invite-invalid']);
   });
 
+  it('answers a repeat claim by the person who joined with the same discussion', async () => {
+    const s = await startAndJoin();
+    const again = await request(s.app).post('/invites/claim').set(as('B')).send({ token: s.token, locale: 'en' });
+    expect([again.status, again.body]).toEqual([200, { discussionId: s.id }]);
+  });
+
   it('revokes the platform link when the invite is claimed', async () => {
     const s = await startAndJoin();
     expect(s.links.get('link1')?.revoked).toBe(true);
