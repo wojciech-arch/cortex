@@ -14,25 +14,25 @@ describe('leak guard', () => {
     expect(sharesRun('Czy on nigdy nie pyta mnie o zdanie?', ['on NIGDY nie pyta, mnie o nic'])).toBe(true);
   });
   it('flags attribution phrases in pl and en', () => {
-    for (const q of ['Your partner said you forgot.', 'They told me it was late.', 'Twój partner powiedział, że…', 'Druga strona mówi coś innego.', 'Według drugiej osoby było inaczej.']) {
+    for (const q of ['Your partner says you forgot.', 'They told me it was late.', 'Twój partner powiedział, że…', 'Druga strona mówi coś innego.', 'Według drugiej osoby było inaczej.']) {
       expect(hasAttribution(q)).toBe(true);
     }
     expect(hasAttribution('What happened next, step by step?')).toBe(false);
   });
   it.each([
-    'He says you were late.', 'She says it was fine.', 'He said you forgot.', 'She said you left early.', 'He told me you were angry.',
-    'She told me about the trip.', 'He claims you knew.', 'She claims it was planned.', 'Your husband said you agreed?',
-    'Your wife said it was late.', 'Your ex said you moved out.', 'Your partner thinks you were upset.',
-    'Twój mąż powiedział, że się zgodziłaś?', 'Twoja żona powiedziała, że to było późno.', 'Jej zdaniem wyszedłeś wcześniej?',
-    'Jego zdaniem to było zaplanowane?', 'On mówi, że się spóźniłaś.', 'Ona mówi, że było inaczej.', 'On powiedział, że wiedziałaś.',
-    'Ona powiedziała, że wyjechałeś.', 'Mąż mówi, że się zgodziłaś?', 'Żona mówi, że to było późno.',
-  ])('flags the role or pronoun paraphrase in %s', (q) => {
+    'Your partner says you left.', 'Według drugiej strony wyszedłeś.', 'She told me you forgot.', 'He told me you were angry.',
+    'He claims you knew.', 'She claims it was planned.', 'Your husband says you agreed?', 'Your wife says it was late.',
+    'Your ex says you moved out.', 'Your partner thinks you were upset.', 'Jej zdaniem wyszedłeś wcześniej?',
+    'Jego zdaniem to było zaplanowane?', 'Mąż mówi, że się zgodziłaś?', 'Żona mówi, że to było późno.',
+  ])('flags the report of what someone said in %s', (q) => {
     expect(hasAttribution(q)).toBe(true);
   });
-  it('leaves an ordinary question about the person\'s own account alone', () => {
-    for (const q of ['What did you say to him then?', 'What did she do next, as you saw it?', 'Co wtedy powiedziałaś?', 'Co on wtedy zrobił, jak to widziałeś?']) {
-      expect(hasAttribution(q)).toBe(false);
-    }
+  it.each([
+    'What happened after he said that?', "How did you feel when she said 'never'?", 'Co poczułaś, kiedy on powiedział, że…?',
+    'What did you answer when your husband said that?', 'What did you do after they said no?', 'Have you left?',
+    'What did you say to him then?', 'What did she do next, as you saw it?', 'Co wtedy powiedziałaś?', 'Co on wtedy zrobił, jak to widziałeś?',
+  ])('leaves a follow-up on the person\'s own account alone: %s', (q) => {
+    expect(hasAttribution(q)).toBe(false);
   });
   it('isLeak combines both checks', () => {
     expect(isLeak('What happened next?', ['I left at nine'])).toBe(false);

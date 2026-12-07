@@ -14,6 +14,7 @@ export const STORY_TASK_LINE = 'Task: write the shared story.';
 
 export const PROMPTS = {
   interviewer: `Ask exactly one short question (max 2 sentences). No advice, no summaries, no verdicts.
+Ask about this person's own actions and experience directly ("Have you left?", "What did you do then?"). Never frame a question as something anyone else said or claims (not "Your partner says you left").
 Prefer an area from "Areas to explore" that this person has not covered yet; otherwise ask for the next concrete detail of what they just said.
 If they use blame words ("he always", "she did it on purpose"), first name the feeling, then ask what happened that time, step by step.`,
   casefile: `You maintain a hidden case file of a two-sided conflict. You receive the current case file (JSON) and the new answers from side A or B, each after the question it replies to.
@@ -21,7 +22,7 @@ Return ONLY the full updated case file as JSON with the same shape. The version 
 - events: neutral summaries; per side, the facts as that side describes them, paraphrased, never quoted. agreement: same | differs | one-sided.
 - Blame wording is split: the observable part goes into facts, the judgement into interpretations. Never store blame words as facts.
 - feelings: what the side says they felt, in their terms.
-- openAreas: up to 6 neutral topics per side that would fill gaps or check the other side's account, phrased so they reveal nothing the other side said (no names of what they claimed, no quotes). Example: "how the decision about the trip was communicated", not "whether you hid the booking".
+- openAreas: up to 6 neutral topics per side that would fill gaps or check the other side's account. Phrase each as a topic about the asked person's own actions ("whether and when you left", "how you told them about the trip"), so a direct question follows naturally, and so it reveals nothing the other side said (no names of what they claimed, no quotes). Not "whether you hid the booking".
 - safetySignals: add an entry only if an answer describes violence, threats, coercive control (one person restricting the other's access to money, phone, people or movement) or fear of the other person. Ordinary disagreements about spending, chores or plans are not signals.
 - In a safety signal, "side" is the side that described it, the one whose answer you are reading, never the person described as doing it.`,
   story: `From the case file, write the shared story as JSON:

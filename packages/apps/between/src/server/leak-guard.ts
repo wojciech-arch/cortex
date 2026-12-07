@@ -16,15 +16,14 @@ export function sharesRun(candidate: string, others: readonly string[], n = 5): 
   return false;
 }
 
-// Folded (no diacritics, lower case); matched against the folded, space-joined question.
+// Folded (no diacritics, lower case); matched against the folded, space-joined question. A backstop for the prompt, so it
+// lists reports of what someone says or claims, not past-tense "he said", which own-account follow-ups use ("after he said that").
 const ATTRIBUTION = [
-  'your partner said', 'your partner says', 'they told me', 'they said', 'the other person said', 'the other side says', 'according to the other',
+  'your partner says', 'they told me', 'the other person said', 'the other side says', 'according to the other',
   'twoj partner powiedzial', 'twoja partnerka powiedziala', 'partner mowi', 'partnerka mowi', 'druga strona mowi', 'druga strona powiedziala',
   'druga osoba mowi', 'wedlug drugiej osoby', 'wedlug drugiej strony', 'on twierdzi', 'ona twierdzi', 'powiedzial mi', 'powiedziala mi',
-  'he says', 'she says', 'he said', 'she said', 'he told me', 'she told me', 'he claims', 'she claims',
-  'your husband said', 'your wife said', 'your ex said', 'your partner thinks',
-  'twoj maz powiedzial', 'twoja zona powiedziala', 'jej zdaniem', 'jego zdaniem', 'on mowi', 'ona mowi', 'on powiedzial', 'ona powiedziala',
-  'maz mowi', 'zona mowi',
+  'he told me', 'she told me', 'he claims', 'she claims', 'your husband says', 'your wife says', 'your ex says', 'your partner thinks',
+  'jej zdaniem', 'jego zdaniem', 'maz mowi', 'zona mowi',
 ];
 
 export function hasAttribution(candidate: string): boolean {

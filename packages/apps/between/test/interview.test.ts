@@ -46,11 +46,13 @@ describe('interviewTurn', () => {
   });
 
   it('regenerates once on a leak, without a second safety check', async () => {
-    const { ai, calls } = fakeAi((_t, _i, n) => ok(n === 1 ? 'Your partner said you booked it?' : 'How was the trip decided?'));
+    const { ai, calls } = fakeAi((_t, _i, n) => ok(n === 1 ? 'Your partner says you booked it?' : 'How was the trip decided?'));
     const r = await run(ai);
     expect(calls).toHaveLength(2);
     expect(calls[1]!.input.safetyText).toBeNull();
     expect(calls[1]!.input.system).toContain('previous question was rejected');
+    expect(calls[1]!.input.system).toContain('Ask directly about this person\'s own actions and experience');
+    expect(calls[1]!.input.system).toContain('"Have you left?" instead of "Your partner says you left."');
     expect(r.kind === 'question' && r.message.text).toBe('How was the trip decided?');
   });
 

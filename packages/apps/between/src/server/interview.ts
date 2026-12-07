@@ -17,7 +17,7 @@ const failures = new Map<string, number>();
 const key = (roundId: string, side: Side) => `${roundId}:${side}`;
 export const failureCount = (roundId: string, side: Side): number => failures.get(key(roundId, side)) ?? 0;
 
-const REJECTED = 'Your previous question was rejected because it hinted at the other person. Ask a different question about this person\'s own account.';
+const REJECTED = 'Your previous question was rejected because it hinted at the other person. Ask directly about this person\'s own actions and experience: "Have you left?" instead of "Your partner says you left."';
 
 export function interviewSystem(topic: string, areas: string[], stories: string[]): string {
   return [
