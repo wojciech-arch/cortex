@@ -159,6 +159,15 @@ describe('Welcome', () => {
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/demo#t=tok12345'));
   });
 
+  it('warns without the token when the app module fails to load, and still opens the app', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => alreadyJoined()));
+    renderWelcome('/demo/welcome#t=tok12345', { isAnonymous: true }, { demo: async () => { throw new Error('chunk failed'); } });
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/demo'));
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('"event":"app-module-load-failed","slug":"demo"'))).toBe(true);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('tok12345');
+  });
+
   it('never puts the token in the URL for apps that did not opt in', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => alreadyJoined()));
     renderWelcome('/demo/welcome#t=tok12345', { isAnonymous: true });

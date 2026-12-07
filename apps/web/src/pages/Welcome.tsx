@@ -45,7 +45,13 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
   }, [apps, noticeSlug, i18n.language]);
 
   async function goToApp(target: string) {
-    const mod = await (apps[target]?.() ?? Promise.resolve(null)).catch(() => null);
+    const mod = await (apps[target]?.() ?? Promise.resolve(null)).catch((e: unknown) => {
+      console.warn(JSON.stringify({
+        event: 'app-module-load-failed', slug: target, error: e instanceof Error ? e.name : 'unknown',
+        hint: 'The app opened without the invitation; reload the page to load the app again.',
+      }));
+      return null;
+    });
     const token = tokenRef.current;
     nav(mod?.default.acceptsJoinToken === true && token ? { pathname: `/${target}`, hash: `t=${token}` } : `/${target}`, { replace: true });
   }
