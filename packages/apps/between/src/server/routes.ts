@@ -5,7 +5,7 @@ import { AiError } from '@cortex/platform-ai';
 import type { AppServerContext } from '@cortex/platform-server';
 import { queueCaseFileUpdate } from './casefile-update';
 import {
-  addUserMessage, askClosing, claimInvite, closeDiscussion, createDiscussion, currentInviteId, currentRound, getView, listForUser, markDone,
+  addUserMessage, askClosing, assertSideA, claimInvite, closeDiscussion, createDiscussion, currentInviteId, currentRound, getView, listForUser, markDone,
   openNextRound, ownTranscript, participantOf, replaceInvite, roundContext, undoDone,
 } from './discussions';
 import { interviewTurn, type InterviewResult } from './interview';
@@ -102,10 +102,12 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
   });
 
   r.post('/discussions/:id/invite', (req, res) => {
+    const id = idOf(req);
+    assertSideA(db, id, uid(res));
     const expiresAt = new Date(now().getTime() + INVITE_DAYS * 86_400_000);
     const inv = ctx.invites.create({ label: 'Between words invitation', expiresAt, createdBy: uid(res) });
     try {
-      const { revokedId } = replaceInvite(db, idOf(req), uid(res), { id: inv.id, expiresAt }, now());
+      const { revokedId } = replaceInvite(db, id, uid(res), { id: inv.id, expiresAt }, now());
       if (revokedId !== null) ctx.invites.revoke(revokedId);
     } catch (e) {
       ctx.invites.revoke(inv.id);

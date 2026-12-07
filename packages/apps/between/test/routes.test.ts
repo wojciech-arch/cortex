@@ -120,6 +120,12 @@ describe('between routes', () => {
     expect(s.links.get('link1')?.revoked).toBe(true);
   });
 
+  it('checks side a before it creates a new platform link', async () => {
+    const s = await startAndJoin();
+    expect((await request(s.app).post(`/discussions/${s.id}/invite`).set(as('B'))).status).toBe(404);
+    expect([...s.links.keys()]).toEqual(['link1']);
+  });
+
   it('revokes the platform link when the invite is claimed', async () => {
     const s = await startAndJoin();
     expect(s.links.get('link1')?.revoked).toBe(true);

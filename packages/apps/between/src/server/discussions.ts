@@ -100,11 +100,15 @@ function insertSideStates(db: Db, roundId: string): void {
   stmt.run(roundId, 'b');
 }
 
+/** Invites belong to side a; anyone else gets the same answer as a stranger. */
+export function assertSideA(db: Db, discussionId: string, userId: string): void {
+  if (participantOf(db, discussionId, userId).side !== 'a') notFound();
+}
+
 export function replaceInvite(
   db: Db, discussionId: string, userId: string, invite: { id: string; expiresAt: Date }, now: Date,
 ): { revokedId: string | null } {
-  const me = participantOf(db, discussionId, userId);
-  if (me.side !== 'a') notFound();
+  assertSideA(db, discussionId, userId);
   return db.transaction(() => {
     if (discussionRow(db, discussionId).state === 'closed') fail('closed', 'This discussion is closed, so it cannot take new invitations.');
     const joined = db.prepare("SELECT 1 FROM participant WHERE discussion_id = ? AND side = 'b'").get(discussionId);
@@ -120,8 +124,7 @@ export function replaceInvite(
 }
 
 export function currentInviteId(db: Db, discussionId: string, userId: string, now: Date = new Date()): string | null {
-  const me = participantOf(db, discussionId, userId);
-  if (me.side !== 'a') notFound();
+  assertSideA(db, discussionId, userId);
   const row = db.prepare(
     `SELECT id FROM invite WHERE discussion_id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?
      ORDER BY created_at DESC, rowid DESC LIMIT 1`,
