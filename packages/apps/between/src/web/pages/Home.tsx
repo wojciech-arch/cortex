@@ -33,20 +33,20 @@ export function Home() {
     <Page title={t('home.title')}>
       {claim.isError ? (
         <div className="mb-6 space-y-3">
-          <p role="alert" className="text-red-700">{errorText(claim.error, t)}</p>
+          <p role="alert" className="text-[color:var(--between-alert)]">{errorText(claim.error, t)}</p>
           {token !== null ? <Button variant="secondary" onClick={() => claim.mutate(token)}>{t('home.retry')}</Button> : null}
         </div>
       ) : null}
       <div className="mb-6"><Button onClick={() => nav('/between/new')}>{t('home.new')}</Button></div>
-      {list.isError ? <p role="alert" className="text-red-700">{errorText(list.error, t)}</p> : null}
+      {list.isError ? <p role="alert" className="text-[color:var(--between-alert)]">{errorText(list.error, t)}</p> : null}
       {list.isPending ? <p>{t('home.loading')}</p> : null}
       {list.data && list.data.discussions.length === 0 ? <p>{t('home.empty')}</p> : null}
       <ul className="space-y-3">
         {(list.data?.discussions ?? []).map((d) => (
           <li key={d.id}>
-            <Link to={`/between/d/${encodeURIComponent(d.id)}`} className="block min-h-11 rounded-lg border border-stone-300 bg-[var(--ui-card-bg,#fafaf9)] p-4 hover:bg-stone-100">
+            <Link to={`/between/d/${encodeURIComponent(d.id)}`} className="block min-h-11 break-words rounded-lg border border-stone-300 bg-[var(--ui-card-bg,#fafaf9)] p-4 hover:bg-[var(--ui-secondary-hover-bg)]">
               <span className="block break-words font-medium">{d.topic}</span>
-              <span className="block text-stone-600">{t(`status.${statusOf(d)}`)}</span>
+              <span className="block text-[color:var(--between-muted)]">{t(`status.${statusOf(d)}`)}</span>
             </Link>
           </li>
         ))}

@@ -19,7 +19,7 @@ export function CloseControl({ discussionId, label }: { discussionId: string; la
   return (
     <div className="space-y-3 rounded-lg border border-stone-300 p-4">
       <p>{t('talk.closeConfirm')}</p>
-      {close.isError ? <p role="alert" className="text-red-700">{errorText(close.error, t)}</p> : null}
+      {close.isError ? <p role="alert" className="text-[color:var(--between-alert)]">{errorText(close.error, t)}</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button variant="danger" disabled={close.isPending} onClick={() => close.mutate()}>{t('talk.closeYes')}</Button>
         <Button variant="secondary" onClick={() => setAsking(false)}>{t('talk.cancel')}</Button>

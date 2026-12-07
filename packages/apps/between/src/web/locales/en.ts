@@ -37,10 +37,10 @@ export const betweenEn: BetweenResources = {
     confirm: 'Yes, I have said everything', waiting: 'Waiting for the other person.', undo: 'I want to add something', cancel: 'Back to the conversation',
   },
   reveal: {
-    writing: 'The story is being written…', failed: 'The story could not be written. Reload in a few minutes, or tell the admin.',
+    writing: 'The story is being written…', storyRemoved: 'The story was removed when the other person left.', failed: 'The story could not be written. Reload in a few minutes, or tell the admin.',
     shared: 'What you share', differing: 'Where you see it differently', oneSided: 'Mentioned by one person only', feelings: 'Feelings',
     you: 'You', them: 'The other person', yourFeelings: 'Your feelings', theirFeelings: 'Their feelings', yourTranscript: 'Your conversation', theirTranscript: 'Their conversation',
-    nextRound: 'Start round 2', round: 'Round {{n}}', topic: 'Topic', back: 'Back', transcripts: 'Conversations',
+    nextRound: 'Start round {{n}}', round: 'Round {{n}}', topic: 'Topic', back: 'Back', transcripts: 'Conversations',
   },
   support: {
     title: 'We pause here', body: 'Mediation is paused at this point. You decide whether to close the discussion. Nothing will be revealed to the other person.',

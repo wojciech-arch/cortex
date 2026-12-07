@@ -43,7 +43,7 @@ export function Talk({ view }: { view: DiscussionView }) {
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-medium">{view.topic}</h1>
+        <h1 className="break-words text-2xl font-medium">{view.topic}</h1>
         <StatusLine status={view.theirs} />
       </header>
 
@@ -52,21 +52,21 @@ export function Talk({ view }: { view: DiscussionView }) {
       {messages.length === 0 ? <p className="rounded-lg bg-stone-100 p-4 text-stone-700">{t('talk.notTherapist')}</p> : (
         <ol className="space-y-3" aria-live="polite">
           {messages.map((m) => (
-            <li key={m.id} className={m.role === 'user' ? 'ml-8 rounded-lg bg-teal-50 p-3 text-stone-900' : 'mr-8 rounded-lg border border-stone-200 p-3'}>
+            <li key={m.id} className={m.role === 'user' ? 'ml-8 break-words rounded-lg bg-teal-50 p-3 text-stone-900' : 'mr-8 break-words rounded-lg border border-stone-200 p-3'}>
               {m.text}
             </li>
           ))}
         </ol>
       )}
 
-      {busy ? <p role="status" className="text-stone-600">{t('talk.waitingForQuestion')}</p> : null}
-      {error ? <p role="alert" className="text-red-700">{errorCode(error) === 'ai-unavailable' ? t('errors.aiUnavailableSaved') : errorText(error, t)}</p> : null}
+      {busy ? <p role="status" className="text-[color:var(--between-muted)]">{t('talk.waitingForQuestion')}</p> : null}
+      {error ? <p role="alert" className="text-[color:var(--between-alert)]">{errorCode(error) === 'ai-unavailable' ? t('errors.aiUnavailableSaved') : errorText(error, t)}</p> : null}
       {canRetry ? <Button variant="secondary" onClick={() => retry.mutate()}>{t('talk.retry')}</Button> : null}
 
       {done ? null : (
         <form onSubmit={(e) => e.preventDefault()} className="space-y-3">
           <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={5} maxLength={4000} aria-label={t('talk.placeholder')}
-            placeholder={t('talk.placeholder')} className="w-full rounded border border-stone-300 p-3 text-base text-stone-900" />
+            placeholder={t('talk.placeholder')} className="w-full rounded border border-stone-300 bg-white p-3 text-base text-stone-900" />
           <Button type="button" disabled={busy || draft.trim() === ''} onClick={() => send.mutate(draft.trim())}>{busy ? t('talk.sending') : t('talk.send')}</Button>
         </form>
       )}

@@ -37,7 +37,7 @@ export function DiscussionPage() {
   const [openRound, setOpenRound] = useState<number | null>(null);
   const q = useQuery({ queryKey: discussionKey(id), queryFn: () => api.view(id), refetchInterval: (query) => pollInterval(query.state.data) });
 
-  if (q.isError) return <Page><p role="alert" className="text-red-700">{errorText(q.error, t)}</p></Page>;
+  if (q.isError) return <Page><p role="alert" className="text-[color:var(--between-alert)]">{errorText(q.error, t)}</p></Page>;
   const v = q.data;
   if (!v) return <Page><p>{t('home.loading')}</p></Page>;
 
@@ -47,7 +47,7 @@ export function DiscussionPage() {
 
   if (opened) {
     return (
-      <Page title={v.topic}>
+      <Page title={v.topic} className="break-words">
         <div className="space-y-6">
           <Button variant="secondary" onClick={() => setOpenRound(null)}>{t('reveal.back')}</Button>
           <Reveal view={v} round={opened} canContinue={false} />
@@ -58,7 +58,7 @@ export function DiscussionPage() {
 
   if (v.state === 'closed') {
     return (
-      <Page title={v.topic}>
+      <Page title={v.topic} className="break-words">
         <div className="space-y-6">
           <p>{t('closed.body')}</p>
           {v.disclosedBySelf ? <SupportPanel discussionId={v.id} canClose={false} /> : null}
@@ -70,15 +70,18 @@ export function DiscussionPage() {
 
   if (v.blocked || current?.state === 'blocked') {
     return (
-      <Page title={v.topic}>
-        {v.disclosedBySelf ? <SupportPanel discussionId={v.id} canClose /> : <p>{t('paused.body')}</p>}
+      <Page title={v.topic} className="break-words">
+        <div className="space-y-6">
+          {v.disclosedBySelf ? <SupportPanel discussionId={v.id} canClose /> : <p>{t('paused.body')}</p>}
+          <RoundLinks rounds={revealed} onOpen={setOpenRound} />
+        </div>
       </Page>
     );
   }
 
   if (current?.state === 'revealing') {
     return (
-      <Page title={v.topic}>
+      <Page title={v.topic} className="break-words">
         <div className="space-y-6">
           {current.storyFailed ? <p role="alert">{t('reveal.failed')}</p> : <p role="status">{t('reveal.writing')}</p>}
           <RoundLinks rounds={revealed} onOpen={setOpenRound} />
@@ -89,7 +92,7 @@ export function DiscussionPage() {
 
   if (current?.state === 'revealed') {
     return (
-      <Page title={v.topic}>
+      <Page title={v.topic} className="break-words">
         <div className="space-y-8">
           <Reveal view={v} round={current} canContinue />
           <RoundLinks rounds={revealed.filter((r) => r.id !== current.id)} onOpen={setOpenRound} />

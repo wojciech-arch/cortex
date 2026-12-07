@@ -57,13 +57,13 @@ export function InviteBox({ discussionId, initialUrl }: { discussionId: string; 
             className="min-h-11 w-full rounded border border-stone-300 bg-white px-3 text-base text-stone-900" />
           <div className="flex flex-wrap items-center gap-3">
             <Button onClick={onCopy}>{t('invite.copy')}</Button>
-            {copy === 'copied' ? <span role="status" className="text-teal-800">{t('invite.copied')}</span> : null}
+            {copy === 'copied' ? <span role="status" className="text-[color:var(--between-accent)]">{t('invite.copied')}</span> : null}
           </div>
-          {copy === 'failed' ? <p role="alert" className="text-red-700">{t('invite.copyFailed')}</p> : null}
+          {copy === 'failed' ? <p role="alert" className="text-[color:var(--between-alert)]">{t('invite.copyFailed')}</p> : null}
         </>
       )}
-      {loaded.isError ? <p role="alert" className="text-red-700">{errorText(loaded.error, t)}</p> : null}
-      {renew.isError ? <p role="alert" className="text-red-700">{errorText(renew.error, t)}</p> : null}
+      {loaded.isError ? <p role="alert" className="text-[color:var(--between-alert)]">{errorText(loaded.error, t)}</p> : null}
+      {renew.isError ? <p role="alert" className="text-[color:var(--between-alert)]">{errorText(renew.error, t)}</p> : null}
       {asking ? (
         <div className="space-y-3">
           <p>{t('invite.renewConfirm')}</p>

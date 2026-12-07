@@ -68,6 +68,13 @@ describe('DiscussionPage views', () => {
     expect(spy.calls()).toEqual(['GET /discussions/d1']);
   });
 
+  it('keeps the links to earlier revealed rounds on a paused discussion', async () => {
+    const earlier = round({ id: 'r1', n: 1, state: 'revealed', story: { pl: { shared: ['Wspólne.'], differing: [], oneSided: [], feelings: { a: [], b: [] } } } });
+    page(view({ blocked: true, rounds: [earlier, round({ id: 'r2', n: 2, state: 'blocked' })] }));
+    expect(await screen.findByText(betweenPl.paused.body)).toBeTruthy();
+    expect(screen.getByRole('button', { name: betweenPl.reveal.round.replace('{{n}}', '1') })).toBeTruthy();
+  });
+
   it('lists revealed earlier rounds as links while a later round is talking', async () => {
     const earlier = round({ id: 'r1', n: 1, state: 'revealed', story: { pl: { shared: ['Wspólne.'], differing: [], oneSided: [], feelings: { a: [], b: [] } } } });
     page(view({ rounds: [earlier, round({ id: 'r2', n: 2 })] }));

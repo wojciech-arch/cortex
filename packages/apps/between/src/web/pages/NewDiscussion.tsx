@@ -32,7 +32,7 @@ export function NewDiscussion() {
   if (crisis) return <Page title={t('home.title')}><CrisisScreen /></Page>;
   if (created) {
     return (
-      <Page title={topic.trim()}>
+      <Page title={topic.trim()} className="break-words">
         <div className="space-y-6">
           <InviteBox discussionId={created.id} initialUrl={created.inviteUrl} />
           <Button onClick={() => nav(`/between/d/${encodeURIComponent(created.id)}`)}>{t('new.openDiscussion')}</Button>
@@ -49,12 +49,12 @@ export function NewDiscussion() {
         <div>
           <label htmlFor="topic" className="mb-1 block font-medium">{t('new.topicLabel')}</label>
           <textarea id="topic" value={topic} maxLength={MAX} rows={3} aria-describedby="topic-help topic-count"
-            onChange={(e) => { setTopic(e.target.value); setSuggestion(null); }} className="w-full rounded border border-stone-300 p-3 text-base text-stone-900" />
-          <p className="text-stone-600"><span id="topic-help">{t('new.topicHelp')}</span> <span id="topic-count">{t('new.counter', { count: topic.length })}</span></p>
+            onChange={(e) => { setTopic(e.target.value); setSuggestion(null); }} className="w-full rounded border border-stone-300 bg-white p-3 text-base text-stone-900" />
+          <p className="text-[color:var(--between-muted)]"><span id="topic-help">{t('new.topicHelp')}</span> <span id="topic-count">{t('new.counter', { count: topic.length })}</span></p>
         </div>
         {suggestion !== null ? (
-          <div className="space-y-3 rounded-lg border border-stone-300 bg-[var(--ui-card-bg,#fafaf9)] p-4">
-            <p className="text-sm text-stone-600">{t('new.suggestionLabel')}</p>
+          <div className="space-y-3 break-words rounded-lg border border-stone-300 bg-[var(--ui-card-bg,#fafaf9)] p-4">
+            <p className="text-sm text-[color:var(--between-muted)]">{t('new.suggestionLabel')}</p>
             <p className="font-medium">{suggestion}</p>
             <div className="flex flex-wrap gap-2">
               <Button type="button" onClick={() => { setTopic(suggestion); setSuggestion(null); }}>{t('new.useSuggestion')}</Button>
@@ -62,8 +62,8 @@ export function NewDiscussion() {
             </div>
           </div>
         ) : null}
-        {suggest.isError ? <p role="alert" className="text-red-700">{errorText(suggest.error, t)}</p> : null}
-        {create.isError ? <p role="alert" className="text-red-700">{errorText(create.error, t)}</p> : null}
+        {suggest.isError ? <p role="alert" className="text-[color:var(--between-alert)]">{errorText(suggest.error, t)}</p> : null}
+        {create.isError ? <p role="alert" className="text-[color:var(--between-alert)]">{errorText(create.error, t)}</p> : null}
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="secondary" disabled={!valid || suggest.isPending} onClick={() => suggest.mutate()}>{t('new.suggest')}</Button>
           <Button type="submit" disabled={!valid || create.isPending}>{t('new.create')}</Button>

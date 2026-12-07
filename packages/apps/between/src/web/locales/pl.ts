@@ -35,10 +35,10 @@ export const betweenPl = {
     confirm: 'Tak, powiedziałem(-am) wszystko', waiting: 'Czekamy na drugą osobę.', undo: 'Chcę jeszcze coś dodać', cancel: 'Wróć do rozmowy',
   },
   reveal: {
-    writing: 'Historia jest pisana…', failed: 'Nie udało się napisać historii. Odśwież stronę za kilka minut albo daj znać administratorowi.',
+    writing: 'Historia jest pisana…', storyRemoved: 'Historia została usunięta, gdy druga osoba odeszła.', failed: 'Nie udało się napisać historii. Odśwież stronę za kilka minut albo daj znać administratorowi.',
     shared: 'To, co wspólne', differing: 'Gdzie widzicie to inaczej', oneSided: 'Wspomniane tylko przez jedną osobę', feelings: 'Uczucia',
     you: 'Ty', them: 'Druga osoba', yourFeelings: 'Twoje uczucia', theirFeelings: 'Uczucia drugiej osoby', yourTranscript: 'Twoja rozmowa', theirTranscript: 'Rozmowa drugiej osoby',
-    nextRound: 'Zacznij rundę 2', round: 'Runda {{n}}', topic: 'Temat', back: 'Wróć', transcripts: 'Rozmowy',
+    nextRound: 'Zacznij rundę {{n}}', round: 'Runda {{n}}', topic: 'Temat', back: 'Wróć', transcripts: 'Rozmowy',
   },
   support: {
     title: 'Zatrzymujemy się tutaj', body: 'Mediacja jest w tym miejscu wstrzymana. To Ty decydujesz, czy zamknąć rozmowę. Nic nie zostanie ujawnione drugiej osobie.',

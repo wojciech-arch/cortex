@@ -16,7 +16,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-const List = ({ items }: { items: string[] }) => <ul className="list-disc space-y-1 pl-5">{items.map((s, i) => <li key={`${i}-${s}`}>{s}</li>)}</ul>;
+const List = ({ items }: { items: string[] }) => <ul className="list-disc space-y-1 pl-5">{items.map((s, i) => <li key={`${i}-${s}`} className="break-words">{s}</li>)}</ul>;
 
 /** Defence in depth: the server only sends the other side's words for a revealed round, and this component refuses anything else. */
 export function Reveal({ view, round, canContinue }: { view: DiscussionView; round: RoundView; canContinue: boolean }) {
@@ -30,6 +30,8 @@ export function Reveal({ view, round, canContinue }: { view: DiscussionView; rou
   });
   if (round.state !== 'revealed') return null;
 
+  // A revealed round loses its story when the other person deletes their account; that is not a failure.
+  if (round.story === null) return <p>{t('reveal.storyRemoved')}</p>;
   const story = storyFor(round.story, locale);
   if (!story) return <p role="alert">{t('reveal.failed')}</p>;
   const me = view.side;
@@ -42,12 +44,12 @@ export function Reveal({ view, round, canContinue }: { view: DiscussionView; rou
 
   return (
     <div className="space-y-8">
-      {round.n > 1 ? <p className="text-stone-600">{t('reveal.round', { n: round.n })}</p> : null}
+      {round.n > 1 ? <p className="text-[color:var(--between-muted)]">{t('reveal.round', { n: round.n })}</p> : null}
       {story.shared.length > 0 ? <Section title={t('reveal.shared')}><List items={story.shared} /></Section> : null}
 
       {story.differing.length > 0 ? (
         <Section title={t('reveal.differing')}>
-          <table className="hidden w-full border-collapse text-left sm:table">
+          <table className="hidden w-full border-collapse text-left [overflow-wrap:anywhere] sm:table">
             <thead>
               <tr>
                 <th className="border-b border-stone-300 p-2">{t('reveal.topic')}</th>
@@ -67,10 +69,10 @@ export function Reveal({ view, round, canContinue }: { view: DiscussionView; rou
           </table>
           <ul className="space-y-3 sm:hidden">
             {story.differing.map((row, i) => (
-              <li key={`${i}-${row.topic}`} className="space-y-2 rounded-lg border border-stone-300 p-3">
+              <li key={`${i}-${row.topic}`} className="space-y-2 break-words rounded-lg border border-stone-300 p-3">
                 <p className="font-medium">{row.topic}</p>
-                <p><span className="block text-sm text-stone-600">{t('reveal.you')}</span>{me === 'a' ? row.a : row.b}</p>
-                <p><span className="block text-sm text-stone-600">{t('reveal.them')}</span>{me === 'a' ? row.b : row.a}</p>
+                <p><span className="block text-sm text-[color:var(--between-muted)]">{t('reveal.you')}</span>{me === 'a' ? row.a : row.b}</p>
+                <p><span className="block text-sm text-[color:var(--between-muted)]">{t('reveal.them')}</span>{me === 'a' ? row.b : row.a}</p>
               </li>
             ))}
           </ul>
@@ -80,7 +82,7 @@ export function Reveal({ view, round, canContinue }: { view: DiscussionView; rou
       {story.oneSided.length > 0 ? (
         <Section title={t('reveal.oneSided')}>
           <ul className="list-disc space-y-1 pl-5">
-            {story.oneSided.map((o, i) => <li key={`${i}-${o.text}`}><span className="text-stone-600">{label(o.side)}: </span>{o.text}</li>)}
+            {story.oneSided.map((o, i) => <li key={`${i}-${o.text}`} className="break-words"><span className="text-[color:var(--between-muted)]">{label(o.side)}: </span>{o.text}</li>)}
           </ul>
         </Section>
       ) : null}
@@ -107,15 +109,15 @@ export function Reveal({ view, round, canContinue }: { view: DiscussionView; rou
         </div>
         <ol role="tabpanel" className="space-y-3">
           {shown.map((m) => (
-            <li key={m.id} className={m.role === 'user' ? 'rounded-lg bg-teal-50 p-3 text-stone-900' : 'rounded-lg border border-stone-200 p-3 text-stone-700'}>{m.text}</li>
+            <li key={m.id} className={m.role === 'user' ? 'break-words rounded-lg bg-teal-50 p-3 text-stone-900' : 'break-words rounded-lg border border-stone-200 p-3 text-[color:var(--between-muted)]'}>{m.text}</li>
           ))}
         </ol>
       </section>
 
       {canContinue ? (
         <div className="space-y-2">
-          {next.isError ? <p role="alert" className="text-red-700">{errorText(next.error, t)}</p> : null}
-          <Button disabled={next.isPending} onClick={() => next.mutate()}>{t('reveal.nextRound')}</Button>
+          {next.isError ? <p role="alert" className="text-[color:var(--between-alert)]">{errorText(next.error, t)}</p> : null}
+          <Button disabled={next.isPending} onClick={() => next.mutate()}>{t('reveal.nextRound', { n: round.n + 1 })}</Button>
         </div>
       ) : null}
     </div>

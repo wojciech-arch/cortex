@@ -70,7 +70,22 @@ describe('Reveal', () => {
   it('opens the next round from the button', async () => {
     const spy = stubFetch({ 'POST /discussions/d1/rounds': () => json({ n: 2 }, 201), 'GET /discussions/d1': () => json(view()) });
     mount(<Reveal view={view({ rounds: [revealed] })} round={revealed} canContinue />);
-    fireEvent.click(screen.getByRole('button', { name: betweenPl.reveal.nextRound }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zacznij rundę 2' }));
     await waitFor(() => expect(spy.calls()).toContain('POST /discussions/d1/rounds'));
+  });
+
+  it('names the round the button opens', () => {
+    stubFetch({});
+    const second = { ...revealed, id: 'r2', n: 2 };
+    mount(<Reveal view={view({ rounds: [revealed, second] })} round={second} canContinue />);
+    expect(screen.getByRole('button', { name: 'Zacznij rundę 3' })).toBeTruthy();
+  });
+
+  it('says the story was removed when the other person left, not that it failed', () => {
+    stubFetch({});
+    const gone = round({ state: 'revealed', story: null, messages: [msg(1, 'a', 'user', 'MOJA WYPOWIEDŹ')] });
+    mount(<Reveal view={view({ state: 'closed', rounds: [gone] })} round={gone} canContinue={false} />);
+    expect(screen.getByText(betweenPl.reveal.storyRemoved)).toBeTruthy();
+    expect(screen.queryByText(betweenPl.reveal.failed)).toBeNull();
   });
 });
