@@ -3,4 +3,5 @@ import type { AppWeb } from '@cortex/platform-ui';
 
 export const webApps: Readonly<Record<string, () => Promise<{ default: AppWeb }>>> = {
   aporia: () => import('@cortex/app-aporia/web'),
+  between: () => import('@cortex/app-between/web'),
 };

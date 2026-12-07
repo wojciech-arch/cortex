@@ -3,4 +3,5 @@ import type { RegistryEntry } from '@cortex/platform-server';
 
 export const registry: readonly RegistryEntry[] = [
   { slug: 'aporia', load: () => import('@cortex/app-aporia/server') },
+  { slug: 'between', load: () => import('@cortex/app-between/server') },
 ];
