@@ -36,8 +36,9 @@ describe('App', () => {
   it('offers phrase recovery and email sign-in to a signed-out visitor', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 'signed-out', message: 'x' }), { status: 401 })));
     renderApp();
-    const restore = await screen.findByRole('link', { name: 'Odzyskaj dostęp za pomocą frazy' });
+    const restore = await screen.findByRole('link', { name: /Odzyskaj dostęp za pomocą frazy \(aporia\)/ });
     expect(restore.getAttribute('href')).toBe('/aporia/restore');
+    expect(screen.getByRole('link', { name: /Odzyskaj dostęp za pomocą frazy \(between\)/ }).getAttribute('href')).toBe('/between/restore');
     expect(screen.getByRole('link', { name: 'Zaloguj się e-mailem i hasłem' }).getAttribute('href')).toBe('/login');
   });
 });
