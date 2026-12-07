@@ -2,11 +2,11 @@ import { AiError, type AppAi } from '@cortex/platform-ai';
 import type { Locale, Logger } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
 import { z } from 'zod';
-import { caseFileSettled } from './casefile-update';
+import { caseFileSettled, queueCaseFileUpdate } from './casefile-update';
 import { readCaseFile, roundContext, saveStory, storyAudience, storyFailed } from './discussions';
 import { parseJsonReply } from './json-reply';
 import { NEUTRALITY_PREAMBLE } from './prompts';
-import { DiscussionError, STORY_MAX_ATTEMPTS, type Side } from './types';
+import { DiscussionError, SIDES, STORY_MAX_ATTEMPTS, type Side } from './types';
 
 const Line = z.string().trim().min(1).max(1000);
 
@@ -44,13 +44,15 @@ async function generate(deps: Deps, input: { discussionId: string; roundId: stri
   }
 }
 
-async function attempt({ db, ai, log }: Deps, input: { discussionId: string; roundId: string; now: () => Date }): Promise<void> {
+async function attempt(deps: Deps, input: { discussionId: string; roundId: string; now: () => Date }): Promise<void> {
+  const { db, ai, log } = deps;
   const { roundId, discussionId } = input;
   const ctx = roundContext(db, roundId);
   if (ctx.closed || ctx.state !== 'revealing' || ctx.storyAttempts >= STORY_MAX_ATTEMPTS) return;
 
   try {
     const { userId, locales } = storyAudience(db, discussionId);
+    for (const side of SIDES) void queueCaseFileUpdate(deps, { roundId, side, now: input.now });
     await caseFileSettled(roundId);
     const caseFile = JSON.stringify(readCaseFile(db, roundId));
     const entries = await Promise.all(locales.map(async (locale) => [locale, await writeStory(ai, userId, locale, caseFile)] as const));

@@ -57,6 +57,23 @@ describe('Talk', () => {
     expect(box.value).toBe('Druga odpowiedź');
   });
 
+  it('disables "I have said it" while an answer is being sent', async () => {
+    let release!: (r: Response) => void;
+    stubFetch({
+      'POST /discussions/d1/messages': () => new Promise<Response>((r) => { release = r; }),
+      'GET /discussions/d1': () => json(view()),
+      'GET /discussions': () => json({ discussions: [] }),
+    });
+    mount(<Talk view={view()} />);
+    const done = screen.getByRole('button', { name: betweenPl.done.button }) as HTMLButtonElement;
+    expect(done.disabled).toBe(false);
+    fireEvent.change(screen.getByRole('textbox', { name: betweenPl.talk.placeholder }), { target: { value: 'Odpowiedź' } });
+    fireEvent.click(screen.getByRole('button', { name: betweenPl.talk.send }));
+    await waitFor(() => expect(done.disabled).toBe(true));
+    release(json({ kind: 'question', message: msg(4, 'a', 'assistant', 'A co dalej?') }));
+    await waitFor(() => expect(done.disabled).toBe(false));
+  });
+
   it('offers Try again after ai-unavailable and calls /retry', async () => {
     const spy = stubFetch({
       'POST /discussions/d1/messages': () => json({ code: 'ai-unavailable', message: 'Unavailable.' }, 503),

@@ -9,7 +9,7 @@ import { testApp, type LogEntry } from './route-helpers';
 const story: Story = { shared: ['Both agree the trip was booked'], differing: [], oneSided: [], feelings: { a: ['tired'], b: ['left out'] } };
 
 function caseFileReply(input: AiRunInput, signalForB = false): AiRunResult {
-  const previous = JSON.parse(input.system.split('\n\nAnswer from side')[0]!) as CaseFile;
+  const previous = JSON.parse(input.system.split('Current case file (JSON):\n')[1]!) as CaseFile;
   const base = previous.version === 0 ? emptyCaseFile() : previous;
   const next: CaseFile = {
     ...base, version: previous.version + 1,
@@ -154,6 +154,42 @@ describe('between routes', () => {
     expect(retried.body).toMatchObject({ kind: 'question', message: { text: 'What happened next?' } });
     const again = await request(s.app).post(`/discussions/${s.id}/retry`).set(as('A'));
     expect([again.status, again.body.code]).toEqual([409, 'nothing-to-retry']);
+  });
+
+  it('folds the answer into the case file when it is saved, even if the interviewer fails, and a retry adds no second update', async () => {
+    let failing = true;
+    const { ai, calls } = fakeAi((task, input) => {
+      if (task === 'interview') return failing ? new AiError('unavailable', 'down') : { kind: 'ok', text: 'What happened next?' };
+      if (task === 'casefile') return caseFileReply(input);
+      return { kind: 'ok', text: 'x' };
+    });
+    const s = await startAndJoin(ai);
+    expect((await say(s, 'A', 'FOLDED-ANSWER')).status).toBe(503);
+    await expect.poll(() => calls.filter((c) => c.task === 'casefile').length).toBe(1);
+    expect(calls.find((c) => c.task === 'casefile')!.input.messages[0]!.content).toContain('FOLDED-ANSWER');
+    failing = false;
+    expect((await request(s.app).post(`/discussions/${s.id}/retry`).set(as('A'))).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls.filter((c) => c.task === 'casefile')).toHaveLength(1);
+  });
+
+  it('refuses "done" with 409 in-progress while a turn is still running', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const { ai } = working();
+    let hold = false;
+    const gated: typeof ai = { run: async (task, input) => { if (task === 'interview' && hold) await gate; return ai.run(task, input); } };
+    const s = await startAndJoin(gated);
+    await say(s, 'A', 'answered before');
+    await request(s.app).post(`/discussions/${s.id}/closing`).set(as('A'));
+    hold = true;
+    const first = say(s, 'A', 'closing answer here').then((r) => r);
+    await expect.poll(() => s.db.prepare("SELECT count(*) FROM message WHERE role = 'user'").pluck().get()).toBe(2);
+    const done = await request(s.app).post(`/discussions/${s.id}/done`).set(as('A'));
+    expect([done.status, done.body.code]).toEqual([409, 'in-progress']);
+    release();
+    expect((await first).status).toBe(200);
+    expect((await request(s.app).post(`/discussions/${s.id}/done`).set(as('A'))).status).toBe(200);
   });
 
   it('maps the user quota to 429 with the exact message', async () => {

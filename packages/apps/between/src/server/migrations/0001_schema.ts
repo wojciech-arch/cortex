@@ -30,7 +30,8 @@ export const m0001: Migration = {
       round_id TEXT NOT NULL REFERENCES round(id) ON DELETE CASCADE, side TEXT NOT NULL CHECK (side IN ('a','b')),
       closing_asked_at TEXT, done_at TEXT, PRIMARY KEY (round_id, side));
     CREATE TABLE case_file (
-      round_id TEXT PRIMARY KEY REFERENCES round(id) ON DELETE CASCADE, json TEXT NOT NULL, version INTEGER NOT NULL, updated_at TEXT NOT NULL);
+      round_id TEXT PRIMARY KEY REFERENCES round(id) ON DELETE CASCADE, json TEXT NOT NULL, version INTEGER NOT NULL,
+      folded_through_a INTEGER NOT NULL DEFAULT 0, folded_through_b INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL);
     CREATE TABLE safety_flag (
       id INTEGER PRIMARY KEY, round_id TEXT NOT NULL REFERENCES round(id) ON DELETE CASCADE, side TEXT NOT NULL CHECK (side IN ('a','b')),
       kind TEXT NOT NULL CHECK (kind IN ('crisis','violence','threat','control','fear')), created_at TEXT NOT NULL);

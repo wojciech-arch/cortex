@@ -23,8 +23,10 @@ const setup = (bLocale: 'pl' | 'en') => {
   const c = d.createDiscussion(db, { userId: 'A', topic: 'Who plans the holidays', locale: 'pl', inviteId: 'inv1', inviteExpiresAt: later(7 * 1440) }, T0);
   id = c.id; roundId = c.roundId;
   d.claimInvite(db, { inviteId: 'inv1', userId: 'B', locale: bLocale }, later(1));
-  d.addUserMessage(db, id, 'A', 'a text', later(2));
-  d.addUserMessage(db, id, 'B', 'b text', later(3));
+  const a = d.addUserMessage(db, id, 'A', 'a text', later(2)).messageId;
+  const b = d.addUserMessage(db, id, 'B', 'b text', later(3)).messageId;
+  d.writeCaseFile(db, roundId, { ...emptyCaseFile(), version: 1 }, later(4), { side: 'a', through: a });
+  d.writeCaseFile(db, roundId, { ...emptyCaseFile(), version: 2 }, later(4), { side: 'b', through: b });
   for (const u of ['A', 'B']) { d.askClosing(db, id, u, 'Anything else?', later(5)); d.markDone(db, id, u, later(6)); }
 };
 const deps = (ai: ReturnType<typeof fakeAi>['ai'], log = memoryLog().log) => ({ db, ai, log });
@@ -103,12 +105,24 @@ describe('ensureStory robustness', () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => { release = r; });
     const cfAi = { run: async () => { await gate; return { kind: 'ok' as const, text: JSON.stringify({ ...emptyCaseFile(), version: 1, openAreas: [{ forSide: 'a', area: 'UPDATED-MARK' }] }) }; } };
-    const pending = queueCaseFileUpdate(deps(cfAi), { discussionId: id, roundId, side: 'a', userId: 'A', answer: 'x', now });
+    db.prepare("INSERT INTO message (round_id, side, role, text, created_at) VALUES (?, 'a', 'user', 'late answer', ?)").run(roundId, later(7).toISOString());
+    const pending = queueCaseFileUpdate(deps(cfAi), { roundId, side: 'a', now });
     const { ai, calls } = fakeAi(() => ok());
     const story = ensureStory(deps(ai), input());
     release();
     await Promise.all([pending, story]);
     expect(calls[0]!.input.system).toContain('UPDATED-MARK');
+  });
+
+  it('folds answers a failed case file update missed before it writes the story', async () => {
+    db.prepare("INSERT INTO message (round_id, side, role, text, created_at) VALUES (?, 'b', 'user', 'MISSED-ANSWER', ?)").run(roundId, later(7).toISOString());
+    const { ai, calls } = fakeAi((task) => (task === 'casefile'
+      ? { kind: 'ok', text: JSON.stringify({ ...emptyCaseFile(), version: 9, openAreas: [{ forSide: 'b', area: 'CAUGHT-UP' }] }) }
+      : ok()));
+    await ensureStory(deps(ai), input());
+    expect(calls.map((c) => c.task)).toEqual(['casefile', 'story']);
+    expect(calls[0]!.input.messages[0]!.content).toContain('MISSED-ANSWER');
+    expect(calls[1]!.input.system).toContain('CAUGHT-UP');
   });
 
   it.each(['user-quota', 'budget'] as const)('defers on %s without counting an attempt', async (code) => {

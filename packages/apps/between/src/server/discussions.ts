@@ -416,14 +416,29 @@ export function readCaseFile(db: Db, roundId: string): CaseFile {
   return parsed.data;
 }
 
-export function writeCaseFile(db: Db, roundId: string, cf: CaseFile, now: Date): boolean {
+/** `folded` moves that side's fold point forward: every user message of the side up to that id is in this file. */
+export function writeCaseFile(db: Db, roundId: string, cf: CaseFile, now: Date, folded?: { side: Side; through: number }): boolean {
+  const through = (side: Side): number => (folded?.side === side ? folded.through : 0);
   const changed = db.prepare(
-    `INSERT INTO case_file (round_id, json, version, updated_at)
-     SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM round r JOIN discussion d ON d.id = r.discussion_id WHERE r.id = ? AND d.state != 'closed')
-     ON CONFLICT(round_id) DO UPDATE SET json = excluded.json, version = excluded.version, updated_at = excluded.updated_at
+    `INSERT INTO case_file (round_id, json, version, folded_through_a, folded_through_b, updated_at)
+     SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM round r JOIN discussion d ON d.id = r.discussion_id WHERE r.id = ? AND d.state != 'closed')
+     ON CONFLICT(round_id) DO UPDATE SET json = excluded.json, version = excluded.version, updated_at = excluded.updated_at,
+       folded_through_a = MAX(case_file.folded_through_a, excluded.folded_through_a),
+       folded_through_b = MAX(case_file.folded_through_b, excluded.folded_through_b)
      WHERE excluded.version > case_file.version`,
-  ).run(roundId, JSON.stringify(cf), cf.version, iso(now), roundId).changes;
+  ).run(roundId, JSON.stringify(cf), cf.version, through('a'), through('b'), iso(now), roundId).changes;
   return changed > 0;
+}
+
+export function foldedThrough(db: Db, roundId: string, side: Side): number {
+  const v = db.prepare(`SELECT ${side === 'a' ? 'folded_through_a' : 'folded_through_b'} FROM case_file WHERE round_id = ?`).pluck().get(roundId) as number | undefined;
+  return v ?? 0;
+}
+
+export function participantBySide(db: Db, discussionId: string, side: Side): Participant | null {
+  const row = db.prepare('SELECT user_id AS userId, side, locale FROM participant WHERE discussion_id = ? AND side = ?')
+    .get(discussionId, side) as Participant | undefined;
+  return row ?? null;
 }
 
 export function previousStories(db: Db, discussionId: string, beforeN: number): string[] {

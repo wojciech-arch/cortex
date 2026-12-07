@@ -53,17 +53,16 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
     const roundId = currentRound(db, discussionId).id;
     return { key: `${roundId}:${side}`, roundId, side };
   };
-  const interview = (discussionId: string, userId: string, answer: string): Promise<InterviewResult> => {
-    const { key, roundId, side } = turnKey(discussionId, userId);
+  const interview = (discussionId: string, userId: string): Promise<InterviewResult> => {
+    const { key } = turnKey(discussionId, userId);
     const running = pending.get(key);
     if (running) return running;
-    const job = (async () => {
-      const result = await interviewTurn(deps, { discussionId, userId, now: now() });
-      if (result.kind === 'question') void queueCaseFileUpdate(deps, { discussionId, roundId, side, userId, answer, now });
-      return result;
-    })().finally(() => { pending.delete(key); });
+    const job = interviewTurn(deps, { discussionId, userId, now: now() }).finally(() => { pending.delete(key); });
     pending.set(key, job);
     return job;
+  };
+  const refuseWhileRunning = (discussionId: string, userId: string, message: string): void => {
+    if (pending.has(turnKey(discussionId, userId).key)) throw new DiscussionError('in-progress', message);
   };
 
   const storyIfDue = (discussionId: string): void => {
@@ -127,11 +126,10 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
   r.post('/discussions/:id/messages', async (req, res) => {
     const b = parse(MessageBody, req.body, 'Send { text: 1 to 4000 characters }.');
     const id = idOf(req);
-    if (pending.has(turnKey(id, uid(res)).key)) {
-      throw new DiscussionError('in-progress', 'Your previous answer is still being processed. Wait for the question, then send your next answer.');
-    }
-    addUserMessage(db, id, uid(res), b.text, now());
-    res.json(await interview(id, uid(res), b.text));
+    refuseWhileRunning(id, uid(res), 'Your previous answer is still being processed. Wait for the question, then send your next answer.');
+    const saved = addUserMessage(db, id, uid(res), b.text, now());
+    void queueCaseFileUpdate(deps, { roundId: saved.roundId, side: saved.side, now });
+    res.json(await interview(id, uid(res)));
   });
 
   r.post('/discussions/:id/retry', async (req, res) => {
@@ -145,7 +143,7 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
     if (getView(db, id, userId).mine === 'done') {
       throw new DiscussionError('done', 'You have already said it for this round. Press "Undo" if you want to add more.');
     }
-    res.json(await interview(id, userId, last.text));
+    res.json(await interview(id, userId));
   });
 
   r.post('/discussions/:id/closing', (req, res) => {
@@ -156,6 +154,7 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
 
   r.post('/discussions/:id/done', (req, res) => {
     const id = idOf(req);
+    refuseWhileRunning(id, uid(res), 'Your last answer is still being processed. Wait for the question, then press "I have said it" again.');
     const { bothDone, roundId } = markDone(db, id, uid(res), now());
     if (bothDone) void ensureStory(deps, { discussionId: id, roundId, now });
     res.json({ bothDone });

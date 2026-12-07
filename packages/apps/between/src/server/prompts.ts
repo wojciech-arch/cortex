@@ -7,12 +7,15 @@ export const NEUTRALITY_PREAMBLE = `You are a neutral investigator between two p
 - You know only this person's account and a list of neutral areas. Never claim to know what the other person said, never quote or hint at it.
 - You are not a therapist and you do not diagnose.`;
 
+/** First line of the case-file system text; the dev scripted model recognises the task by it. */
+export const CASEFILE_TASK_LINE = 'Task: update the hidden case file.';
+
 export const PROMPTS = {
   interviewer: `Ask exactly one short question (max 2 sentences). No advice, no summaries, no verdicts.
 Prefer an area from "Areas to explore" that this person has not covered yet; otherwise ask for the next concrete detail of what they just said.
 If they use blame words ("he always", "she did it on purpose"), first name the feeling, then ask what happened that time, step by step.`,
-  casefile: `You maintain a hidden case file of a two-sided conflict. You receive the current case file (JSON) and one new answer from side A or B.
-Return ONLY the full updated case file as JSON with the same shape and version + 1.
+  casefile: `You maintain a hidden case file of a two-sided conflict. You receive the current case file (JSON) and the new answers from side A or B, each after the question it replies to.
+Return ONLY the full updated case file as JSON with the same shape. The version number is set for you.
 - events: neutral summaries; per side, the facts as that side describes them, paraphrased, never quoted. agreement: same | differs | one-sided.
 - Blame wording is split: the observable part goes into facts, the judgement into interpretations. Never store blame words as facts.
 - feelings: what the side says they felt, in their terms.

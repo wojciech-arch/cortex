@@ -71,7 +71,7 @@ export function Talk({ view }: { view: DiscussionView }) {
         </form>
       )}
 
-      <DoneButton discussionId={view.id} mine={view.mine} closingAsked={view.closingAsked} />
+      <DoneButton discussionId={view.id} mine={view.mine} closingAsked={view.closingAsked} busy={busy} />
 
       <div className="space-y-3 border-t border-stone-200 pt-4">
         <Button variant="secondary" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>{t('talk.menu')}</Button>
