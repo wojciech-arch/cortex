@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseJsonReply } from './json-reply';
 import type { Side } from './types';
 
 const SideSchema = z.enum(['a', 'b']);
@@ -22,13 +23,7 @@ export type CaseFile = z.infer<typeof CaseFileSchema>;
 
 export const emptyCaseFile = (): CaseFile => ({ version: 0, events: [], interpretations: [], feelings: [], openAreas: [], safetySignals: [] });
 
-export function parseCaseFile(text: string): CaseFile | null {
-  const body = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-  let raw: unknown;
-  try { raw = JSON.parse(body); } catch { return null; }
-  const r = CaseFileSchema.safeParse(raw);
-  return r.success ? r.data : null;
-}
+export const parseCaseFile = (text: string): CaseFile | null => parseJsonReply(text, CaseFileSchema);
 
 /** The only view of the case file an interviewer ever gets: neutral areas for its own side. */
 export function projectForSide(cf: CaseFile, side: Side): { areas: string[] } {

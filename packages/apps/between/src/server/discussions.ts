@@ -53,6 +53,25 @@ export function currentRound(db: Db, discussionId: string): { id: string; n: num
   return { id, n, state };
 }
 
+export interface RoundContext { discussionId: string; topic: string; n: number; state: RoundState; storyAttempts: number; closed: boolean }
+
+/** Server-side facts for AI jobs. Contains the topic, so never log it or return it to a client other than a participant. */
+export function roundContext(db: Db, roundId: string): RoundContext {
+  const row = db.prepare(
+    `SELECT r.discussion_id AS discussionId, d.topic, r.n, r.state, r.story_attempts AS storyAttempts, d.state = 'closed' AS closed
+     FROM round r JOIN discussion d ON d.id = r.discussion_id WHERE r.id = ?`,
+  ).get(roundId) as (Omit<RoundContext, 'closed'> & { closed: number }) | undefined;
+  if (!row) return notFound();
+  return { ...row, closed: row.closed === 1 };
+}
+
+export function storyAudience(db: Db, discussionId: string): { userId: string; locales: Locale[] } {
+  const userId = db.prepare("SELECT user_id FROM participant WHERE discussion_id = ? AND side = 'a'").pluck().get(discussionId) as string | undefined;
+  if (!userId) return notFound();
+  const locales = db.prepare('SELECT DISTINCT locale FROM participant WHERE discussion_id = ? ORDER BY locale').pluck().all(discussionId) as Locale[];
+  return { userId, locales };
+}
+
 export function createDiscussion(
   db: Db,
   input: { userId: string; topic: string; locale: Locale; inviteId: string; inviteExpiresAt: Date },

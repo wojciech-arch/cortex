@@ -1,0 +1,78 @@
+import type { AiRunResult, AppAi } from '@cortex/platform-ai';
+import type { Logger } from '@cortex/platform-core';
+import type { Db } from '@cortex/platform-db';
+import { projectForSide } from './casefile';
+import {
+  addAssistantMessage, aiTurns, currentRound, flagSafety, otherSideUserTexts, ownTranscript, participantOf,
+  previousStories, readCaseFile, roundContext, type TranscriptMessage,
+} from './discussions';
+import { isLeak } from './leak-guard';
+import { FALLBACK_QUESTIONS, NEUTRALITY_PREAMBLE } from './prompts';
+import { DiscussionError, type Side } from './types';
+
+export type InterviewResult = { kind: 'question'; message: TranscriptMessage } | { kind: 'crisis' };
+
+const MAX_FAILURES_BEFORE_FALLBACK = 2;
+const failures = new Map<string, number>();
+const key = (roundId: string, side: Side) => `${roundId}:${side}`;
+export const failureCount = (roundId: string, side: Side): number => failures.get(key(roundId, side)) ?? 0;
+
+const REJECTED = 'Your previous question was rejected because it hinted at the other person. Ask a different question about this person\'s own account.';
+
+export function interviewSystem(topic: string, areas: string[], stories: string[]): string {
+  return [
+    `Topic: ${topic}`,
+    areas.length ? `Areas to explore:\n${areas.map((a) => `- ${a}`).join('\n')}` : 'Areas to explore: none yet; ask about what happened.',
+    stories.length ? `Earlier rounds' shared stories (both people have seen these):\n${stories.join('\n')}` : '',
+  ].filter(Boolean).join('\n\n');
+}
+
+export async function interviewTurn(
+  deps: { db: Db; ai: AppAi; log: Logger },
+  input: { discussionId: string; userId: string; now: Date },
+): Promise<InterviewResult> {
+  const { db, ai, log } = deps;
+  const { discussionId, userId, now } = input;
+  const me = participantOf(db, discussionId, userId);
+  const round = currentRound(db, discussionId);
+  const ctx = roundContext(db, round.id);
+  if (ctx.closed) throw new DiscussionError('closed', 'This discussion was closed. Start a new discussion if you want to continue.');
+  if (round.state !== 'active') throw new DiscussionError('not-active', 'This round is no longer taking answers. Reload the discussion to see where it stands.');
+
+  const save = (text: string): InterviewResult => {
+    failures.delete(key(round.id, me.side));
+    return { kind: 'question', message: addAssistantMessage(db, round.id, me.side, text, now) };
+  };
+  const fallback = (): string => {
+    const options = FALLBACK_QUESTIONS[me.locale];
+    return options[aiTurns(db, round.id, me.side) % options.length]!;
+  };
+
+  if (failureCount(round.id, me.side) >= MAX_FAILURES_BEFORE_FALLBACK) return save(fallback());
+
+  const system = interviewSystem(ctx.topic, projectForSide(readCaseFile(db, round.id), me.side).areas, previousStories(db, discussionId, round.n));
+  const messages = ownTranscript(db, round.id, me.side).map((m) => ({ role: m.role, content: m.text }));
+  const ask = async (extra: { system: string; safetyText?: null }): Promise<AiRunResult> => {
+    try {
+      return await ai.run('interview', {
+        userId, locale: me.locale, messages, preamble: NEUTRALITY_PREAMBLE, promptKey: 'interviewer', maxOutputTokens: 400, ...extra,
+      });
+    } catch (e) {
+      failures.set(key(round.id, me.side), failureCount(round.id, me.side) + 1);
+      throw e;
+    }
+  };
+  const crisis = (): InterviewResult => { flagSafety(db, round.id, me.side, 'crisis', now); return { kind: 'crisis' }; };
+
+  const first = await ask({ system });
+  if (first.kind === 'crisis') return crisis();
+  const otherTexts = otherSideUserTexts(db, discussionId, me.side);
+  if (!isLeak(first.text, otherTexts)) return save(first.text.trim());
+
+  const second = await ask({ system: `${system}\n\n${REJECTED}`, safetyText: null });
+  if (second.kind === 'crisis') return crisis();
+  if (!isLeak(second.text, otherTexts)) return save(second.text.trim());
+
+  log.warn('leak guard fallback', { discussionId, side: me.side });
+  return save(fallback());
+}
