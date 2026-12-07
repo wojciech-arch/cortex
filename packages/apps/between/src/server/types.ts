@@ -12,9 +12,11 @@ export const STORY_MAX_ATTEMPTS = 3;
 export const MESSAGE_MAX = 4000;
 export const TOPIC_MAX = 200;
 
-export type DiscussionErrorCode =
-  | 'not-found' | 'invalid' | 'closed' | 'blocked' | 'not-active' | 'done' | 'not-done' | 'turn-cap' | 'closing-first'
-  | 'invite-invalid' | 'invite-used' | 'invite-expired' | 'invite-own' | 'already-in' | 'no-next-round' | 'nothing-to-retry' | 'in-progress';
+export const DISCUSSION_ERROR_CODES = [
+  'not-found', 'invalid', 'closed', 'blocked', 'not-active', 'done', 'not-done', 'turn-cap', 'closing-first',
+  'invite-invalid', 'invite-used', 'invite-expired', 'invite-own', 'already-in', 'no-next-round', 'nothing-to-retry', 'in-progress',
+] as const;
+export type DiscussionErrorCode = (typeof DISCUSSION_ERROR_CODES)[number];
 export class DiscussionError extends Error {
   constructor(readonly code: DiscussionErrorCode, message: string) { super(message); this.name = 'DiscussionError'; }
 }

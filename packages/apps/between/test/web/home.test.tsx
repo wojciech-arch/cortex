@@ -22,14 +22,14 @@ describe('Home', () => {
     await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/between/d/d9|'));
   });
 
-  it('shows the server message for an own invitation and retries with the same token', async () => {
+  it('shows the localized text for an own invitation and retries with the same token', async () => {
     let attempt = 0;
     const spy = stubFetch({
       'POST /invites/claim': () => (attempt++ === 0 ? json({ code: 'invite-own', message: 'This is your own invitation; send it to the other person.' }, 403) : json({ discussionId: 'd2' })),
       'GET /discussions': () => json({ discussions: [] }),
     });
     mount(<Home />, { path: '/between#t=tok123', route: '/between' });
-    expect((await screen.findByRole('alert')).textContent).toContain('This is your own invitation; send it to the other person.');
+    expect((await screen.findByRole('alert')).textContent).toBe(betweenPl.errors.inviteOwn);
     expect(screen.getByTestId('loc').textContent).toBe('/between|');
     fireEvent.click(screen.getByRole('button', { name: betweenPl.home.retry }));
     await waitFor(() => expect(spy.bodies('POST /invites/claim')).toEqual([{ token: 'tok123', locale: 'pl' }, { token: 'tok123', locale: 'pl' }]));

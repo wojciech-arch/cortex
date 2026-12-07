@@ -60,7 +60,7 @@ export function Talk({ view }: { view: DiscussionView }) {
       )}
 
       {busy ? <p role="status" className="text-stone-600">{t('talk.waitingForQuestion')}</p> : null}
-      {error ? <p role="alert" className="text-red-700">{errorText(error, t)}</p> : null}
+      {error ? <p role="alert" className="text-red-700">{errorCode(error) === 'ai-unavailable' ? t('errors.aiUnavailableSaved') : errorText(error, t)}</p> : null}
       {canRetry ? <Button variant="secondary" onClick={() => retry.mutate()}>{t('talk.retry')}</Button> : null}
 
       {done ? null : (

@@ -47,13 +47,13 @@ describe('Talk', () => {
     expect(screen.queryByText(betweenPl.talk.notTherapist)).toBeNull();
   });
 
-  it('keeps the draft and shows the server message when the previous answer is still processing', async () => {
+  it('keeps the draft and shows the localized text when the previous answer is still processing', async () => {
     stubFetch({ 'POST /discussions/d1/messages': () => json({ code: 'in-progress', message: 'Still processing, wait.' }, 409) });
     mount(<Talk view={view()} />);
     const box = screen.getByRole('textbox', { name: betweenPl.talk.placeholder }) as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: 'Druga odpowiedź' } });
     fireEvent.click(screen.getByRole('button', { name: betweenPl.talk.send }));
-    expect((await screen.findByRole('alert')).textContent).toContain('Still processing, wait.');
+    expect((await screen.findByRole('alert')).textContent).toBe(betweenPl.errors.inProgress);
     expect(box.value).toBe('Druga odpowiedź');
   });
 
@@ -84,6 +84,7 @@ describe('Talk', () => {
     fireEvent.change(screen.getByRole('textbox', { name: betweenPl.talk.placeholder }), { target: { value: 'Hej' } });
     fireEvent.click(screen.getByRole('button', { name: betweenPl.talk.send }));
     fireEvent.click(await screen.findByRole('button', { name: betweenPl.talk.retry }));
+    expect(screen.getByRole('alert').textContent).toBe(betweenPl.errors.aiUnavailableSaved);
     await waitFor(() => expect(spy.calls()).toContain('POST /discussions/d1/retry'));
   });
 

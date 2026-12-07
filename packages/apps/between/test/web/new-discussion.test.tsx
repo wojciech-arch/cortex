@@ -27,6 +27,14 @@ describe('NewDiscussion', () => {
     expect(topicBox().value).toBe('Podział obowiązków domowych');
   });
 
+  it('says the AI is unavailable without claiming anything was saved', async () => {
+    stubFetch({ 'POST /topic-suggestion': () => json({ code: 'ai-unavailable', message: 'SERVER TEXT, your answer is saved' }, 503) });
+    mount(<NewDiscussion />);
+    fireEvent.change(topicBox(), { target: { value: 'Zmywanie naczyń' } });
+    fireEvent.click(screen.getByRole('button', { name: betweenPl.new.suggest }));
+    expect((await screen.findByRole('alert')).textContent).toBe(betweenPl.errors.aiUnavailable);
+  });
+
   it('renders the crisis screen when the topic suggestion reports a crisis', async () => {
     stubFetch({ 'POST /topic-suggestion': () => json({ crisis: true }) });
     mount(<NewDiscussion />);
