@@ -167,3 +167,27 @@ describe('case file storage', () => {
     expect(d.readCaseFile(db, roundId).version).toBe(2);
   });
 });
+
+describe('writes after a discussion closes', () => {
+  beforeEach(() => { join(); });
+  it('refuses a story after the other side deleted their data', () => {
+    finish('A'); const r = finish('B');
+    d.deleteUserData(db, 'B', later(7));
+    expect(code(() => d.saveStory(db, r.roundId, '{"x":1}', later(8)))).toBe('closed');
+    const round = d.getView(db, id, 'A').rounds[0];
+    expect(round?.story).toBeNull();
+    expect(round?.state).not.toBe('revealed');
+  });
+  it('refuses a story after the discussion is closed', () => {
+    finish('A'); const r = finish('B');
+    d.closeDiscussion(db, id, 'A', later(7));
+    expect(code(() => d.saveStory(db, r.roundId, '{}', later(8)))).toBe('closed');
+  });
+  it('refuses a case file after deleteUserData', () => {
+    const { roundId } = d.addUserMessage(db, id, 'A', 'x', later(2));
+    d.deleteUserData(db, 'B', later(3));
+    const cf = { version: 1, events: [], interpretations: [], feelings: [], openAreas: [], safetySignals: [] };
+    expect(d.writeCaseFile(db, roundId, cf, later(4))).toBe(false);
+    expect(db.prepare('SELECT count(*) FROM case_file').pluck().get()).toBe(0);
+  });
+});

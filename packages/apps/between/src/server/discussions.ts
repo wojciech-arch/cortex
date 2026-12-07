@@ -341,10 +341,19 @@ export function flagSafety(db: Db, roundId: string, side: Side, kind: SafetyKind
   })();
 }
 
+const OPEN_DISCUSSION = "EXISTS (SELECT 1 FROM discussion d WHERE d.id = round.discussion_id AND d.state != 'closed')";
+
+/** Refuses once the discussion is closed, so in-flight generation cannot resurrect deleted or unrevealed content. */
 export function saveStory(db: Db, roundId: string, storyJson: string, now: Date): void {
-  const changed = db.prepare("UPDATE round SET story_json = ?, state = 'revealed', revealed_at = ? WHERE id = ? AND state = 'revealing'")
-    .run(storyJson, iso(now), roundId).changes;
-  if (changed === 0) fail('not-active', 'This round is not waiting for a story, so the story was not saved. Reload the discussion.');
+  db.transaction(() => {
+    const changed = db.prepare(
+      `UPDATE round SET story_json = ?, state = 'revealed', revealed_at = ? WHERE id = ? AND state = 'revealing' AND ${OPEN_DISCUSSION}`,
+    ).run(storyJson, iso(now), roundId).changes;
+    if (changed === 1) return;
+    const closed = db.prepare("SELECT 1 FROM round r JOIN discussion d ON d.id = r.discussion_id WHERE r.id = ? AND d.state = 'closed'").get(roundId);
+    if (closed) fail('closed', 'This discussion was closed before the story was ready, so nothing was revealed. Start a new discussion if you want to continue.');
+    fail('not-active', 'This round is not waiting for a story, so the story was not saved. Reload the discussion.');
+  })();
 }
 
 export function storyFailed(db: Db, roundId: string): number {
@@ -369,10 +378,11 @@ export function readCaseFile(db: Db, roundId: string): CaseFile {
 
 export function writeCaseFile(db: Db, roundId: string, cf: CaseFile, now: Date): boolean {
   const changed = db.prepare(
-    `INSERT INTO case_file (round_id, json, version, updated_at) VALUES (?, ?, ?, ?)
+    `INSERT INTO case_file (round_id, json, version, updated_at)
+     SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM round r JOIN discussion d ON d.id = r.discussion_id WHERE r.id = ? AND d.state != 'closed')
      ON CONFLICT(round_id) DO UPDATE SET json = excluded.json, version = excluded.version, updated_at = excluded.updated_at
      WHERE excluded.version > case_file.version`,
-  ).run(roundId, JSON.stringify(cf), cf.version, iso(now)).changes;
+  ).run(roundId, JSON.stringify(cf), cf.version, iso(now), roundId).changes;
   return changed > 0;
 }
 
