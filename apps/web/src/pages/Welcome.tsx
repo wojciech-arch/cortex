@@ -27,6 +27,7 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
   const [Notice, setNotice] = useState<AppWeb['welcomeNotice']>();
   const [confirmed, setConfirmed] = useState(false);
   const started = useRef(false);
+  const tokenRef = useRef<string | null>(null);
   const noticeSlug = joinedApp ?? slug;
   const appName = slug.charAt(0).toUpperCase() + slug.slice(1);
   useAppTheme(apps, slug);
@@ -43,7 +44,14 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
       .catch(() => setNotice(undefined));
   }, [apps, noticeSlug, i18n.language]);
 
+  async function goToApp(target: string) {
+    const mod = await (apps[target]?.() ?? Promise.resolve(null)).catch(() => null);
+    const token = tokenRef.current;
+    nav(mod?.default.acceptsJoinToken === true && token ? { pathname: `/${target}`, hash: `t=${token}` } : `/${target}`, { replace: true });
+  }
+
   function redeem(token: string) {
+    tokenRef.current = token;
     setPhrase(null);
     setJoinedApp(null);
     setConfirmed(false);
@@ -52,7 +60,7 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
       .then((r) => { setJoinedApp(r.app); setPhrase(r.phrase); })
       .catch((e: unknown) => {
         if (isAbort(e)) return;
-        if (e instanceof ApiError && e.code === 'already-joined') nav(`/${slug}`, { replace: true });
+        if (e instanceof ApiError && e.code === 'already-joined') void goToApp(slug);
         else setError(errorText(t, e));
       });
   }
@@ -98,7 +106,7 @@ export function Welcome({ apps }: { apps: Readonly<Record<string, () => Promise<
     if (phrase && typed === foldWord(phrase.split('-').at(-1) ?? '')) {
       setConfirmed(true);
       await qc.invalidateQueries({ queryKey: ['me'] });
-      nav(`/${noticeSlug}`, { replace: true });
+      await goToApp(noticeSlug);
     } else {
       setError(t('phrase.confirmMismatch'));
     }

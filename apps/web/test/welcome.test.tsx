@@ -141,6 +141,29 @@ describe('Welcome', () => {
     renderWelcome();
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/demo'));
   });
+
+  const optedIn = { demo: async () => ({ default: { routes: [], adminRoutes: [], locales: { pl: async () => ({}), en: async () => ({}) }, acceptsJoinToken: true } satisfies AppWeb }) };
+  const alreadyJoined = () => new Response(JSON.stringify({ code: 'already-joined', message: 'x' }), { status: 409 });
+
+  it('hands the token to an app that accepts it after the phrase is confirmed', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => phraseResponse()));
+    renderWelcome('/demo/welcome#t=tok12345', null, optedIn);
+    fireEvent.change(await screen.findByLabelText(/Wpisz ostatnie słowo/), { target: { value: 'omega' } });
+    fireEvent.click(screen.getByRole('button', { name: /Zapisałem/ }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/demo#t=tok12345'));
+  });
+
+  it('hands the token over when the user already joined the app', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => alreadyJoined()));
+    renderWelcome('/demo/welcome#t=tok12345', { isAnonymous: true }, optedIn);
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/demo#t=tok12345'));
+  });
+
+  it('never puts the token in the URL for apps that did not opt in', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => alreadyJoined()));
+    renderWelcome('/demo/welcome#t=tok12345', { isAnonymous: true });
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/demo'));
+  });
 });
 
 describe('Welcome broken links', () => {

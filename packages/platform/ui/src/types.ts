@@ -16,4 +16,6 @@ export interface AppWeb {
   themeClass?: string;
   brand?: string;
   HeaderActions?: ComponentType;
+  /** The app reads `#t=` at its index route, removes it from the URL, and claims it; Welcome then forwards the join token. */
+  acceptsJoinToken?: boolean;
 }
