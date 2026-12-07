@@ -1,4 +1,4 @@
-import type { AiRunResult, AppAi } from '@cortex/platform-ai';
+import { AiError, type AiRunResult, type AppAi } from '@cortex/platform-ai';
 import type { Logger } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
 import { projectForSide } from './casefile';
@@ -58,7 +58,9 @@ export async function interviewTurn(
         userId, locale: me.locale, messages, preamble: NEUTRALITY_PREAMBLE, promptKey: 'interviewer', maxOutputTokens: 4000, ...extra,
       });
     } catch (e) {
-      failures.set(key(round.id, me.side), failureCount(round.id, me.side) + 1);
+      // Only a model outage earns the fallback question; a quota or budget limit must reach the user, not be hidden.
+      const outage = !(e instanceof AiError) || e.code === 'unavailable';
+      if (outage) failures.set(key(round.id, me.side), failureCount(round.id, me.side) + 1);
       throw e;
     }
   };

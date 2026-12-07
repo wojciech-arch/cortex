@@ -86,6 +86,18 @@ describe('interviewTurn', () => {
     expect(failureCount(roundId, 'a')).toBe(0);
   });
 
+  it.each(['user-quota', 'budget'] as const)('rethrows %s without counting it as a failure', async (code) => {
+    const { ai } = fakeAi(() => new AiError(code, 'x'));
+    for (let i = 0; i < 3; i++) await expect(run(ai)).rejects.toMatchObject({ code });
+    expect(failureCount(roundId, 'a')).toBe(0);
+  });
+
+  it('counts an unexpected error as a failure', async () => {
+    const { ai } = fakeAi(() => new TypeError('boom'));
+    await expect(run(ai)).rejects.toBeInstanceOf(TypeError);
+    expect(failureCount(roundId, 'a')).toBe(1);
+  });
+
   it('resets the failure count after a success', async () => {
     let fail = true;
     const { ai } = fakeAi(() => (fail ? new AiError('unavailable', 'x') : ok('What happened next?')));
