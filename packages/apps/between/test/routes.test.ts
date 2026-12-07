@@ -114,6 +114,12 @@ describe('between routes', () => {
     expect([again.status, again.body]).toEqual([200, { discussionId: s.id }]);
   });
 
+  it('revokes the pending platform link when the discussion is closed', async () => {
+    const s = await start();
+    expect((await request(s.app).post(`/discussions/${s.id}/close`).set(as('A'))).status).toBe(204);
+    expect(s.links.get('link1')?.revoked).toBe(true);
+  });
+
   it('revokes the platform link when the invite is claimed', async () => {
     const s = await startAndJoin();
     expect(s.links.get('link1')?.revoked).toBe(true);

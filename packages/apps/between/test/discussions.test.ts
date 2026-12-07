@@ -34,6 +34,22 @@ describe('invites', () => {
     expect(code(() => d.claimInvite(db, { inviteId: 'inv1', userId: 'B', locale: 'pl' }, later(8 * 1440)))).toBe('invite-expired');
     expect(code(() => d.claimInvite(db, { inviteId: null, userId: 'B', locale: 'pl' }, later(1)))).toBe('invite-invalid');
   });
+  it('closing revokes the invites still waiting and returns their ids', () => {
+    expect(d.closeDiscussion(db, id, 'A', later(2))).toEqual({ revokedInviteIds: ['inv1'] });
+    expect(db.prepare('SELECT revoked_at FROM invite WHERE id = ?').pluck().get('inv1')).toBe(later(2).toISOString());
+    expect(code(() => d.claimInvite(db, { inviteId: 'inv1', userId: 'B', locale: 'pl' }, later(3)))).toBe('invite-invalid');
+  });
+  it('closing after the other person joined revokes nothing', () => {
+    join();
+    expect(d.closeDiscussion(db, id, 'A', later(2))).toEqual({ revokedInviteIds: [] });
+  });
+  it('revokes every open invite of a user who leaves, before their rows go', () => {
+    d.createDiscussion(db, { userId: 'A', topic: 'Second topic', locale: 'pl', inviteId: 'inv2', inviteExpiresAt: later(7 * 1440) }, T0);
+    d.claimInvite(db, { inviteId: 'inv2', userId: 'B', locale: 'pl' }, later(1));
+    expect(d.revokeOpenInvitesOf(db, 'A', later(2)).sort()).toEqual(['inv1']);
+    expect(db.prepare('SELECT revoked_at FROM invite WHERE id = ?').pluck().get('inv1')).toBe(later(2).toISOString());
+    expect(db.prepare('SELECT revoked_at FROM invite WHERE id = ?').pluck().get('inv2')).toBeNull();
+  });
   it('replacing an invite revokes the old one', () => {
     expect(d.replaceInvite(db, id, 'A', { id: 'inv2', expiresAt: later(7 * 1440) }, later(1))).toEqual({ revokedId: 'inv1' });
     expect(code(() => d.claimInvite(db, { inviteId: 'inv1', userId: 'B', locale: 'pl' }, later(2)))).toBe('invite-invalid');

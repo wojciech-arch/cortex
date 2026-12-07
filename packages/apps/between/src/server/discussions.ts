@@ -355,11 +355,28 @@ export function undoDone(db: Db, discussionId: string, userId: string): void {
   })();
 }
 
-export function closeDiscussion(db: Db, discussionId: string, userId: string, now: Date): void {
+/** Marks the discussion's unused invites revoked and returns their ids, so the caller revokes the platform links too. */
+function revokeOpenInvites(db: Db, discussionId: string, now: Date): string[] {
+  return db.prepare('UPDATE invite SET revoked_at = ? WHERE discussion_id = ? AND used_at IS NULL AND revoked_at IS NULL RETURNING id')
+    .pluck().all(iso(now), discussionId) as string[];
+}
+
+export function closeDiscussion(db: Db, discussionId: string, userId: string, now: Date): { revokedInviteIds: string[] } {
   participantOf(db, discussionId, userId);
-  const changed = db.prepare("UPDATE discussion SET state = 'closed', closed_by = ?, closed_at = ? WHERE id = ? AND state != 'closed'")
-    .run(userId, iso(now), discussionId).changes;
-  if (changed === 0) fail('closed', 'This discussion is already closed.');
+  return db.transaction(() => {
+    const changed = db.prepare("UPDATE discussion SET state = 'closed', closed_by = ?, closed_at = ? WHERE id = ? AND state != 'closed'")
+      .run(userId, iso(now), discussionId).changes;
+    if (changed === 0) fail('closed', 'This discussion is already closed.');
+    return { revokedInviteIds: revokeOpenInvites(db, discussionId, now) };
+  })();
+}
+
+/** Run before deleteUserData: once the rows are gone, the waiting platform links could no longer be found. */
+export function revokeOpenInvitesOf(db: Db, userId: string, now: Date): string[] {
+  return db.transaction(() => {
+    const ids = db.prepare('SELECT discussion_id FROM participant WHERE user_id = ?').pluck().all(userId) as string[];
+    return ids.flatMap((id) => revokeOpenInvites(db, id, now));
+  })();
 }
 
 export function openNextRound(db: Db, discussionId: string, userId: string, now: Date): { roundId: string; n: number } {

@@ -161,7 +161,11 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
   });
 
   r.delete('/discussions/:id/done', (req, res) => { undoDone(db, idOf(req), uid(res)); res.status(204).end(); });
-  r.post('/discussions/:id/close', (req, res) => { closeDiscussion(db, idOf(req), uid(res), now()); res.status(204).end(); });
+  r.post('/discussions/:id/close', (req, res) => {
+    const { revokedInviteIds } = closeDiscussion(db, idOf(req), uid(res), now());
+    for (const inviteId of revokedInviteIds) ctx.invites.revoke(inviteId);
+    res.status(204).end();
+  });
   r.post('/discussions/:id/rounds', (req, res) => {
     res.status(201).json({ n: openNextRound(db, idOf(req), uid(res), now()).n });
   });

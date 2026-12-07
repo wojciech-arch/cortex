@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import type { AppServer } from '@cortex/platform-server';
 import { adminRouter } from './admin-routes';
-import { deleteUserData } from './discussions';
+import { deleteUserData, revokeOpenInvitesOf } from './discussions';
 import { migrations } from './migrations';
 import { PROMPTS } from './prompts';
 import { userRouter } from './routes';
@@ -18,6 +18,10 @@ export const server: AppServer = (ctx) => {
     migrations,
     prompts: PROMPTS,
     scenarios: SCENARIOS,
-    onUserDeleted: (userId) => deleteUserData(ctx.db, userId, new Date()),
+    onUserDeleted: (userId) => {
+      const now = new Date();
+      for (const id of revokeOpenInvitesOf(ctx.db, userId, now)) ctx.invites.revoke(id);
+      deleteUserData(ctx.db, userId, now);
+    },
   };
 };
