@@ -3,7 +3,7 @@ import type { Logger } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
 import { projectForSide } from './casefile';
 import {
-  addAssistantMessage, aiTurns, currentRound, flagSafety, otherSideUserTexts, ownTranscript, participantOf,
+  addAssistantMessageGuarded, aiTurns, currentRound, flagCrisisGuarded, otherSideUserTexts, ownTranscript, participantOf,
   previousStories, readCaseFile, roundContext, type TranscriptMessage,
 } from './discussions';
 import { isLeak } from './leak-guard';
@@ -41,7 +41,7 @@ export async function interviewTurn(
 
   const save = (text: string): InterviewResult => {
     failures.delete(key(round.id, me.side));
-    return { kind: 'question', message: addAssistantMessage(db, round.id, me.side, text, now) };
+    return { kind: 'question', message: addAssistantMessageGuarded(db, round.id, me.side, text, now) };
   };
   const fallback = (): string => {
     const options = FALLBACK_QUESTIONS[me.locale];
@@ -62,7 +62,7 @@ export async function interviewTurn(
       throw e;
     }
   };
-  const crisis = (): InterviewResult => { flagSafety(db, round.id, me.side, 'crisis', now); return { kind: 'crisis' }; };
+  const crisis = (): InterviewResult => { flagCrisisGuarded(db, round.id, me.side, now); return { kind: 'crisis' }; };
 
   const first = await ask({ system });
   if (first.kind === 'crisis') return crisis();

@@ -2,6 +2,8 @@ import { AiError } from '@cortex/platform-ai';
 import type { Db } from '@cortex/platform-db';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as d from '../src/server/discussions';
+import { queueCaseFileUpdate } from '../src/server/casefile-update';
+import { emptyCaseFile } from '../src/server/casefile';
 import { ensureStory, StorySchema, type Story } from '../src/server/story';
 import { STORY_MAX_ATTEMPTS } from '../src/server/types';
 import { fakeAi } from './fake-ai';
@@ -93,6 +95,42 @@ describe('ensureStory', () => {
     const { ai, calls } = fakeAi(() => ok());
     await ensureStory(deps(ai), input());
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('ensureStory robustness', () => {
+  it('waits for an in-flight case file update before reading the file', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    const cfAi = { run: async () => { await gate; return { kind: 'ok' as const, text: JSON.stringify({ ...emptyCaseFile(), version: 1, openAreas: [{ forSide: 'a', area: 'UPDATED-MARK' }] }) }; } };
+    const pending = queueCaseFileUpdate(deps(cfAi), { discussionId: id, roundId, side: 'a', userId: 'A', answer: 'x', now });
+    const { ai, calls } = fakeAi(() => ok());
+    const story = ensureStory(deps(ai), input());
+    release();
+    await Promise.all([pending, story]);
+    expect(calls[0]!.input.system).toContain('UPDATED-MARK');
+  });
+
+  it.each(['user-quota', 'budget'] as const)('defers on %s without counting an attempt', async (code) => {
+    const { ai } = fakeAi(() => new AiError(code, 'x'));
+    const { log, lines } = memoryLog();
+    await ensureStory(deps(ai, log), input());
+    expect(db.prepare('SELECT story_attempts FROM round WHERE id = ?').pluck().get(roundId)).toBe(0);
+    expect(lines).toContainEqual({ level: 'warn', msg: 'story deferred', fields: { roundId, aiCode: code } });
+  });
+
+  it('resolves on an unknown round and logs without text', async () => {
+    const { ai } = fakeAi(() => ok());
+    const { log, lines } = memoryLog();
+    await expect(ensureStory(deps(ai, log), { discussionId: 'nope', roundId: 'nope', now })).resolves.toBeUndefined();
+    expect(lines.some((l) => l.level === 'error' && l.msg === 'story failed' && l.fields?.errorName === 'DiscussionError')).toBe(true);
+  });
+
+  it('logs a skip when the round is no longer revealing at save time', async () => {
+    const { ai } = fakeAi(() => { d.flagSafety(db, roundId, 'a', 'fear', later(8)); return ok(); });
+    const { log, lines } = memoryLog();
+    await expect(ensureStory(deps(ai, log), input())).resolves.toBeUndefined();
+    expect(lines).toContainEqual({ level: 'info', msg: 'story skipped: round not revealing', fields: { roundId } });
   });
 });
 

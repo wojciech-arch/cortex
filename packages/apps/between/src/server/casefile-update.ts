@@ -22,6 +22,9 @@ export function queueCaseFileUpdate(deps: Deps, input: UpdateInput): Promise<voi
   return next;
 }
 
+/** Resolves once every case file update queued so far for the round has finished. Never rejects. */
+export const caseFileSettled = (roundId: string): Promise<void> => chains.get(roundId) ?? Promise.resolve();
+
 async function runUpdate({ db, ai, log }: Deps, input: UpdateInput): Promise<void> {
   const { roundId, side } = input;
   if (roundContext(db, roundId).closed) return;

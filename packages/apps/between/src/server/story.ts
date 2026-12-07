@@ -2,6 +2,7 @@ import { AiError, type AppAi } from '@cortex/platform-ai';
 import type { Locale, Logger } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
 import { z } from 'zod';
+import { caseFileSettled } from './casefile-update';
 import { readCaseFile, roundContext, saveStory, storyAudience, storyFailed } from './discussions';
 import { parseJsonReply } from './json-reply';
 import { NEUTRALITY_PREAMBLE } from './prompts';
@@ -34,13 +35,23 @@ export function ensureStory(deps: Deps, input: { discussionId: string; roundId: 
   return job;
 }
 
-async function generate({ db, ai, log }: Deps, input: { discussionId: string; roundId: string; now: () => Date }): Promise<void> {
+async function generate(deps: Deps, input: { discussionId: string; roundId: string; now: () => Date }): Promise<void> {
+  const { log } = deps;
+  try {
+    await attempt(deps, input);
+  } catch (e) {
+    log.error('story failed', { roundId: input.roundId, errorName: e instanceof Error ? e.name : 'unknown' });
+  }
+}
+
+async function attempt({ db, ai, log }: Deps, input: { discussionId: string; roundId: string; now: () => Date }): Promise<void> {
   const { roundId, discussionId } = input;
   const ctx = roundContext(db, roundId);
   if (ctx.closed || ctx.state !== 'revealing' || ctx.storyAttempts >= STORY_MAX_ATTEMPTS) return;
 
   try {
     const { userId, locales } = storyAudience(db, discussionId);
+    await caseFileSettled(roundId);
     const caseFile = JSON.stringify(readCaseFile(db, roundId));
     const entries = await Promise.all(locales.map(async (locale) => [locale, await writeStory(ai, userId, locale, caseFile)] as const));
     saveStory(db, roundId, JSON.stringify(Object.fromEntries(entries)), input.now());
@@ -49,11 +60,17 @@ async function generate({ db, ai, log }: Deps, input: { discussionId: string; ro
       log.info('story skipped: discussion closed', { roundId });
       return;
     }
-    if (e instanceof DiscussionError && e.code === 'not-active') return;
+    if (e instanceof DiscussionError && e.code === 'not-active') {
+      log.info('story skipped: round not revealing', { roundId });
+      return;
+    }
+    if (e instanceof AiError && (e.code === 'user-quota' || e.code === 'budget')) {
+      log.warn('story deferred', { roundId, aiCode: e.code });
+      return;
+    }
     const attempts = storyFailed(db, roundId);
-    const fields = { roundId, attempts, aiCode: e instanceof AiError ? e.code : undefined };
     if (attempts >= STORY_MAX_ATTEMPTS) log.error('story failed', { roundId, attempts });
-    else log.warn('story attempt failed', fields);
+    else log.warn('story attempt failed', { roundId, attempts, aiCode: e instanceof AiError ? e.code : undefined });
   }
 }
 

@@ -275,6 +275,27 @@ export function addAssistantMessage(db: Db, roundId: string, side: Side, text: s
   return insertMessage(db, roundId, side, 'assistant', text, now);
 }
 
+function assertRoundWritable(db: Db, roundId: string): void {
+  const ctx = roundContext(db, roundId);
+  if (ctx.closed) fail('closed', 'This discussion was closed while the question was being written, so nothing was saved. Start a new discussion if you want to continue.');
+  if (ctx.state !== 'active') fail('not-active', 'This round stopped taking answers while the question was being written. Reload the discussion.');
+}
+
+/** For AI replies that arrive after an await: re-checks closed and round state in the same transaction as the insert. */
+export function addAssistantMessageGuarded(db: Db, roundId: string, side: Side, text: string, now: Date): TranscriptMessage {
+  return db.transaction(() => {
+    assertRoundWritable(db, roundId);
+    return insertMessage(db, roundId, side, 'assistant', text, now);
+  }).immediate();
+}
+
+export function flagCrisisGuarded(db: Db, roundId: string, side: Side, now: Date): void {
+  db.transaction(() => {
+    if (roundContext(db, roundId).closed) fail('closed', 'This discussion was closed before the safety check finished, so nothing was saved.');
+    flagSafety(db, roundId, side, 'crisis', now);
+  }).immediate();
+}
+
 export function askClosing(db: Db, discussionId: string, userId: string, question: string, now: Date): TranscriptMessage {
   return db.transaction(() => {
     const { side, round } = writeContext(db, discussionId, userId);

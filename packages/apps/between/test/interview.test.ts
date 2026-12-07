@@ -107,4 +107,25 @@ describe('interviewTurn', () => {
     const { ai } = fakeAi(() => ok('Q?'));
     await expect(run(ai)).rejects.toMatchObject({ code: 'not-active' });
   });
+
+  it.each([
+    ['closed', () => d.closeDiscussion(db, id, 'A', later(5))],
+    ['deleted account', () => d.deleteUserData(db, 'B', later(5))],
+  ])('writes nothing when the discussion ends during the AI call (%s)', async (_n, end) => {
+    const { ai } = fakeAi(() => { end(); return ok('What happened next?'); });
+    await expect(run(ai)).rejects.toMatchObject({ code: 'closed' });
+    expect(d.aiTurns(db, roundId, 'a')).toBe(0);
+  });
+
+  it('writes no crisis flag when the discussion closed during the AI call', async () => {
+    const { ai } = fakeAi(() => { d.closeDiscussion(db, id, 'A', later(5)); return { kind: 'crisis' }; });
+    await expect(run(ai)).rejects.toMatchObject({ code: 'closed' });
+    expect(db.prepare('SELECT count(*) FROM safety_flag').pluck().get()).toBe(0);
+  });
+
+  it('refuses to save when the round stopped being active during the AI call', async () => {
+    const { ai } = fakeAi(() => { d.flagSafety(db, roundId, 'b', 'fear', later(5)); return ok('What happened next?'); });
+    await expect(run(ai)).rejects.toMatchObject({ code: 'not-active' });
+    expect(d.aiTurns(db, roundId, 'a')).toBe(0);
+  });
 });
