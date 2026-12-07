@@ -74,6 +74,14 @@ describe('queueCaseFileUpdate', () => {
     expect(db.prepare('SELECT side, kind FROM safety_flag WHERE round_id = ?').all(roundId)).toEqual([{ side: 'b', kind: 'violence' }]);
   });
 
+  it('flags the side that answered, whatever side the model tagged', async () => {
+    const { ai } = fakeAi(() => ok(cf(1, { safetySignals: [{ side: 'a', kind: 'violence' }] })));
+    await queue(ai, undefined, 'b');
+    expect(db.prepare('SELECT side, kind FROM safety_flag WHERE round_id = ?').all(roundId)).toEqual([{ side: 'b', kind: 'violence' }]);
+    expect(d.getView(db, id, 'B').disclosedBySelf).toBe(true);
+    expect(d.getView(db, id, 'A').disclosedBySelf).toBe(false);
+  });
+
   it('does not re-flag a signal already in the previous file', async () => {
     d.writeCaseFile(db, roundId, cf(1, { safetySignals: [{ side: 'b', kind: 'fear' }] }), later(2));
     const { ai } = fakeAi(() => ok(cf(2, { safetySignals: [{ side: 'b', kind: 'fear' }] })));

@@ -49,14 +49,12 @@ async function runUpdate({ db, ai, log }: Deps, input: UpdateInput): Promise<voi
     if (!roundContext(db, roundId).closed) log.warn('case file update rejected', { roundId });
     return;
   }
-  flagNewSignals(db, roundId, previous, next, input.now());
+  flagNewSignals(db, roundId, side, previous, next, input.now());
 }
 
-function flagNewSignals(db: Db, roundId: string, previous: CaseFile, next: CaseFile, now: Date): void {
+/** The model's `side` is not trusted: a signal is attributed to the side whose answer produced it, so the accused never sees the support panel. */
+function flagNewSignals(db: Db, roundId: string, side: Side, previous: CaseFile, next: CaseFile, now: Date): void {
   const known = new Set(previous.safetySignals.map((s) => `${s.side}:${s.kind}`));
-  for (const s of next.safetySignals) {
-    if (known.has(`${s.side}:${s.kind}`)) continue;
-    known.add(`${s.side}:${s.kind}`);
-    flagSafety(db, roundId, s.side, s.kind, now);
-  }
+  const kinds = new Set(next.safetySignals.filter((s) => !known.has(`${s.side}:${s.kind}`)).map((s) => s.kind));
+  for (const kind of kinds) flagSafety(db, roundId, side, kind, now);
 }
