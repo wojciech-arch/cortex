@@ -20,7 +20,8 @@ Return ONLY the full updated case file as JSON with the same shape. The version 
 - Blame wording is split: the observable part goes into facts, the judgement into interpretations. Never store blame words as facts.
 - feelings: what the side says they felt, in their terms.
 - openAreas: up to 6 neutral topics per side that would fill gaps or check the other side's account, phrased so they reveal nothing the other side said (no names of what they claimed, no quotes). Example: "how the decision about the trip was communicated", not "whether you hid the booking".
-- safetySignals: add an entry only if the answer describes violence, threats, control (money, phone, isolation) or fear of the other person.`,
+- safetySignals: add an entry only if an answer describes violence, threats, coercive control (one person restricting the other's access to money, phone, people or movement) or fear of the other person. Ordinary disagreements about spending, chores or plans are not signals.
+- In a safety signal, "side" is the side that described it, the one whose answer you are reading, never the person described as doing it.`,
   story: `From the case file, write the shared story as JSON:
 {"shared": [...facts both describe the same way], "differing": [{"topic": "...", "a": "...", "b": "..."}], "oneSided": [{"side": "a"|"b", "text": "..."}], "feelings": {"a": [...], "b": [...]}}
 Neutral, short sentences. No verdict, no advice, no "who is right". Feelings and interpretations are named as that person's, side by side. Return ONLY the JSON.`,
