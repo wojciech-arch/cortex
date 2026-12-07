@@ -19,6 +19,21 @@ describe('leak guard', () => {
     }
     expect(hasAttribution('What happened next, step by step?')).toBe(false);
   });
+  it.each([
+    'He says you were late.', 'She says it was fine.', 'He said you forgot.', 'She said you left early.', 'He told me you were angry.',
+    'She told me about the trip.', 'He claims you knew.', 'She claims it was planned.', 'Your husband said you agreed?',
+    'Your wife said it was late.', 'Your ex said you moved out.', 'Your partner thinks you were upset.',
+    'Twój mąż powiedział, że się zgodziłaś?', 'Twoja żona powiedziała, że to było późno.', 'Jej zdaniem wyszedłeś wcześniej?',
+    'Jego zdaniem to było zaplanowane?', 'On mówi, że się spóźniłaś.', 'Ona mówi, że było inaczej.', 'On powiedział, że wiedziałaś.',
+    'Ona powiedziała, że wyjechałeś.', 'Mąż mówi, że się zgodziłaś?', 'Żona mówi, że to było późno.',
+  ])('flags the role or pronoun paraphrase in %s', (q) => {
+    expect(hasAttribution(q)).toBe(true);
+  });
+  it('leaves an ordinary question about the person\'s own account alone', () => {
+    for (const q of ['What did you say to him then?', 'What did she do next, as you saw it?', 'Co wtedy powiedziałaś?', 'Co on wtedy zrobił, jak to widziałeś?']) {
+      expect(hasAttribution(q)).toBe(false);
+    }
+  });
   it('isLeak combines both checks', () => {
     expect(isLeak('What happened next?', ['I left at nine'])).toBe(false);
     expect(isLeak('Your partner says you left.', [])).toBe(true);
