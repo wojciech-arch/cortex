@@ -31,6 +31,13 @@ const goodModule = (slug: string, access: Access, onUserDeleted?: (userId: strin
     router.get('/no-guard', (_req, res) => { res.json({ user: ctx.currentUser(res).id }); });
     router.get('/client-ip', (req, res) => { res.json({ header: req.headers[CLIENT_IP_HEADER] ?? null, ip: req.ip ?? null }); });
     router.post('/echo', ctx.requireRole('member'), (req, res) => { res.json(req.body); });
+    router.post('/invite', ctx.requireRole('member'), (_req, res) => {
+      const inv = ctx.invites.create({ label: 'fixture invite', expiresAt: new Date(Date.now() + 86_400_000), createdBy: ctx.currentUser(res).id });
+      res.json(inv);
+    });
+    router.get('/invite/:id', ctx.requireRole('member'), (req, res) => { res.json({ url: ctx.invites.url(String(req.params['id'])) }); });
+    router.post('/invite-id', ctx.requireRole('member'), (req, res) => { res.json({ id: ctx.invites.idForToken(String(req.body.token)) }); });
+    router.delete('/invite/:id', ctx.requireRole('member'), (req, res) => { ctx.invites.revoke(String(req.params['id'])); res.status(204).end(); });
     return {
       router,
       migrations: [{ id: '0001', description: 'note', up: (db) => db.exec('CREATE TABLE note (id INTEGER PRIMARY KEY)') }],

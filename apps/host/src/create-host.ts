@@ -76,7 +76,7 @@ async function ensureOrganizations(loaded: readonly LoadedApp[], deps: HostDeps)
 }
 
 export async function createHost(deps: HostDeps): Promise<{ app: Express; loaded: LoadedApp[] }> {
-  const loaded = await ensureOrganizations(await loadApps(deps.registry, deps.platformDb, deps.dataDir, deps.callModel), deps);
+  const loaded = await ensureOrganizations(await loadApps(deps.registry, deps.platformDb, deps.dataDir, deps.callModel, { shareLinkKey: deps.shareLinkKey, baseURL: deps.baseURL }), deps);
 
   const app = express();
   app.disable('x-powered-by');

@@ -137,6 +137,34 @@ describe('host', () => {
   });
 });
 
+describe('app invites', () => {
+  const tokenOf = (url: string) => url.split('#t=')[1] ?? '';
+  it('issues, finds, reveals and revokes a single-use invite', async () => {
+    const created = await admin.post('/api/a/good/invite').expect(200);
+    const { id, url } = created.body as { id: string; url: string };
+    expect(url).toMatch(/^https?:\/\/[^/]+\/good\/welcome#t=[A-Za-z0-9_-]{20,}$/);
+    const token = tokenOf(url);
+    expect((await admin.post('/api/a/good/invite-id').send({ token }).expect(200)).body).toEqual({ id });
+    expect((await admin.get(`/api/a/good/invite/${id}`).expect(200)).body).toEqual({ url });
+
+    await admin.delete(`/api/a/good/invite/${id}`).expect(204);
+    expect((await admin.get(`/api/a/good/invite/${id}`).expect(200)).body).toEqual({ url: null });
+    await admin.delete(`/api/a/good/invite/${id}`).expect(204);
+    const join = await request(main.app).post('/api/auth/phrase/join').send({ token, locale: 'pl' }).expect(400);
+    expect(join.body).toMatchObject({ code: 'link-revoked' });
+  });
+  it('does not resolve a token from another app', async () => {
+    const { url } = (await admin.post('/api/a/good/invite').expect(200)).body as { url: string };
+    const res = await admin.post('/api/a/other/invite-id').send({ token: tokenOf(url) }).expect(200);
+    expect(res.body).toEqual({ id: null });
+  });
+  it('refuses to issue invites for an app that is not link-phrase', async () => {
+    const { result: res, logged } = await withConsoleOutput(() => admin.post('/api/a/other/invite').expect(500));
+    expect(res.body).toMatchObject({ code: 'app-error' });
+    expect(logged).toContain('invites are for link-phrase apps');
+  });
+});
+
 describe('security headers', () => {
   it.each(['/api/health', '/api/a/good/ping', '/api/nope'])('sets them on %s and hides x-powered-by', async (path) => {
     const res = await request(main.app).get(path);

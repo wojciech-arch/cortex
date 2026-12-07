@@ -11,7 +11,7 @@ export type LoadedApp =
 
 const log = createLogger('host:loader');
 
-export async function loadApps(registry: readonly RegistryEntry[], platformDb: Db, dataDir: string, callModel: CallModel): Promise<LoadedApp[]> {
+export async function loadApps(registry: readonly RegistryEntry[], platformDb: Db, dataDir: string, callModel: CallModel, links: { shareLinkKey: Buffer; baseURL: string }): Promise<LoadedApp[]> {
   const loaded: LoadedApp[] = [];
   for (const entry of registry) {
     let db: Db | undefined;
@@ -20,7 +20,7 @@ export async function loadApps(registry: readonly RegistryEntry[], platformDb: D
       const meta = parseAppMeta(mod.meta);
       if (meta.slug !== entry.slug) throw new Error(`meta.slug "${meta.slug}" does not match the registry slug "${entry.slug}". Rename one of them.`);
       db = openDb(join(dataDir, 'apps', `${meta.slug}.db`));
-      const result = mod.server(buildContext(meta, db, platformDb, callModel));
+      const result = mod.server(buildContext(meta, db, platformDb, callModel, links));
       runMigrations(db, result.migrations);
       if (result.prompts) ensureDefaultPrompts(platformDb, meta.slug, result.prompts);
       loaded.push({ slug: entry.slug, status: 'ok', meta, result, db });

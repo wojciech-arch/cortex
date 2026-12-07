@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { openDb, runMigrations } from '@cortex/platform-db';
 import { authMigrations } from '../src/migrations';
 import { deriveShareLinkKey } from '../src/phrase/share-link-crypto';
-import { consumeShareLink, createShareLink as create, listShareLinks, revealShareLinkToken, revokeShareLink } from '../src/phrase/share-links';
+import { consumeShareLink, createShareLink as create, listShareLinks, revealShareLinkToken, revokeShareLink, shareLinkIdForToken } from '../src/phrase/share-links';
 
 const fresh = () => { const db = openDb(':memory:'); runMigrations(db, authMigrations); return db; };
 const now = new Date('2026-12-05T10:00:00Z');
@@ -127,5 +127,12 @@ describe('share links', () => {
       const copyable = Object.fromEntries(listShareLinks(db, 'aporia', now, key).map((l) => [l.label, l.copyable]));
       expect(copyable).toEqual({ fresh: true, legacy: false, gone: false });
     });
+  });
+  it('finds the link id of a token only within its own app', () => {
+    const db = fresh();
+    const { id, token } = createShareLink(db, { app: 'between', label: 'x', maxUses: 1, expiresAt: null, createdBy: 'u1' });
+    expect(shareLinkIdForToken(db, 'between', token)).toBe(id);
+    expect(shareLinkIdForToken(db, 'aporia', token)).toBeNull();
+    expect(shareLinkIdForToken(db, 'between', 'not-a-token')).toBeNull();
   });
 });

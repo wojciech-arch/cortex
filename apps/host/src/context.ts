@@ -3,12 +3,13 @@ import type { AppMeta } from '@cortex/platform-core';
 import { createLogger } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
 import { createAppAi, type CallModel } from '@cortex/platform-ai';
-import { getAppRole, isAnonymousUser, roleSatisfies } from '@cortex/platform-auth';
-import type { AppServerContext, CortexUser } from '@cortex/platform-server';
+import { createShareLink, getAppRole, isAnonymousUser, revealShareLinkToken, roleSatisfies, shareLinkIdForToken } from '@cortex/platform-auth';
+import type { AppInvites, AppServerContext, CortexUser } from '@cortex/platform-server';
 import { sessionUser } from './session';
+import { shareLinkUrl } from './share-link-url';
 import { lookupUsers } from './users';
 
-export function buildContext(meta: AppMeta, appDb: Db, platformDb: Db, callModel: CallModel): AppServerContext {
+export function buildContext(meta: AppMeta, appDb: Db, platformDb: Db, callModel: CallModel, links: { shareLinkKey: Buffer; baseURL: string }): AppServerContext {
   const log = createLogger(`app:${meta.slug}`);
   const requireRole = (role: string): RequestHandler => {
     if (!meta.roles.includes(role)) {
@@ -35,6 +36,21 @@ export function buildContext(meta: AppMeta, appDb: Db, platformDb: Db, callModel
     if (!v) throw new Error(`currentUser() called without requireRole() on this route in ${meta.slug}. Add ctx.requireRole(...) before the handler.`);
     return v as CortexUser;
   };
+  const invites: AppInvites = {
+    create: ({ label, expiresAt, createdBy }) => {
+      if (meta.access !== 'link-phrase') throw new Error(`${meta.slug}: invites are for link-phrase apps; this app uses "${meta.access}" access.`);
+      const { id, token } = createShareLink(platformDb, { app: meta.slug, label, maxUses: 1, expiresAt, createdBy }, links.shareLinkKey);
+      return { id, url: shareLinkUrl(links.baseURL, meta.slug, token) };
+    },
+    url: (id) => {
+      const token = revealShareLinkToken(platformDb, links.shareLinkKey, meta.slug, id);
+      return token === null ? null : shareLinkUrl(links.baseURL, meta.slug, token);
+    },
+    idForToken: (token) => shareLinkIdForToken(platformDb, meta.slug, token),
+    revoke: (id) => {
+      platformDb.prepare('UPDATE share_link SET revoked_at = ? WHERE id = ? AND app = ? AND revoked_at IS NULL').run(new Date().toISOString(), id, meta.slug);
+    },
+  };
   return {
     meta,
     db: appDb,
@@ -42,6 +58,7 @@ export function buildContext(meta: AppMeta, appDb: Db, platformDb: Db, callModel
     requireRole,
     currentUser,
     users: { lookup: (ids) => lookupUsers(platformDb, ids) },
+    invites,
     log,
   };
 }

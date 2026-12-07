@@ -6,6 +6,16 @@ import type { AiMessage, AppAi } from '@cortex/platform-ai';
 export interface CortexUser { id: string; name: string; isSuperadmin: boolean; isAnonymous: boolean; appRole: string | null }
 /** `preamble` is passed to `ai.run` like a real turn's, so a test run sees the same system-text order. */
 export interface AiScenario { id: string; title: string; task: string; locale: Locale; preamble?: string; system: string; messages: AiMessage[] }
+export interface AppInvites {
+  /** Single-use share link into this app; link-phrase apps only. */
+  create(input: { label: string; expiresAt: Date; createdBy: string }): { id: string; url: string };
+  /** URL of an active invite created by this app, or null (used, expired, revoked, other app, undecryptable). */
+  url(id: string): string | null;
+  /** Share-link id for a raw token, if it belongs to this app (any state); never counts as a use. */
+  idForToken(token: string): string | null;
+  /** Idempotent. */
+  revoke(id: string): void;
+}
 export interface AppServerContext {
   meta: AppMeta;
   db: Db;
@@ -15,6 +25,7 @@ export interface AppServerContext {
   /** Only after requireRole. */
   currentUser(res: Response): CortexUser;
   users: { lookup(ids: readonly string[]): PublicUser[] };
+  invites: AppInvites;
   log: Logger;
 }
 export interface AppServerResult {

@@ -23,6 +23,7 @@ export function testApp(ai: AppAi, now = () => new Date('2026-12-05T10:00:00Z'))
     meta: META, db, ai, requireRole,
     currentUser: (res) => res.locals['cortexUser'] as CortexUser,
     users: { lookup: () => [] },
+    invites: { create: () => { throw new Error('aporia does not create invites'); }, url: () => null, idForToken: () => null, revoke: () => {} },
     log: {
       info: (msg, fields) => { logs.push({ level: 'info', msg, fields }); },
       warn: (msg, fields) => { logs.push({ level: 'warn', msg, fields }); },

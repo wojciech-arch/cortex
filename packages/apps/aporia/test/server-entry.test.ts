@@ -17,7 +17,8 @@ describe('server entry', () => {
     const result = server({
       meta: parseAppMeta(meta), db, ai: { run: async () => ({ kind: 'ok', text: '' }) },
       requireRole: () => (_q, _s, n) => n(), currentUser: () => { throw new Error('unused'); },
-      users: { lookup: () => [] }, log: { info: () => {}, warn: () => {}, error: () => {} },
+      users: { lookup: () => [] }, invites: { create: () => { throw new Error('aporia does not create invites'); }, url: () => null, idForToken: () => null, revoke: () => {} },
+      log: { info: () => {}, warn: () => {}, error: () => {} },
     });
     expect(result.prompts).toEqual({ persona: DEFAULT_PERSONA });
     expect(result.migrations.map((m) => m.id)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011', '0012']);
@@ -35,7 +36,8 @@ describe('server entry', () => {
     const result = server({
       meta: parseAppMeta(meta), db, ai: { run: async () => ({ kind: 'ok', text: '' }) },
       requireRole: () => (_q, _s, n) => n(), currentUser: () => { throw new Error('unused'); },
-      users: { lookup: () => [] }, log: { info: () => {}, warn: () => {}, error: () => {} },
+      users: { lookup: () => [] }, invites: { create: () => { throw new Error('aporia does not create invites'); }, url: () => null, idForToken: () => null, revoke: () => {} },
+      log: { info: () => {}, warn: () => {}, error: () => {} },
     });
     expect(() => { result.onUserDeleted?.('nobody'); result.onUserDeleted?.('nobody'); }).not.toThrow();
   });

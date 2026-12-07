@@ -10,6 +10,7 @@ import {
 } from '@cortex/platform-auth';
 import type { AppServerResult } from '@cortex/platform-server';
 import type { HostDeps } from '../create-host';
+import { shareLinkUrl } from '../share-link-url';
 import type { LoadedApp } from '../loader';
 import { sessionUser, type SessionUser } from '../session';
 import { lookupUsers } from '../users';
@@ -78,8 +79,6 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
   const apps = new Map<string, OkApp>(loaded.flatMap((a) => (a.status === 'ok' ? [[a.slug, { meta: a.meta, result: a.result }] as const] : [])));
   const r = Router();
   r.use(json({ limit: '200kb' }));
-
-  const shareLinkUrl = (slug: string, token: string) => `${deps.baseURL.replace(/\/$/, '')}/${slug}/welcome#t=${token}`;
 
   const appOf = (req: Request): OkApp => {
     const slug = param(req, 'slug');
@@ -232,7 +231,7 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
       app: meta.slug, label: body.data.label, maxUses: body.data.maxUses,
       expiresAt: body.data.expiresAt ? new Date(body.data.expiresAt) : null, createdBy: actor(res).id,
     }, deps.shareLinkKey);
-    res.status(201).json({ id, url: shareLinkUrl(meta.slug, token) });
+    res.status(201).json({ id, url: shareLinkUrl(deps.baseURL, meta.slug, token) });
   });
 
   r.get('/apps/:slug/share-links/:id/url', appAdmin, (req, res) => {
@@ -244,7 +243,7 @@ export function adminRoutes(loaded: readonly LoadedApp[], deps: HostDeps): Route
       return fail(res, 404, 'not-copyable', 'This link cannot be copied: it was created before copying existed, is no longer active, or the server secret changed. Create a new link.');
     }
     log.info('share link revealed', { app: meta.slug, linkId: params.success ? params.data.id : null, actorId: actor(res).id });
-    res.json({ url: shareLinkUrl(meta.slug, token) });
+    res.json({ url: shareLinkUrl(deps.baseURL, meta.slug, token) });
   });
 
   r.delete('/apps/:slug/share-links/:id', appAdmin, (req, res) => {
