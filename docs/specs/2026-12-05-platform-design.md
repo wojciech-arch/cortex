@@ -122,6 +122,11 @@ Rules:
   - Implemented as a small Better Auth plugin inside `@cortex/platform-auth`; exact plugin API
     confirmed at implementation.
   - Anonymous users have no access to other apps and no platform-level role.
+- **App invites:** `ctx.invites` lets a `link-phrase` app issue single-use invites (a share link
+  with `maxUses: 1`) from its own routes. It exists only for link-phrase apps. The token stays
+  in the URL fragment, so it never reaches a server log. A new app may set
+  `AppWeb.acceptsJoinToken`; the Welcome page then hands the token to the app as `#t=` after
+  the join, for new and existing members alike. Apps without the flag (Aporia) are unchanged.
 - **Catalogue:** `/api/catalogue` returns apps the user is a member of (superadmin: all, with
   state).
 - **Admin shell:** `/<slug>/admin` contains platform panels for every app — Members & invites

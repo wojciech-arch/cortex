@@ -215,3 +215,39 @@ with a phrase outside admin share links. This needs a small exported function in
 - Invites: single use, expiry, the opener cannot join their own discussion as side `b`.
 - Neutrality evaluation (real AI calls; costs money; run only with the owner's yes): about 6
   scripted conflicts, checked for no side-taking, feelings acknowledged, facts asked for, no leaks.
+
+## Implementation notes
+
+Rulings made while building. Where they differ from the sections above, these win.
+
+**Data**
+- Per-side state lives in a `side_state` table: `round_id, side, closing_asked_at, done_at`. The
+  `side_done` table above was replaced by it.
+- `discussion.blocked_at` marks a blocked discussion. It is permanent and covers later rounds.
+- A crisis verdict is a blocking flag. It writes a `safety_flag` row of kind `crisis` and blocks
+  the round, the same as abuse or fear.
+- Deleting an account also deletes that side's safety flags. The flags hold no text. `blocked_at`
+  and `side_state` stay.
+
+**Invites**
+- Invites use the platform's `ctx.invites`: single-use share links, with an app-side `invite`
+  table keyed by the share-link id.
+- The token reaches the app as `#t=` after the join, because between sets
+  `AppWeb.acceptsJoinToken`. See the platform design, section 4.
+- Order of invite errors: invalid, used, expired, own. A person who opens their own link
+  never becomes side `b`.
+
+**Rounds and stories**
+- Closing during the reveal reveals nothing. Story and case-file writes are refused on a closed
+  discussion.
+- The story is charged to participant a. A quota or budget limit defers the story and does not
+  count as a failed attempt.
+- Only one interview turn runs at a time per round and side. `/retry` joins the turn in flight.
+  A new answer sent during a turn gets 409 `in-progress`.
+- `/retry` with nothing to retry gets 409 `nothing-to-retry`.
+
+**Safety**
+- The person who disclosed keeps seeing the support panel after the discussion is closed. The
+  other side never sees it.
+- Verified helpline (Poland): Niebieska Linia, 800 120 002, open around the clock.
+  Source: https://www.gov.pl/web/rodzina/pogotowie-niebieska-linia-calodobowo
