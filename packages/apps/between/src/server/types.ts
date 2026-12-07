@@ -14,7 +14,7 @@ export const TOPIC_MAX = 200;
 
 export type DiscussionErrorCode =
   | 'not-found' | 'invalid' | 'closed' | 'blocked' | 'not-active' | 'done' | 'not-done' | 'turn-cap' | 'closing-first'
-  | 'invite-invalid' | 'invite-used' | 'invite-expired' | 'invite-own' | 'already-in' | 'no-next-round';
+  | 'invite-invalid' | 'invite-used' | 'invite-expired' | 'invite-own' | 'already-in' | 'no-next-round' | 'nothing-to-retry';
 export class DiscussionError extends Error {
   constructor(readonly code: DiscussionErrorCode, message: string) { super(message); this.name = 'DiscussionError'; }
 }
