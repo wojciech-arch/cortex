@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Locale } from '@cortex/platform-core';
 import type { Db } from '@cortex/platform-db';
 import { CaseFileSchema, emptyCaseFile, type CaseFile } from './casefile';
+import { pickCloserEvent, sameEventsPercent } from './closeness';
 import {
   AI_TURN_CAP, DiscussionError, MESSAGE_MAX, STORY_MAX_ATTEMPTS, TOPIC_MAX, other,
   type DiscussionState, type Participant, type RoundState, type SafetyKind, type Side, type SideStatus,
@@ -11,11 +12,12 @@ export interface DiscussionSummary {
   id: string; topic: string; side: Side; state: DiscussionState; blocked: boolean; roundN: number; roundState: RoundState;
   mine: SideStatus; theirs: SideStatus; updatedAt: string;
 }
-export interface TranscriptMessage { id: number; side: Side; role: 'user' | 'assistant'; text: string; createdAt: string }
+export interface TranscriptMessage { id: number; side: Side; role: 'user' | 'assistant'; text: string; createdAt: string; closer: boolean }
 export interface RoundView { id: string; n: number; state: RoundState; story: unknown | null; storyFailed: boolean; messages: TranscriptMessage[] }
 export interface DiscussionView {
   id: string; topic: string; side: Side; state: DiscussionState; blocked: boolean; disclosedBySelf: boolean;
   mine: SideStatus; theirs: SideStatus; closingAsked: boolean; rounds: RoundView[]; isCreator: boolean;
+  closeness: { percent: number | null; canBringCloser: boolean };
 }
 
 interface DiscussionRow { id: string; topic: string; created_by: string; state: DiscussionState; blocked_at: string | null }
@@ -162,17 +164,20 @@ export function claimInvite(db: Db, input: { inviteId: string | null; userId: st
   }).immediate();
 }
 
-interface MessageRow { id: number; side: Side; role: 'user' | 'assistant'; text: string; createdAt: string }
+interface MessageRow { id: number; side: Side; role: 'user' | 'assistant'; text: string; createdAt: string; closer: number }
+/** Only whether a question was a bring-closer one leaves the server, never the case-file event id. */
+const MESSAGE_COLUMNS = 'm.id, m.side, m.role, m.text, m.created_at AS createdAt, m.closer_event IS NOT NULL AS closer';
+const asMessage = (r: MessageRow): TranscriptMessage => ({ ...r, closer: r.closer === 1 });
 
 /** The read rule: a viewer reads their own messages always, and the other side's only once the round is revealed. */
 export function readableMessages(db: Db, roundId: string, viewer: Side): TranscriptMessage[] {
-  return db.prepare(`SELECT m.id, m.side, m.role, m.text, m.created_at AS createdAt FROM message m JOIN round r ON r.id = m.round_id
-    WHERE m.round_id = ? AND (m.side = ? OR r.state = 'revealed') ORDER BY m.id`).all(roundId, viewer) as MessageRow[];
+  return (db.prepare(`SELECT ${MESSAGE_COLUMNS} FROM message m JOIN round r ON r.id = m.round_id
+    WHERE m.round_id = ? AND (m.side = ? OR r.state = 'revealed') ORDER BY m.id`).all(roundId, viewer) as MessageRow[]).map(asMessage);
 }
 
 export function ownTranscript(db: Db, roundId: string, side: Side): TranscriptMessage[] {
-  return db.prepare(`SELECT id, side, role, text, created_at AS createdAt FROM message
-    WHERE round_id = ? AND side = ? ORDER BY id`).all(roundId, side) as MessageRow[];
+  return (db.prepare(`SELECT ${MESSAGE_COLUMNS} FROM message m
+    WHERE m.round_id = ? AND m.side = ? ORDER BY m.id`).all(roundId, side) as MessageRow[]).map(asMessage);
 }
 
 /** Texts of the side opposite to `side`, across all rounds. For the leak guard only; never return these to a client. */
@@ -233,7 +238,13 @@ export function getView(db: Db, discussionId: string, userId: string): Discussio
     disclosedBySelf: disclosed !== undefined,
     mine: sideStatus(db, discussionId, current, me.side), theirs: sideStatus(db, discussionId, current, other(me.side)),
     closingAsked: Boolean(asked), rounds, isCreator: disc.created_by === userId,
+    closeness: closenessFor(db, current.id, me.side),
   };
+}
+
+function closenessFor(db: Db, roundId: string, side: Side): DiscussionView['closeness'] {
+  const cf = readCaseFile(db, roundId);
+  return { percent: sameEventsPercent(cf), canBringCloser: pickCloserEvent(cf, side, closerAsked(db, roundId, side)) !== null };
 }
 
 interface WriteContext { side: Side; round: RoundRow }
@@ -256,10 +267,26 @@ export function aiTurns(db: Db, roundId: string, side: Side): number {
   return db.prepare("SELECT count(*) FROM message WHERE round_id = ? AND side = ? AND role = 'assistant'").pluck().get(roundId, side) as number;
 }
 
-function insertMessage(db: Db, roundId: string, side: Side, role: 'user' | 'assistant', text: string, now: Date): TranscriptMessage {
+function insertMessage(
+  db: Db, roundId: string, side: Side, role: 'user' | 'assistant', text: string, now: Date, closerEvent: string | null = null,
+): TranscriptMessage {
+  return asMessage(db.prepare(
+    `INSERT INTO message (round_id, side, role, text, created_at, closer_event) VALUES (?, ?, ?, ?, ?, ?)
+     RETURNING id, side, role, text, created_at AS createdAt, closer_event IS NOT NULL AS closer`,
+  ).get(roundId, side, role, text, iso(now), closerEvent) as MessageRow);
+}
+
+/** Case-file events this side was already asked about in the round, so none is asked twice. */
+export function closerAsked(db: Db, roundId: string, side: Side): string[] {
+  return db.prepare("SELECT closer_event FROM message WHERE round_id = ? AND side = ? AND closer_event IS NOT NULL ORDER BY id")
+    .pluck().all(roundId, side) as string[];
+}
+
+export function questionsSinceCloser(db: Db, roundId: string, side: Side): number {
   return db.prepare(
-    'INSERT INTO message (round_id, side, role, text, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id, side, role, text, created_at AS createdAt',
-  ).get(roundId, side, role, text, iso(now)) as MessageRow;
+    `SELECT count(*) FROM message WHERE round_id = ? AND side = ? AND role = 'assistant'
+     AND id > COALESCE((SELECT MAX(id) FROM message WHERE round_id = ? AND side = ? AND closer_event IS NOT NULL), 0)`,
+  ).pluck().get(roundId, side, roundId, side) as number;
 }
 
 export function addUserMessage(
@@ -290,10 +317,12 @@ function assertRoundWritable(db: Db, roundId: string): void {
 }
 
 /** For AI replies that arrive after an await: re-checks closed and round state in the same transaction as the insert. */
-export function addAssistantMessageGuarded(db: Db, roundId: string, side: Side, text: string, now: Date): TranscriptMessage {
+export function addAssistantMessageGuarded(
+  db: Db, roundId: string, side: Side, text: string, now: Date, closerEvent: string | null = null,
+): TranscriptMessage {
   return db.transaction(() => {
     assertRoundWritable(db, roundId);
-    return insertMessage(db, roundId, side, 'assistant', text, now);
+    return insertMessage(db, roundId, side, 'assistant', text, now, closerEvent);
   }).immediate();
 }
 
@@ -311,9 +340,9 @@ export function askClosing(db: Db, discussionId: string, userId: string, questio
       .pluck().get(round.id, side) as string | null | undefined;
     if (asked) {
       const last = db.prepare(
-        "SELECT id, side, role, text, created_at AS createdAt FROM message WHERE round_id = ? AND side = ? AND role = 'assistant' ORDER BY id DESC LIMIT 1",
+        `SELECT ${MESSAGE_COLUMNS} FROM message m WHERE m.round_id = ? AND m.side = ? AND m.role = 'assistant' ORDER BY m.id DESC LIMIT 1`,
       ).get(round.id, side) as MessageRow | undefined;
-      if (last) return last;
+      if (last) return asMessage(last);
     }
     const msg = insertMessage(db, round.id, side, 'assistant', question, now);
     db.prepare('UPDATE side_state SET closing_asked_at = ? WHERE round_id = ? AND side = ?').run(iso(now), round.id, side);

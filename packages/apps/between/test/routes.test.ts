@@ -97,6 +97,33 @@ describe('between routes', () => {
     for (const r of bodies) expect(JSON.stringify(r.body)).not.toContain('A-ONLY-TEXT');
   });
 
+  it('shows the same-events share and asks a bring-closer question on request, never sending the event id', async () => {
+    const told = (id: string, side: 'a' | 'b', name: string) => ({ id, name, summary: `s ${id}`, versions: [{ side, facts: `facts ${id}` }], agreement: 'one-sided' as const });
+    const { ai, calls } = fakeAi((task, input) => {
+      if (task === 'casefile') {
+        const previous = JSON.parse(input.system.split('Current case file (JSON):\n')[1]!) as CaseFile;
+        const next: CaseFile = { ...emptyCaseFile(), version: previous.version + 1, events: [told('EVT-ID-123', 'b', 'Saturday party'), told('e2', 'a', 'the call'), told('e3', 'a', 'the drive')] };
+        return { kind: 'ok', text: JSON.stringify(next) };
+      }
+      return { kind: 'ok', text: 'What happened then?' };
+    });
+    const s = await startAndJoin(ai);
+    await say(s, 'B', 'B told the party');
+    await say(s, 'A', 'A told the call');
+    const view = () => request(s.app).get(`/discussions/${s.id}`).set(as('A'));
+    await expect.poll(async () => (await view()).body.closeness).toEqual({ percent: 0, canBringCloser: true });
+
+    const asked = await request(s.app).post(`/discussions/${s.id}/messages`).set(as('A')).send({ text: 'A asks to get closer', closer: true });
+    expect(asked.body.message.closer).toBe(true);
+    expect(calls.filter((c) => c.task === 'interview').at(-1)!.input.system).toContain('"Saturday party"');
+    const after = await view();
+    expect(after.body.closeness.canBringCloser).toBe(false);
+    for (const body of [asked.body, after.body]) expect(JSON.stringify(body)).not.toContain('EVT-ID-123');
+
+    const bad = await request(s.app).post(`/discussions/${s.id}/messages`).set(as('A')).send({ text: 'x', closer: 'yes' });
+    expect(bad.status).toBe(400);
+  });
+
   it('refuses own, used and unknown invites', async () => {
     const s = await start();
     const own = await request(s.app).post('/invites/claim').set(as('A')).send({ token: s.token, locale: 'pl' });

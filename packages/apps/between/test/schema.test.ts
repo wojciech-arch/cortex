@@ -25,3 +25,9 @@ it('refuses a third side and a duplicate participant', () => {
   expect(() => db.prepare("INSERT INTO participant (discussion_id, user_id, side, locale, joined_at) VALUES ('d', 'u2', 'c', 'pl', 'x')").run()).toThrow();
   expect(() => db.prepare("INSERT INTO participant (discussion_id, user_id, side, locale, joined_at) VALUES ('d', 'u1', 'b', 'pl', 'x')").run()).toThrow();
 });
+
+it('marks bring-closer questions with a nullable event column', () => {
+  const db = freshDb();
+  const cols = db.prepare("SELECT name, \"notnull\" AS required FROM pragma_table_info('message')").all() as { name: string; required: number }[];
+  expect(cols).toContainEqual({ name: 'closer_event', required: 0 });
+});

@@ -28,6 +28,7 @@ const CreateBody = z.object({ topic: Topic, locale: Locale$ });
 const ClaimBody = z.object({ token: z.string().min(10, 'token: the invitation link is incomplete').max(500, 'token: the invitation link is too long'), locale: Locale$ });
 const MessageBody = z.object({
   text: z.string().trim().min(1, 'text: write a message first').max(MESSAGE_MAX, `text: keep it under ${MESSAGE_MAX} characters, or split it into two messages`),
+  closer: z.boolean().optional(),
 });
 const TopicBody = z.object({ topic: Topic, locale: Locale$ });
 
@@ -53,11 +54,11 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
     const roundId = currentRound(db, discussionId).id;
     return { key: `${roundId}:${side}`, roundId, side };
   };
-  const interview = (discussionId: string, userId: string): Promise<InterviewResult> => {
+  const interview = (discussionId: string, userId: string, closer = false): Promise<InterviewResult> => {
     const { key } = turnKey(discussionId, userId);
     const running = pending.get(key);
     if (running) return running;
-    const job = interviewTurn(deps, { discussionId, userId, now: now() }).finally(() => { pending.delete(key); });
+    const job = interviewTurn(deps, { discussionId, userId, now: now(), closer }).finally(() => { pending.delete(key); });
     pending.set(key, job);
     return job;
   };
@@ -126,12 +127,12 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
   });
 
   r.post('/discussions/:id/messages', async (req, res) => {
-    const b = parse(MessageBody, req.body, 'Send { text: 1 to 4000 characters }.');
+    const b = parse(MessageBody, req.body, 'Send { text: 1 to 4000 characters, closer?: true | false }.');
     const id = idOf(req);
     refuseWhileRunning(id, uid(res), 'Your previous answer is still being processed. Wait for the question, then send your next answer.');
     const saved = addUserMessage(db, id, uid(res), b.text, now());
     void queueCaseFileUpdate(deps, { roundId: saved.roundId, side: saved.side, now });
-    res.json(await interview(id, uid(res)));
+    res.json(await interview(id, uid(res), b.closer === true));
   });
 
   r.post('/discussions/:id/retry', async (req, res) => {

@@ -20,6 +20,8 @@ If they use blame words ("he always", "she did it on purpose"), first name the f
   casefile: `You maintain a hidden case file of a two-sided conflict. You receive the current case file (JSON) and the new answers from side A or B, each after the question it replies to.
 Return ONLY the full updated case file as JSON with the same shape. The version number is set for you.
 - events: neutral summaries; per side, the facts as that side describes them, paraphrased, never quoted. agreement: same | differs | one-sided.
+- Keep each event's id and its place in the list once it exists; add new events at the end. When both sides describe the same event, add the second version to it instead of making a new event.
+- name: every event gets a short neutral name, when and what, at most 6 words, in your own words ("Saturday party", "the call on 3 March"). It names nobody's deed and judges nothing (not "the party where you left").
 - Blame wording is split: the observable part goes into facts, the judgement into interpretations. Never store blame words as facts.
 - feelings: what the side says they felt, in their terms.
 - openAreas: up to 6 neutral topics per side that would fill gaps or check the other side's account. Phrase each as a topic about the asked person's own actions ("whether and when you left", "how you told them about the trip"), so a direct question follows naturally, and so it reveals nothing the other side said (no names of what they claimed, no quotes). Not "whether you hid the booking".

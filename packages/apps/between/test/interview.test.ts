@@ -143,3 +143,65 @@ describe('interviewTurn', () => {
     expect(d.aiTurns(db, roundId, 'a')).toBe(0);
   });
 });
+
+describe('bring-closer questions', () => {
+  const event = (id: string, side: 'a' | 'b', name: string) => ({ id, name, summary: `s ${id}`, versions: [{ side, facts: `${side}-FACTS-${id}` }], agreement: 'one-sided' as const });
+  beforeEach(() => {
+    d.writeCaseFile(db, roundId, {
+      ...emptyCaseFile(), version: 2,
+      events: [event('e1', 'b', 'Saturday party'), event('e2', 'a', 'the call'), event('e3', 'a', 'the drive'), event('e4', 'b', 'Sunday lunch')],
+    }, later(3));
+  });
+  const runCloser = (ai: ReturnType<typeof fakeAi>['ai'], closer: boolean) =>
+    interviewTurn({ db, ai, log: memoryLog().log }, { discussionId: id, userId: 'A', now: later(4), closer });
+  const closerOf = () => db.prepare("SELECT closer_event FROM message WHERE round_id = ? AND side = 'a' AND role = 'assistant' ORDER BY id").pluck().all(roundId);
+
+  it('asks about the oldest event only the other side told, by its name only', async () => {
+    const { ai, calls } = fakeAi(() => ok('What happened at the Saturday party?'));
+    const r = await runCloser(ai, true);
+    const system = calls[0]!.input.system ?? '';
+    expect(system).toContain('"Saturday party"');
+    expect(system).not.toMatch(/b-FACTS|Sunday lunch/);
+    expect(r.kind === 'question' && r.message.closer).toBe(true);
+    expect(closerOf()).toEqual(['e1']);
+  });
+
+  it('moves on to the next event and asks an ordinary question once none is left', async () => {
+    const { ai, calls } = fakeAi(() => ok('What happened then?'));
+    await runCloser(ai, true);
+    d.addUserMessage(db, id, 'A', 'We were both there', later(5));
+    await runCloser(ai, true);
+    d.addUserMessage(db, id, 'A', 'And then we ate', later(6));
+    const r = await runCloser(ai, true);
+    expect(calls[1]!.input.system).toContain('"Sunday lunch"');
+    expect(calls[2]!.input.system).not.toContain('Bring-closer');
+    expect(r.kind === 'question' && r.message.closer).toBe(false);
+    expect(closerOf()).toEqual(['e1', 'e4', null]);
+  });
+
+  it('brings them closer by itself below 50%, at most every 3rd question', async () => {
+    d.addAssistantMessage(db, roundId, 'a', 'Q1?', later(3));
+    const { ai, calls } = fakeAi(() => ok('What happened then?'));
+    await runCloser(ai, false);
+    expect(calls[0]!.input.system).not.toContain('Bring-closer');
+    d.addUserMessage(db, id, 'A', 'more', later(5));
+    await runCloser(ai, false);
+    expect(calls[1]!.input.system).toContain('"Saturday party"');
+    expect(closerOf()).toEqual([null, null, 'e1']);
+  });
+
+  it('does not count a fallback after leaks as a bring-closer question', async () => {
+    const { ai } = fakeAi(() => ok('So He booked the trip behind my back, right?'));
+    const r = await runCloser(ai, true);
+    expect(r.kind === 'question' && r.message.closer).toBe(false);
+    expect(closerOf()).toEqual([null]);
+  });
+
+  it('does not treat the event name itself as a leak', async () => {
+    db.prepare("UPDATE case_file SET json = json_set(json, '$.events[0].name', 'trip behind my back without asking') WHERE round_id = ?").run(roundId);
+    const { ai, calls } = fakeAi(() => ok('What did you do about the trip behind my back without asking?'));
+    const r = await runCloser(ai, true);
+    expect(calls).toHaveLength(1);
+    expect(r.kind === 'question' && r.message.closer).toBe(true);
+  });
+});

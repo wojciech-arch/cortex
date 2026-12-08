@@ -16,7 +16,7 @@ const ATLAS_INSIGHT_REPLY = [
 const BETWEEN_CASEFILE_MARKER = 'Task: update the hidden case file.';
 const BETWEEN_CASEFILE_REPLY = JSON.stringify({
   version: 1,
-  events: [{ id: 'e1', summary: 'Rozmowa o podziale obowiązków domowych', versions: [{ side: 'a', facts: 'Opisuje, kto i kiedy zmywa naczynia.' }], agreement: 'one-sided' }],
+  events: [{ id: 'e1', name: 'rozmowa o zmywaniu', summary: 'Rozmowa o podziale obowiązków domowych', versions: [{ side: 'a', facts: 'Opisuje, kto i kiedy zmywa naczynia.' }], agreement: 'one-sided' }],
   interpretations: [],
   feelings: [{ side: 'a', eventId: 'e1', feeling: 'zmęczenie' }],
   openAreas: [{ forSide: 'a', area: 'jak wygląda zwykły wieczór w domu' }, { forSide: 'b', area: 'jak wygląda zwykły wieczór w domu' }],
