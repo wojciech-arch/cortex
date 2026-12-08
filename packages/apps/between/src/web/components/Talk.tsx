@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button, CrisisScreen } from '@cortex/platform-ui';
 import { api, discussionKey, discussionsKey, type DiscussionView, type InterviewResult } from '../api';
@@ -21,18 +21,21 @@ export function Talk({ view }: { view: DiscussionView }) {
   const [crisis, setCrisis] = useState(false);
   const [menu, setMenu] = useState(false);
   const [closer, setCloser] = useState(false);
+  const canBringCloser = view.closeness.canBringCloser;
+  const closerReason = useId();
+  useEffect(() => { if (!canBringCloser) setCloser(false); }, [canBringCloser]);
 
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: discussionKey(view.id) }), qc.invalidateQueries({ queryKey: discussionsKey })]);
   const onResult = (r: InterviewResult) => { if (r.kind === 'crisis') setCrisis(true); };
   const send = useMutation({
-    mutationFn: (text: string) => api.send(view.id, text, closer && view.closeness.canBringCloser),
+    mutationFn: (text: string) => api.send(view.id, text, closer && canBringCloser),
     onSuccess: (r) => { setDraft(''); setCloser(false); onResult(r); },
     onError: (err) => { if (SAVED_BEFORE_FAILING.includes(errorCode(err) ?? '')) setDraft(''); },
     onSettled: refresh,
   });
   const retry = useMutation({
-    mutationFn: () => api.retry(view.id),
-    onSuccess: (r) => { send.reset(); onResult(r); },
+    mutationFn: () => api.retry(view.id, closer && canBringCloser),
+    onSuccess: (r) => { send.reset(); setCloser(false); onResult(r); },
     onSettled: refresh,
   });
 
@@ -74,11 +77,12 @@ export function Talk({ view }: { view: DiscussionView }) {
           <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={5} maxLength={4000} aria-label={t('talk.placeholder')}
             placeholder={t('talk.placeholder')} className="w-full rounded border border-stone-300 bg-white p-3 text-base text-stone-900" />
           <label className="flex min-h-11 items-center gap-3">
-            <input type="checkbox" className="h-6 w-6 accent-teal-700" checked={closer && view.closeness.canBringCloser}
-              disabled={!view.closeness.canBringCloser} onChange={(e) => setCloser(e.target.checked)} />
+            <input type="checkbox" className="h-6 w-6 accent-teal-700" checked={closer && canBringCloser}
+              disabled={busy || !canBringCloser} aria-describedby={canBringCloser ? undefined : closerReason}
+              onChange={(e) => setCloser(e.target.checked)} />
             <span>{t('closer.switch')}</span>
           </label>
-          {view.closeness.canBringCloser ? null : <p className="text-sm text-[color:var(--between-muted)]">{t('closer.nothing')}</p>}
+          {canBringCloser ? null : <p id={closerReason} className="text-sm text-[color:var(--between-muted)]">{t('closer.nothing')}</p>}
           <Button type="button" disabled={busy || draft.trim() === ''} onClick={() => send.mutate(draft.trim())}>{busy ? t('talk.sending') : t('talk.send')}</Button>
         </form>
       )}

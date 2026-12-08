@@ -31,6 +31,7 @@ const MessageBody = z.object({
   closer: z.boolean().optional(),
 });
 const TopicBody = z.object({ topic: Topic, locale: Locale$ });
+const RetryBody = z.object({ closer: z.boolean().optional() });
 
 function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, input: unknown, hint: string): T {
   const r = schema.safeParse(input);
@@ -136,6 +137,7 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
   });
 
   r.post('/discussions/:id/retry', async (req, res) => {
+    const b = parse(RetryBody, req.body ?? {}, 'Send nothing, or { closer: true | false }.');
     const id = idOf(req);
     const userId = uid(res);
     const me = participantOf(db, id, userId);
@@ -146,7 +148,7 @@ export function userRouter(ctx: AppServerContext, now: () => Date = () => new Da
     if (getView(db, id, userId).mine === 'done') {
       throw new DiscussionError('done', 'You have already said it for this round. Press "Undo" if you want to add more.');
     }
-    res.json(await interview(id, userId));
+    res.json(await interview(id, userId, b.closer === true));
   });
 
   r.post('/discussions/:id/closing', (req, res) => {

@@ -9,7 +9,8 @@ export const CaseFileSchema = z.object({
   version: z.number().int().min(0),
   events: z.array(z.object({
     id: z.string().min(1).max(40),
-    name: z.string().trim().min(1).max(60).optional(),
+    // A bad name must not cost the rest of the update, which may carry a safety signal.
+    name: z.string().trim().min(1).max(60).optional().catch(undefined),
     summary: Text,
     when: Text.optional(),
     versions: z.array(z.object({ side: SideSchema, facts: Text })).max(2),

@@ -24,10 +24,6 @@ const REJECTED = 'Your previous question was rejected because it hinted at the o
 const closerInstruction = (name: string): string =>
   `Bring-closer question: ask this person directly about "${name}": what they did, saw or heard there. Name it only with these words; do not say who mentioned it and add no detail about it.`;
 
-/** The event name is allowed to appear, so only the rest of the question is checked against the other side's words. */
-const leaks = (text: string, otherTexts: string[], name: string | null): boolean =>
-  isLeak(name === null ? text : text.split(name).join(' '), otherTexts);
-
 export function interviewSystem(topic: string, areas: string[], stories: string[]): string {
   return [
     `Topic: ${topic}`,
@@ -60,12 +56,12 @@ export async function interviewTurn(
   if (failureCount(round.id, me.side) >= MAX_FAILURES_BEFORE_FALLBACK) return save(fallback());
 
   const caseFile = readCaseFile(db, round.id);
-  const candidate = pickCloserEvent(caseFile, me.side, closerAsked(db, round.id, me.side));
+  const otherTexts = otherSideUserTexts(db, discussionId, me.side);
+  const candidate = pickCloserEvent(caseFile, me.side, closerAsked(db, round.id, me.side), otherTexts);
   const target = candidate && (input.closer === true || autoCloserDue(sameEventsPercent(caseFile), questionsSinceCloser(db, round.id, me.side)))
     ? candidate : null;
   const base = interviewSystem(ctx.topic, projectForSide(caseFile, me.side).areas, previousStories(db, discussionId, round.n));
   const system = target ? `${base}\n\n${closerInstruction(target.name)}` : base;
-  const name = target?.name ?? null;
   const messages = ownTranscript(db, round.id, me.side).map((m) => ({ role: m.role, content: m.text }));
   const ask = async (extra: { system: string; safetyText?: null }): Promise<AiRunResult> => {
     try {
@@ -83,12 +79,11 @@ export async function interviewTurn(
 
   const first = await ask({ system });
   if (first.kind === 'crisis') return crisis();
-  const otherTexts = otherSideUserTexts(db, discussionId, me.side);
-  if (!leaks(first.text, otherTexts, name)) return save(first.text.trim(), target?.id ?? null);
+  if (!isLeak(first.text, otherTexts)) return save(first.text.trim(), target?.id ?? null);
 
   const second = await ask({ system: `${system}\n\n${REJECTED}`, safetyText: null });
   if (second.kind === 'crisis') return crisis();
-  if (!leaks(second.text, otherTexts, name)) return save(second.text.trim(), target?.id ?? null);
+  if (!isLeak(second.text, otherTexts)) return save(second.text.trim(), target?.id ?? null);
 
   log.warn('leak guard fallback', { discussionId, side: me.side });
   return save(fallback());

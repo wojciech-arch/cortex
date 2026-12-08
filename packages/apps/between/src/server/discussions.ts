@@ -238,13 +238,15 @@ export function getView(db: Db, discussionId: string, userId: string): Discussio
     disclosedBySelf: disclosed !== undefined,
     mine: sideStatus(db, discussionId, current, me.side), theirs: sideStatus(db, discussionId, current, other(me.side)),
     closingAsked: Boolean(asked), rounds, isCreator: disc.created_by === userId,
-    closeness: closenessFor(db, current.id, me.side),
+    closeness: current.state === 'active' && disc.state !== 'closed' && disc.blocked_at === null
+      ? closenessFor(db, discussionId, current.id, me.side) : { percent: null, canBringCloser: false },
   };
 }
 
-function closenessFor(db: Db, roundId: string, side: Side): DiscussionView['closeness'] {
+function closenessFor(db: Db, discussionId: string, roundId: string, side: Side): DiscussionView['closeness'] {
   const cf = readCaseFile(db, roundId);
-  return { percent: sameEventsPercent(cf), canBringCloser: pickCloserEvent(cf, side, closerAsked(db, roundId, side)) !== null };
+  const pick = pickCloserEvent(cf, side, closerAsked(db, roundId, side), otherSideUserTexts(db, discussionId, side));
+  return { percent: sameEventsPercent(cf), canBringCloser: pick !== null };
 }
 
 interface WriteContext { side: Side; round: RoundRow }

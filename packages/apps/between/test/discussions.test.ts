@@ -213,3 +213,14 @@ describe('writes after a discussion closes', () => {
     expect(db.prepare('SELECT count(*) FROM case_file').pluck().get()).toBe(0);
   });
 });
+
+describe('closeness in the view', () => {
+  it('is neutral outside an active round and never reads the case file there', () => {
+    join();
+    const roundId = d.currentRound(db, id).id;
+    db.prepare("INSERT INTO case_file (round_id, json, version, updated_at) VALUES (?, 'not json', 1, 'x')").run(roundId);
+    expect(() => d.getView(db, id, 'A')).toThrow(/not valid JSON/);
+    d.flagSafety(db, roundId, 'a', 'fear', later(2));
+    expect(d.getView(db, id, 'A').closeness).toEqual({ percent: null, canBringCloser: false });
+  });
+});

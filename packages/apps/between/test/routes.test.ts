@@ -124,6 +124,29 @@ describe('between routes', () => {
     expect(bad.status).toBe(400);
   });
 
+  it('keeps the switch on a retry after the interviewer failed', async () => {
+    const told = (id: string, side: 'a' | 'b', name: string) => ({ id, name, summary: `s ${id}`, versions: [{ side, facts: `facts ${id}` }], agreement: 'one-sided' as const });
+    let down = false;
+    const { ai, calls } = fakeAi((task) => {
+      if (task === 'casefile') {
+        const next: CaseFile = { ...emptyCaseFile(), version: 1, events: [told('e1', 'b', 'Saturday party'), told('e2', 'a', 'the call'), told('e3', 'a', 'the drive')] };
+        return { kind: 'ok', text: JSON.stringify(next) };
+      }
+      return down ? new AiError('unavailable', 'x') : { kind: 'ok', text: 'What happened then?' };
+    });
+    const s = await startAndJoin(ai);
+    await say(s, 'B', 'B told the party');
+    await say(s, 'A', 'A told the call');
+    await expect.poll(async () => (await request(s.app).get(`/discussions/${s.id}`).set(as('A'))).body.closeness.canBringCloser).toBe(true);
+    down = true;
+    expect((await request(s.app).post(`/discussions/${s.id}/messages`).set(as('A')).send({ text: 'A wants closer', closer: true })).status).toBe(503);
+    down = false;
+    const retried = await request(s.app).post(`/discussions/${s.id}/retry`).set(as('A')).send({ closer: true });
+    expect(retried.body.message.closer).toBe(true);
+    expect(calls.filter((c) => c.task === 'interview').at(-1)!.input.system).toContain('"Saturday party"');
+    expect((await request(s.app).post(`/discussions/${s.id}/retry`).set(as('A')).send({ closer: 1 })).status).toBe(400);
+  });
+
   it('refuses own, used and unknown invites', async () => {
     const s = await start();
     const own = await request(s.app).post('/invites/claim').set(as('A')).send({ token: s.token, locale: 'pl' });

@@ -197,11 +197,23 @@ describe('bring-closer questions', () => {
     expect(closerOf()).toEqual([null]);
   });
 
-  it('does not treat the event name itself as a leak', async () => {
-    db.prepare("UPDATE case_file SET json = json_set(json, '$.events[0].name', 'trip behind my back without asking') WHERE round_id = ?").run(roundId);
-    const { ai, calls } = fakeAi(() => ok('What did you do about the trip behind my back without asking?'));
+  it.each([
+    ['copied from the other side', 'trip behind my back without asking'],
+    ['an attribution', 'when your partner says you left'],
+    ['too short to be a name', 'e'],
+    ['longer than 6 words', 'the long evening at the lake house'],
+  ])('never hands over a name that is %s, and keeps the full leak check on the question', async (_why, name) => {
+    db.prepare("UPDATE case_file SET json = json_set(json, '$.events[0].name', ?, '$.events[3].name', ?) WHERE round_id = ?").run(name, name, roundId);
+    const { ai, calls } = fakeAi(() => ok('What happened then?'));
     const r = await runCloser(ai, true);
-    expect(calls).toHaveLength(1);
+    expect(calls[0]!.input.system).not.toContain('Bring-closer');
+    expect(r.kind === 'question' && r.message.closer).toBe(false);
+  });
+
+  it('still checks the whole question, name included, against the other side', async () => {
+    const { ai, calls } = fakeAi((_t, _i, n) => ok(n === 1 ? 'At the Saturday party, he booked the trip behind my back?' : 'What happened at the Saturday party?'));
+    const r = await runCloser(ai, true);
+    expect(calls).toHaveLength(2);
     expect(r.kind === 'question' && r.message.closer).toBe(true);
   });
 });

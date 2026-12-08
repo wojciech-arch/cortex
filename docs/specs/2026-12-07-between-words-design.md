@@ -222,15 +222,17 @@ with a phrase outside admin share links. This needs a small exported function in
 
 **Same-events percentage.** Each event in the case file holds one version per side. Same events = events both sides have described (in any way, same or different) ÷ all events, rounded to a whole percent. It measures *what* they talk about, never how they feel about it. Computed in code from the round's case file; no AI call. It is `null` (shown as "not enough yet") until the case file has at least 3 events and each side has described at least one. Both people see the number, never what it is made of.
 
-**Event names.** The case file gives each event a short neutral `name`: when and what, at most 6 words, in the case file's own words ("Saturday party", "the call on 3 March"). It names no actor's deed and no judgement ("the party where you left" is not allowed). `name` is optional in the schema, so stored case files stay valid; an event without one is never used to bring people closer.
+**Event names.** The case file gives each event a short neutral `name`: when and what, at most 6 words, in the case file's own words ("Saturday party", "the call on 3 March"). It names no actor's deed and no judgement ("the party where you left" is not allowed). `name` is optional in the schema, so stored case files stay valid. A name that fails validation is dropped, never the whole update (it may carry a safety signal). Before use, a name must have 1–6 words and at least 3 letters, contain no attribution phrase, and share no 5-word run with the other side's words; an event without a usable name is never used to bring people closer.
 
-**Bring-closer question.** Picks the oldest event that only the other side has described and that this side was not yet asked about this round. The interviewer asks this person about that event directly, naming only its `name` ("What happened at the Saturday party?"), never who mentioned it and nothing else about it. The neutrality rule is loosened on purpose for this one thing: the *existence* of an event becomes visible; claims, quotes and interpretations still do not. The leak guard still checks the question; a question that ends in the fallback is not a bring-closer question.
+**Bring-closer question.** Picks the oldest event that only the other side has described and that this side was not yet asked about this round. The interviewer asks this person about that event directly, naming only its `name` ("What happened at the Saturday party?"), never who mentioned it and nothing else about it. The neutrality rule is loosened on purpose for this one thing: the *existence* of an event becomes visible; claims, quotes and interpretations still do not. The leak guard checks the whole question, name included, with no exemption; a question that ends in the fallback is not a bring-closer question.
 
 **When.**
 1. Manual: a "Bring us closer" switch next to Send makes the next question a bring-closer question. Disabled, with a reason, when there is no event to pick.
 2. Automatic: when the percentage is below 50 and there is an event to pick, at most every 3rd question of a side is a bring-closer question (2 ordinary questions since the last one, or since the round started).
 
 **Visible.** A bring-closer question carries a small label "To bring you closer", for the person and in the reveal. The event id is never sent to a client.
+
+**View.** `closeness` is computed only for an active round of an open, unpaused discussion; otherwise it is `{ percent: null, canBringCloser: false }` and the case file is not read. "Try again" carries the switch, and the switch is locked while an answer is being sent.
 
 **Data.** `message.closer_event TEXT NULL`: the case-file event id a bring-closer question was about (migration 0002).
 

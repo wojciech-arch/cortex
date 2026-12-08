@@ -32,17 +32,19 @@ describe('pickCloserEvent', () => {
   );
 
   it('picks the oldest named event only the other side described', () => {
-    expect(pickCloserEvent(file, 'a', [])).toEqual({ id: '3', name: 'Saturday party' });
-    expect(pickCloserEvent(file, 'b', [])).toEqual({ id: '4', name: 'the call on 3 March' });
+    expect(pickCloserEvent(file, 'a', [], [])).toEqual({ id: '3', name: 'Saturday party' });
+    expect(pickCloserEvent(file, 'b', [], [])).toEqual({ id: '4', name: 'the call on 3 March' });
   });
 
   it('skips events this side was already asked about', () => {
-    expect(pickCloserEvent(file, 'a', ['3'])).toEqual({ id: '5', name: 'the drive home' });
-    expect(pickCloserEvent(file, 'a', ['3', '5'])).toBeNull();
+    expect(pickCloserEvent(file, 'a', ['3'], [])).toEqual({ id: '5', name: 'the drive home' });
+    expect(pickCloserEvent(file, 'a', ['3', '5'], [])).toBeNull();
   });
 
-  it('never picks an event without a name', () => {
-    expect(pickCloserEvent(cf(ev('2', ['b'])), 'a', [])).toBeNull();
+  it('never picks an event without a usable name', () => {
+    expect(pickCloserEvent(cf(ev('2', ['b'])), 'a', [], [])).toBeNull();
+    expect(pickCloserEvent(cf(ev('2', ['b'], 'we were at the party on Saturday')), 'a', [], ['so we were at the party on Saturday night'])).toBeNull();
+    expect(pickCloserEvent(cf(ev('2', ['b'], 'ok')), 'a', [], [])).toBeNull();
   });
 });
 
@@ -61,7 +63,10 @@ describe('event names in the case file', () => {
     expect(parseCaseFile(JSON.stringify(cf(ev('1', ['a']))))).not.toBeNull();
   });
 
-  it('rejects a name longer than 60 characters', () => {
-    expect(parseCaseFile(JSON.stringify(cf(ev('1', ['a'], 'x'.repeat(61)))))).toBeNull();
+  it('drops a bad name but keeps the rest of the update, safety signals included', () => {
+    const file = { ...cf(ev('1', ['a'], 'x'.repeat(61)), ev('2', ['b'], '')), safetySignals: [{ side: 'a' as const, kind: 'fear' as const }] };
+    const parsed = parseCaseFile(JSON.stringify(file));
+    expect(parsed?.events.map((e) => e.name)).toEqual([undefined, undefined]);
+    expect(parsed?.safetySignals).toEqual([{ side: 'a', kind: 'fear' }]);
   });
 });

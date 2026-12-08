@@ -173,7 +173,28 @@ describe('Talk: bringing the two closer', () => {
     stubFetch({});
     mount(<Talk view={view()} />);
     expect(sw().disabled).toBe(true);
-    expect(screen.getByText(betweenPl.closer.nothing)).toBeTruthy();
+    const reason = screen.getByText(betweenPl.closer.nothing);
+    expect(sw().getAttribute('aria-describedby')).toBe(reason.id);
+  });
+
+  it('locks the switch while sending and keeps it for Try again', async () => {
+    const v = view({ closeness: { percent: 20, canBringCloser: true } });
+    let release!: (r: Response) => void;
+    const spy = stubFetch({
+      'POST /discussions/d1/messages': () => new Promise<Response>((r) => { release = r; }),
+      'POST /discussions/d1/retry': () => json({ kind: 'question', message: msg(3, 'a', 'assistant', 'Co było w sobotę?', true) }),
+      'GET /discussions/d1': () => json(v),
+      'GET /discussions': () => json({ discussions: [] }),
+    });
+    mount(<Talk view={v} />);
+    fireEvent.click(sw());
+    fireEvent.change(screen.getByRole('textbox', { name: betweenPl.talk.placeholder }), { target: { value: 'Odpowiedź' } });
+    fireEvent.click(screen.getByRole('button', { name: betweenPl.talk.send }));
+    await waitFor(() => expect(sw().disabled).toBe(true));
+    release(json({ code: 'ai-unavailable', message: 'Unavailable.' }, 503));
+    fireEvent.click(await screen.findByRole('button', { name: betweenPl.talk.retry }));
+    await waitFor(() => expect(spy.bodies('POST /discussions/d1/retry')).toEqual([{ closer: true }]));
+    await waitFor(() => expect(sw().checked).toBe(false));
   });
 
   it('sends closer with the answer when switched on, then switches off', async () => {

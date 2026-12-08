@@ -1,10 +1,13 @@
 import type { CaseFile } from './casefile';
+import { hasAttribution, isLeak, normalizeWords } from './leak-guard';
 import { other, type Side } from './types';
 
 export const CLOSER_BELOW_PERCENT = 50;
 /** At most every 3rd question of a side is an automatic bring-closer question. */
 export const ORDINARY_QUESTIONS_BETWEEN = 2;
 const MIN_EVENTS = 3;
+const MAX_NAME_WORDS = 6;
+const MIN_NAME_LETTERS = 3;
 
 const told = (e: CaseFile['events'][number], side: Side): boolean => e.versions.some((v) => v.side === side);
 
@@ -16,11 +19,24 @@ export function sameEventsPercent(cf: CaseFile): number | null {
   return Math.round((100 * both) / events.length);
 }
 
-/** Events are kept in the order they were first told, so the first match is the oldest one. */
-export function pickCloserEvent(cf: CaseFile, side: Side, askedIds: readonly string[]): { id: string; name: string } | null {
+/** The name is the one thing the interviewer may pass on, so it must be short, neutral and not the other side's own words. */
+function usableName(name: string, otherSideTexts: readonly string[]): boolean {
+  const words = normalizeWords(name);
+  return words.length >= 1 && words.length <= MAX_NAME_WORDS && words.join('').length >= MIN_NAME_LETTERS
+    && !hasAttribution(name) && !isLeak(name, otherSideTexts);
+}
+
+/**
+ * Trusts the case-file model to keep event ids and their order (the prompt asks for it), so the first match is the
+ * oldest event; a renumbered event could be asked about once more.
+ */
+export function pickCloserEvent(
+  cf: CaseFile, side: Side, askedIds: readonly string[], otherSideTexts: readonly string[],
+): { id: string; name: string } | null {
   const asked = new Set(askedIds);
   for (const e of cf.events) {
-    if (e.name !== undefined && told(e, other(side)) && !told(e, side) && !asked.has(e.id)) return { id: e.id, name: e.name };
+    if (e.name === undefined || !told(e, other(side)) || told(e, side) || asked.has(e.id)) continue;
+    if (usableName(e.name, otherSideTexts)) return { id: e.id, name: e.name };
   }
   return null;
 }
