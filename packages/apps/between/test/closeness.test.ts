@@ -45,6 +45,8 @@ describe('pickCloserEvent', () => {
     expect(pickCloserEvent(cf(ev('2', ['b'])), 'a', [], [])).toBeNull();
     expect(pickCloserEvent(cf(ev('2', ['b'], 'we were at the party on Saturday')), 'a', [], ['so we were at the party on Saturday night'])).toBeNull();
     expect(pickCloserEvent(cf(ev('2', ['b'], 'ok')), 'a', [], [])).toBeNull();
+    expect(pickCloserEvent(cf(ev('2', ['b'], 'trip behind my back')), 'a', [], ['He booked the trip behind my back'])).toBeNull();
+    expect(pickCloserEvent(cf(ev('2', ['b'], 'the party on Saturday')), 'a', [], ['we went to a party on Saturday'])).toEqual({ id: '2', name: 'the party on Saturday' });
   });
 });
 

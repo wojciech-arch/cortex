@@ -1,5 +1,5 @@
 import type { CaseFile } from './casefile';
-import { hasAttribution, isLeak, normalizeWords } from './leak-guard';
+import { hasAttribution, normalizeWords, sharesRun } from './leak-guard';
 import { other, type Side } from './types';
 
 export const CLOSER_BELOW_PERCENT = 50;
@@ -8,6 +8,8 @@ export const ORDINARY_QUESTIONS_BETWEEN = 2;
 const MIN_EVENTS = 3;
 const MAX_NAME_WORDS = 6;
 const MIN_NAME_LETTERS = 3;
+/** Stricter than the 5-word question check: a name is at most 6 words, so a 4-word copy would otherwise pass. */
+const NAME_RUN_WORDS = 4;
 
 const told = (e: CaseFile['events'][number], side: Side): boolean => e.versions.some((v) => v.side === side);
 
@@ -23,7 +25,7 @@ export function sameEventsPercent(cf: CaseFile): number | null {
 function usableName(name: string, otherSideTexts: readonly string[]): boolean {
   const words = normalizeWords(name);
   return words.length >= 1 && words.length <= MAX_NAME_WORDS && words.join('').length >= MIN_NAME_LETTERS
-    && !hasAttribution(name) && !isLeak(name, otherSideTexts);
+    && !hasAttribution(name) && !sharesRun(name, otherSideTexts, NAME_RUN_WORDS);
 }
 
 /**
