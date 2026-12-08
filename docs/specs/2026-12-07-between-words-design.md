@@ -216,6 +216,24 @@ with a phrase outside admin share links. This needs a small exported function in
 - Neutrality evaluation (real AI calls; costs money; run only with the owner's yes): about 6
   scripted conflicts, checked for no side-taking, feelings acknowledged, facts asked for, no leaks.
 
+## 8. Bringing the two conversations closer (approved 2026-12-08)
+
+**Problem.** Each interviewer follows its own person, so two people can describe two different situations and the reveal reads as two monologues.
+
+**Same-events percentage.** Each event in the case file holds one version per side. Same events = events both sides have described (in any way, same or different) ÷ all events, rounded to a whole percent. It measures *what* they talk about, never how they feel about it. Computed in code from the round's case file; no AI call. It is `null` (shown as "not enough yet") until the case file has at least 3 events and each side has described at least one. Both people see the number, never what it is made of.
+
+**Event names.** The case file gives each event a short neutral `name`: when and what, at most 6 words, in the case file's own words ("Saturday party", "the call on 3 March"). It names no actor's deed and no judgement ("the party where you left" is not allowed). `name` is optional in the schema, so stored case files stay valid; an event without one is never used to bring people closer.
+
+**Bring-closer question.** Picks the oldest event that only the other side has described and that this side was not yet asked about this round. The interviewer asks this person about that event directly, naming only its `name` ("What happened at the Saturday party?"), never who mentioned it and nothing else about it. The neutrality rule is loosened on purpose for this one thing: the *existence* of an event becomes visible; claims, quotes and interpretations still do not. The leak guard still checks the question; a question that ends in the fallback is not a bring-closer question.
+
+**When.**
+1. Manual: a "Bring us closer" switch next to Send makes the next question a bring-closer question. Disabled, with a reason, when there is no event to pick.
+2. Automatic: when the percentage is below 50 and there is an event to pick, at most every 3rd question of a side is a bring-closer question (2 ordinary questions since the last one, or since the round started).
+
+**Visible.** A bring-closer question carries a small label "To bring you closer", for the person and in the reveal. The event id is never sent to a client.
+
+**Data.** `message.closer_event TEXT NULL`: the case-file event id a bring-closer question was about (migration 0002).
+
 ## Implementation notes
 
 Rulings made while building. Where they differ from the sections above, these win.
