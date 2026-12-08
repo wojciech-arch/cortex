@@ -6,6 +6,7 @@ import { useBetweenT } from '../t';
 import { errorCode, errorText } from '../useLocale';
 import { CloseControl } from './CloseControl';
 import { DoneButton } from './DoneButton';
+import { CloserLabel } from './CloserLabel';
 import { StatusLine } from './StatusLine';
 
 // The server stores the answer before it asks the model, so these failures leave nothing to retype.
@@ -19,12 +20,13 @@ export function Talk({ view }: { view: DiscussionView }) {
   const [draft, setDraft] = useState('');
   const [crisis, setCrisis] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [closer, setCloser] = useState(false);
 
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: discussionKey(view.id) }), qc.invalidateQueries({ queryKey: discussionsKey })]);
   const onResult = (r: InterviewResult) => { if (r.kind === 'crisis') setCrisis(true); };
   const send = useMutation({
-    mutationFn: (text: string) => api.send(view.id, text),
-    onSuccess: (r) => { setDraft(''); onResult(r); },
+    mutationFn: (text: string) => api.send(view.id, text, closer && view.closeness.canBringCloser),
+    onSuccess: (r) => { setDraft(''); setCloser(false); onResult(r); },
     onError: (err) => { if (SAVED_BEFORE_FAILING.includes(errorCode(err) ?? '')) setDraft(''); },
     onSettled: refresh,
   });
@@ -45,6 +47,10 @@ export function Talk({ view }: { view: DiscussionView }) {
       <header className="space-y-1">
         <h1 className="break-words text-2xl font-medium">{view.topic}</h1>
         <StatusLine status={view.theirs} />
+        <p className="text-[color:var(--between-muted)]">
+          {view.closeness.percent === null ? t('closer.notYet') : t('closer.percent', { percent: view.closeness.percent })}
+          <span className="block text-sm">{t('closer.help')}</span>
+        </p>
       </header>
 
       {crisis ? <CrisisScreen /> : null}
@@ -53,7 +59,7 @@ export function Talk({ view }: { view: DiscussionView }) {
         <ol className="space-y-3" aria-live="polite">
           {messages.map((m) => (
             <li key={m.id} className={m.role === 'user' ? 'ml-8 break-words rounded-lg bg-teal-50 p-3 text-stone-900' : 'mr-8 break-words rounded-lg border border-stone-200 p-3'}>
-              {m.text}
+              <CloserLabel show={m.closer} />{m.text}
             </li>
           ))}
         </ol>
@@ -67,6 +73,12 @@ export function Talk({ view }: { view: DiscussionView }) {
         <form onSubmit={(e) => e.preventDefault()} className="space-y-3">
           <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={5} maxLength={4000} aria-label={t('talk.placeholder')}
             placeholder={t('talk.placeholder')} className="w-full rounded border border-stone-300 bg-white p-3 text-base text-stone-900" />
+          <label className="flex min-h-11 items-center gap-3">
+            <input type="checkbox" className="h-6 w-6 accent-teal-700" checked={closer && view.closeness.canBringCloser}
+              disabled={!view.closeness.canBringCloser} onChange={(e) => setCloser(e.target.checked)} />
+            <span>{t('closer.switch')}</span>
+          </label>
+          {view.closeness.canBringCloser ? null : <p className="text-sm text-[color:var(--between-muted)]">{t('closer.nothing')}</p>}
           <Button type="button" disabled={busy || draft.trim() === ''} onClick={() => send.mutate(draft.trim())}>{busy ? t('talk.sending') : t('talk.send')}</Button>
         </form>
       )}

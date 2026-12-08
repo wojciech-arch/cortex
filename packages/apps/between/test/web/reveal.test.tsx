@@ -89,3 +89,12 @@ describe('Reveal', () => {
     expect(screen.queryByText(betweenPl.reveal.failed)).toBeNull();
   });
 });
+
+describe('Reveal: bring-closer questions', () => {
+  it('labels them in the transcripts too', () => {
+    stubFetch({});
+    const r = round({ state: 'revealed', story: { pl: story }, messages: [msg(1, 'a', 'assistant', 'Co było w sobotę?', true), msg(2, 'a', 'user', 'Byłam tam')] });
+    mount(<Reveal view={view({ rounds: [r] })} round={r} canContinue={false} />);
+    expect(screen.getAllByText(betweenPl.closer.label)).toHaveLength(1);
+  });
+});

@@ -29,6 +29,11 @@ export const betweenPl = {
     close: 'Zamknij rozmowę', closeConfirm: 'Zamknięcie kończy rozmowę dla Was obojga. Nic nie zostanie ujawnione: ani Twoje słowa, ani historia. Tego nie da się cofnąć.',
     menu: 'Więcej', closeYes: 'Tak, zamknij rozmowę', cancel: 'Anuluj', sending: 'Wysyłanie…', waitingForQuestion: 'Czekam na kolejne pytanie…',
   },
+  closer: {
+    percent: 'Wspólne wydarzenia: {{percent}}%', notYet: 'Wspólne wydarzenia: jeszcze za mało, by policzyć',
+    help: 'Jaka część opisanych wydarzeń została opisana przez Was oboje, niezależnie od tego, jak je widzicie.',
+    switch: 'Zbliż nas', nothing: 'Teraz nie ma czego zbliżać', label: 'Żeby Was zbliżyć',
+  },
   done: {
     button: 'Powiedziałem(-am) to', closingHelp: 'Odpowiedz na ostatnie pytanie albo naciśnij przycisk jeszcze raz, żeby zakończyć.',
     consent: 'Gdy obie strony to zaznaczą, druga osoba zobaczy całą Twoją rozmowę z tej rundy, a Ty jej. Do tego czasu możesz to cofnąć.',

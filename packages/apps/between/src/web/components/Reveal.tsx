@@ -4,6 +4,7 @@ import { Button } from '@cortex/platform-ui';
 import { api, discussionKey, discussionsKey, storyFor, type DiscussionView, type RoundView, type Side } from '../api';
 import { useBetweenT } from '../t';
 import { errorText, useLocale } from '../useLocale';
+import { CloserLabel } from './CloserLabel';
 
 const sideOf = (viewer: Side, side: Side): 'you' | 'them' => (viewer === side ? 'you' : 'them');
 
@@ -109,7 +110,7 @@ export function Reveal({ view, round, canContinue }: { view: DiscussionView; rou
         </div>
         <ol role="tabpanel" className="space-y-3">
           {shown.map((m) => (
-            <li key={m.id} className={m.role === 'user' ? 'break-words rounded-lg bg-teal-50 p-3 text-stone-900' : 'break-words rounded-lg border border-stone-200 p-3 text-[color:var(--between-muted)]'}>{m.text}</li>
+            <li key={m.id} className={m.role === 'user' ? 'break-words rounded-lg bg-teal-50 p-3 text-stone-900' : 'break-words rounded-lg border border-stone-200 p-3 text-[color:var(--between-muted)]'}><CloserLabel show={m.closer} />{m.text}</li>
           ))}
         </ol>
       </section>

@@ -31,6 +31,11 @@ export const betweenEn: BetweenResources = {
     close: 'Close discussion', closeConfirm: 'Closing ends the discussion for both of you. Nothing will be revealed: not your words, not the story. This cannot be undone.',
     menu: 'More', closeYes: 'Yes, close the discussion', cancel: 'Cancel', sending: 'Sending…', waitingForQuestion: 'Waiting for the next question…',
   },
+  closer: {
+    percent: 'Same events: {{percent}}%', notYet: 'Same events: not enough yet',
+    help: 'How many of the events you have both described, however differently you see them.',
+    switch: 'Bring us closer', nothing: 'Nothing to bring closer right now', label: 'To bring you closer',
+  },
   done: {
     button: 'I have said it', closingHelp: 'Answer the last question, or press the button again to finish.',
     consent: 'When both of you mark this, the other person will see your whole conversation from this round, and you theirs. Until then you can undo it.',

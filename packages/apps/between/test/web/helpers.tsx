@@ -16,11 +16,12 @@ export function setupI18n(): void {
 }
 
 export const NOW = '2026-12-07T10:00:00.000Z';
-export const msg = (id: number, side: 'a' | 'b', role: 'user' | 'assistant', text: string): TranscriptMessage => ({ id, side, role, text, createdAt: NOW });
+export const msg = (id: number, side: 'a' | 'b', role: 'user' | 'assistant', text: string, closer = false): TranscriptMessage => ({ id, side, role, text, createdAt: NOW, closer });
 export const round = (over: Partial<RoundView> = {}): RoundView => ({ id: 'r1', n: 1, state: 'active', story: null, storyFailed: false, messages: [], ...over });
 export const view = (over: Partial<DiscussionView> = {}): DiscussionView => ({
   id: 'd1', topic: 'Zmywanie naczyń', side: 'a', state: 'active', blocked: false, disclosedBySelf: false,
-  mine: 'talking', theirs: 'talking', closingAsked: false, rounds: [round()], isCreator: true, ...over,
+  mine: 'talking', theirs: 'talking', closingAsked: false, rounds: [round()], isCreator: true,
+  closeness: { percent: null, canBringCloser: false }, ...over,
 });
 
 export const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status });

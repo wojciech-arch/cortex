@@ -156,3 +156,45 @@ describe('pollInterval', () => {
     expect(pollInterval(view({ state: 'closed', mine: 'done' }))).toBe(false);
   });
 });
+
+describe('Talk: bringing the two closer', () => {
+  const sw = () => screen.getByRole('checkbox', { name: betweenPl.closer.switch }) as HTMLInputElement;
+
+  it('shows the same-events share, or that there is not enough yet', () => {
+    stubFetch({});
+    mount(<Talk view={view({ closeness: { percent: 40, canBringCloser: true } })} />);
+    expect(screen.getByText('Wspólne wydarzenia: 40%')).toBeTruthy();
+    cleanup();
+    mount(<Talk view={view()} />);
+    expect(screen.getByText(betweenPl.closer.notYet)).toBeTruthy();
+  });
+
+  it('disables the switch and says why when there is nothing to bring closer', () => {
+    stubFetch({});
+    mount(<Talk view={view()} />);
+    expect(sw().disabled).toBe(true);
+    expect(screen.getByText(betweenPl.closer.nothing)).toBeTruthy();
+  });
+
+  it('sends closer with the answer when switched on, then switches off', async () => {
+    const v = view({ closeness: { percent: 20, canBringCloser: true } });
+    const spy = stubFetch({
+      'POST /discussions/d1/messages': () => json({ kind: 'question', message: msg(4, 'a', 'assistant', 'Co było w sobotę?', true) }),
+      'GET /discussions/d1': () => json(v),
+      'GET /discussions': () => json({ discussions: [] }),
+    });
+    mount(<Talk view={v} />);
+    expect(screen.queryByText(betweenPl.closer.nothing)).toBeNull();
+    fireEvent.click(sw());
+    fireEvent.change(screen.getByRole('textbox', { name: betweenPl.talk.placeholder }), { target: { value: 'Odpowiedź' } });
+    fireEvent.click(screen.getByRole('button', { name: betweenPl.talk.send }));
+    await waitFor(() => expect(spy.bodies('POST /discussions/d1/messages')).toEqual([{ text: 'Odpowiedź', closer: true }]));
+    await waitFor(() => expect(sw().checked).toBe(false));
+  });
+
+  it('labels a bring-closer question', () => {
+    stubFetch({});
+    mount(<Talk view={view({ rounds: [round({ messages: [msg(1, 'a', 'user', 'x'), msg(2, 'a', 'assistant', 'Co było w sobotę?', true), msg(3, 'a', 'assistant', 'Zwykłe pytanie')] })] })} />);
+    expect(screen.getAllByText(betweenPl.closer.label)).toHaveLength(1);
+  });
+});

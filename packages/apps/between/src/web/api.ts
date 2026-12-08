@@ -12,11 +12,12 @@ export interface DiscussionSummary {
   id: string; topic: string; side: Side; state: DiscussionState; blocked: boolean; roundN: number; roundState: RoundState;
   mine: SideStatus; theirs: SideStatus; updatedAt: string;
 }
-export interface TranscriptMessage { id: number; side: Side; role: 'user' | 'assistant'; text: string; createdAt: string }
+export interface TranscriptMessage { id: number; side: Side; role: 'user' | 'assistant'; text: string; createdAt: string; closer: boolean }
 export interface RoundView { id: string; n: number; state: RoundState; story: unknown; storyFailed: boolean; messages: TranscriptMessage[] }
 export interface DiscussionView {
   id: string; topic: string; side: Side; state: DiscussionState; blocked: boolean; disclosedBySelf: boolean;
   mine: SideStatus; theirs: SideStatus; closingAsked: boolean; rounds: RoundView[]; isCreator: boolean;
+  closeness: { percent: number | null; canBringCloser: boolean };
 }
 export type InterviewResult = { kind: 'question'; message: TranscriptMessage } | { kind: 'crisis' };
 export type TopicSuggestion = { suggestion: string } | { crisis: true };
@@ -59,7 +60,7 @@ export const api = {
   invite: (id: string) => apiFetch<{ url: string | null }>(`${d(id)}/invite`),
   renewInvite: (id: string) => post<{ url: string }>(`${d(id)}/invite`),
   claim: (body: { token: string; locale: Locale }) => post<{ discussionId: string }>(`${base}/invites/claim`, body),
-  send: (id: string, text: string) => post<InterviewResult>(`${d(id)}/messages`, { text }),
+  send: (id: string, text: string, closer: boolean) => post<InterviewResult>(`${d(id)}/messages`, closer ? { text, closer } : { text }),
   retry: (id: string) => post<InterviewResult>(`${d(id)}/retry`),
   closing: (id: string) => post<{ message: TranscriptMessage }>(`${d(id)}/closing`),
   done: (id: string) => post<{ bothDone: boolean }>(`${d(id)}/done`),
